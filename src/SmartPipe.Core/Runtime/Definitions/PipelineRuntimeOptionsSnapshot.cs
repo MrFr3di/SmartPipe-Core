@@ -11,11 +11,8 @@ internal sealed record PipelineRuntimeOptionsSnapshot(
     BoundedChannelFullMode InputFullMode,
     int? OutputCapacity,
     BoundedChannelFullMode OutputFullMode,
-    PipelineOutputMode OutputMode,
-    bool IsOutputModeConfigured,
     int MaxDegreeOfParallelism,
     PipelineOutputPolicy OutputPolicy,
-    bool IsOutputPolicyConfigured,
     PipelineOrderingMode OrderingMode,
     ObserverDispatchOptionsSnapshot ObserverDispatch,
     AdaptiveParallelismOptionsSnapshot AdaptiveParallelism,
@@ -35,11 +32,8 @@ internal sealed record PipelineRuntimeOptionsSnapshot(
             options.InputFullMode,
             options.OutputCapacity,
             options.OutputFullMode,
-            options.OutputMode,
-            options.IsOutputModeConfigured,
             options.MaxDegreeOfParallelism,
             options.OutputPolicy,
-            options.IsOutputPolicyConfigured,
             options.OrderingMode,
             ObserverDispatchOptionsSnapshot.Create(options.ObserverDispatch),
             AdaptiveParallelismOptionsSnapshot.Create(options.AdaptiveParallelism),
@@ -50,9 +44,6 @@ internal sealed record PipelineRuntimeOptionsSnapshot(
             options.Clock,
             options.IsClockConfigured);
     }
-
-    public bool UseCompatibilityOutputMode =>
-        IsOutputModeConfigured && !IsOutputPolicyConfigured;
 
     public int EffectiveMaxConcurrency =>
         MaxConcurrency != 1 ? MaxConcurrency : MaxDegreeOfParallelism;

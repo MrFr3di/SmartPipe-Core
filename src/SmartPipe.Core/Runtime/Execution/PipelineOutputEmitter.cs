@@ -1,5 +1,4 @@
 #nullable enable
-#pragma warning disable CS0618 // Compatibility OutputMode remains supported at the boundary.
 
 using System.Threading.Channels;
 
@@ -35,29 +34,16 @@ internal sealed class PipelineOutputEmitter<TOutput>
     public bool ShouldEmit(PipelineResultKind kind)
         => ShouldEmit(kind == PipelineResultKind.Success, kind == PipelineResultKind.Failure);
 
-    private bool ShouldEmit(bool isSuccess, bool isFailure)
-    {
-        if (!_options.UseCompatibilityOutputMode)
+    private bool ShouldEmit(bool isSuccess, bool isFailure) =>
+        _options.OutputPolicy switch
         {
-            return _options.OutputPolicy switch
-            {
-                PipelineOutputPolicy.EmitAll => true,
-                PipelineOutputPolicy.EmitFailuresOnly => isFailure,
-                PipelineOutputPolicy.SuppressSuccessWhenSinkAttached => !_hasSink || !isSuccess,
-                PipelineOutputPolicy.SuppressAllWhenSinkAttached => !_hasSink,
-                _ => throw new InvalidOperationException(
-                    $"Unsupported output policy '{_options.OutputPolicy}'."),
-            };
-        }
-
-        return _options.OutputMode switch
-        {
-            PipelineOutputMode.EmitAll => true,
-            PipelineOutputMode.FailuresOnlyWhenSinkAttached => !_hasSink || isFailure,
-            PipelineOutputMode.SuppressWhenSinkAttached => !_hasSink,
-            PipelineOutputMode.SuppressAll => false,
+            PipelineOutputPolicy.EmitAll => true,
+            PipelineOutputPolicy.EmitFailuresOnly => isFailure,
+            PipelineOutputPolicy.SuppressSuccessWhenSinkAttached => !_hasSink || !isSuccess,
+            PipelineOutputPolicy.SuppressAllWhenSinkAttached => !_hasSink,
+            PipelineOutputPolicy.EmitFailuresOnlyWhenSinkAttached => !_hasSink || isFailure,
+            PipelineOutputPolicy.SuppressAll => false,
             _ => throw new InvalidOperationException(
-                $"Unsupported output mode '{_options.OutputMode}'."),
+                $"Unsupported output policy '{_options.OutputPolicy}'."),
         };
-    }
 }

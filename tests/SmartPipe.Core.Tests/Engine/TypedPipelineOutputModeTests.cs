@@ -8,7 +8,7 @@ using SmartPipe.Core;
 namespace SmartPipe.Core.Tests.Engine;
 
 /// <summary>
-/// P2A: Tests for <see cref="PipelineOutputMode"/> applied at the output channel write boundary.
+/// Tests for <see cref="PipelineOutputPolicy"/> applied at the output channel write boundary.
 /// Sink writes and observer events remain independent of output mode filtering.
 /// </summary>
 public sealed class TypedPipelineOutputModeTests
@@ -19,7 +19,6 @@ public sealed class TypedPipelineOutputModeTests
         var options = new PipelineRuntimeOptions();
 
         options.OutputPolicy.Should().Be(PipelineOutputPolicy.SuppressSuccessWhenSinkAttached);
-        options.OutputMode.Should().Be(PipelineOutputMode.EmitAll);
         options.MaxConcurrency.Should().Be(1);
         options.MaxDegreeOfParallelism.Should().Be(1);
         options.InputCapacity.Should().Be(1024);
@@ -645,7 +644,7 @@ public sealed class TypedPipelineOutputModeTests
             ))
             .WithRuntimeOptions(new PipelineRuntimeOptions
             {
-                OutputMode = PipelineOutputMode.FailuresOnlyWhenSinkAttached,
+                OutputPolicy = PipelineOutputPolicy.EmitFailuresOnlyWhenSinkAttached,
             })
             .Run();
 
@@ -667,7 +666,7 @@ public sealed class TypedPipelineOutputModeTests
             .Transform(new EnvelopeTransformer<int, string>(x => x.ToString()))
             .WithRuntimeOptions(new PipelineRuntimeOptions
             {
-                OutputMode = PipelineOutputMode.EmitAll,
+                OutputPolicy = PipelineOutputPolicy.EmitAll,
             })
             .To(sink);
 
@@ -697,7 +696,7 @@ public sealed class TypedPipelineOutputModeTests
             ))
             .WithRuntimeOptions(new PipelineRuntimeOptions
             {
-                OutputMode = PipelineOutputMode.FailuresOnlyWhenSinkAttached,
+                OutputPolicy = PipelineOutputPolicy.EmitFailuresOnlyWhenSinkAttached,
             })
             .To(sink);
 
@@ -725,7 +724,7 @@ public sealed class TypedPipelineOutputModeTests
             ))
             .WithRuntimeOptions(new PipelineRuntimeOptions
             {
-                OutputMode = PipelineOutputMode.SuppressAll,
+                OutputPolicy = PipelineOutputPolicy.SuppressAll,
             })
             .To(sink);
 
@@ -746,7 +745,7 @@ public sealed class TypedPipelineOutputModeTests
             .Transform(new EnvelopeTransformer<int, string>(x => x.ToString()))
             .WithRuntimeOptions(new PipelineRuntimeOptions
             {
-                OutputMode = PipelineOutputMode.SuppressAll,
+                OutputPolicy = PipelineOutputPolicy.SuppressAll,
             })
             .Run();
 
@@ -757,34 +756,19 @@ public sealed class TypedPipelineOutputModeTests
     }
 
     [Fact]
-    public void UndefinedOutputMode_ShouldBeRejectedByValidation()
+    public void UndefinedOutputPolicy_ShouldBeRejectedByValidation()
     {
         var options = new PipelineRuntimeOptions
         {
 #pragma warning disable SMA0010 // Intentional test of undefined enum
-            OutputMode = (PipelineOutputMode)99,
+            OutputPolicy = (PipelineOutputPolicy)99,
 #pragma warning restore SMA0010
         };
 
         var act = () => options.Validate();
 
         act.Should().Throw<ArgumentOutOfRangeException>()
-            .Which.ParamName.Should().Be("OutputMode");
-    }
-
-    [Fact]
-    public void OutputModeAndOutputPolicyConflict_Throws()
-    {
-        var options = new PipelineRuntimeOptions
-        {
-            OutputMode = PipelineOutputMode.SuppressAll,
-            OutputPolicy = PipelineOutputPolicy.EmitAll,
-        };
-
-        var act = () => options.Validate();
-
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*OutputMode*OutputPolicy*");
+            .Which.ParamName.Should().Be("OutputPolicy");
     }
 
     private static async Task<List<PipelineOutput<T>>> ReadOutputsAsync<T>(

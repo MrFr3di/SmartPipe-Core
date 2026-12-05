@@ -408,7 +408,7 @@ public sealed class TypedPipelineDrainTests
             )
             .WithRuntimeOptions(new PipelineRuntimeOptions
             {
-                OutputMode = PipelineOutputMode.SuppressAll,
+                OutputPolicy = PipelineOutputPolicy.SuppressAll,
             })
             .Run();
 

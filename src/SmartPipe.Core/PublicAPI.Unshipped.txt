@@ -1,4 +1,11 @@
 #nullable enable
+*REMOVED*SmartPipe.Core.PipelineOutputMode
+*REMOVED*SmartPipe.Core.PipelineOutputMode.EmitAll = 0 -> SmartPipe.Core.PipelineOutputMode
+*REMOVED*SmartPipe.Core.PipelineOutputMode.FailuresOnlyWhenSinkAttached = 1 -> SmartPipe.Core.PipelineOutputMode
+*REMOVED*SmartPipe.Core.PipelineOutputMode.SuppressAll = 3 -> SmartPipe.Core.PipelineOutputMode
+*REMOVED*SmartPipe.Core.PipelineOutputMode.SuppressWhenSinkAttached = 2 -> SmartPipe.Core.PipelineOutputMode
+*REMOVED*SmartPipe.Core.PipelineRuntimeOptions.OutputMode.get -> SmartPipe.Core.PipelineOutputMode
+*REMOVED*SmartPipe.Core.PipelineRuntimeOptions.OutputMode.init -> void
 SmartPipe.Core.CircuitBreakerOptions.SamplingBucketCount.get -> int
 SmartPipe.Core.CircuitBreakerOptions.SamplingBucketCount.init -> void
 SmartPipe.Core.CircuitBreakerOptions.SamplingMode.get -> SmartPipe.Core.CircuitBreakerSamplingMode
@@ -10,6 +17,8 @@ SmartPipe.Core.CircuitBreakerPolicy.SamplingMode.init -> void
 SmartPipe.Core.CircuitBreakerSamplingMode
 SmartPipe.Core.CircuitBreakerSamplingMode.Bucketed = 1 -> SmartPipe.Core.CircuitBreakerSamplingMode
 SmartPipe.Core.CircuitBreakerSamplingMode.Exact = 0 -> SmartPipe.Core.CircuitBreakerSamplingMode
+SmartPipe.Core.PipelineOutputPolicy.EmitFailuresOnlyWhenSinkAttached = 4 -> SmartPipe.Core.PipelineOutputPolicy
+SmartPipe.Core.PipelineOutputPolicy.SuppressAll = 5 -> SmartPipe.Core.PipelineOutputPolicy
 SmartPipe.Core.PipelineRuntimeOptions.RetryBudget.get -> SmartPipe.Core.RetryBudgetOptions?
 SmartPipe.Core.PipelineRuntimeOptions.RetryBudget.init -> void
 SmartPipe.Core.PipelineRuntimeOptions.TimedAttemptAdmission.get -> SmartPipe.Core.TimedAttemptAdmissionOptions?

@@ -1,4 +1,3 @@
-#pragma warning disable CS0618 // All legacy policies are characterization controls.
 using System.Threading.Channels;
 using SmartPipe.Core;
 
@@ -12,19 +11,14 @@ public sealed class OutputAllocationRegressionTests
         foreach (var sink in new[] { false, true })
             foreach (var kind in Enum.GetValues<PipelineResultKind>())
                 foreach (var policy in Enum.GetValues<PipelineOutputPolicy>())
-                    yield return [sink, kind, (int)policy, false];
-        foreach (var sink in new[] { false, true })
-            foreach (var kind in Enum.GetValues<PipelineResultKind>())
-                foreach (var mode in Enum.GetValues<PipelineOutputMode>())
-                    yield return [sink, kind, (int)mode, true];
+                    yield return [sink, kind, policy];
     }
 
     [Theory]
     [MemberData(nameof(Policies))]
-    public void KindGate_PreservesEveryModernAndLegacyPolicy(bool sink, PipelineResultKind kind, int policy, bool legacy)
+    public void KindGate_MatchesTheResultClassificationForEveryPolicy(bool sink, PipelineResultKind kind, PipelineOutputPolicy policy)
     {
-        var options = legacy ? new PipelineRuntimeOptions { OutputMode = (PipelineOutputMode)policy }
-            : new PipelineRuntimeOptions { OutputPolicy = (PipelineOutputPolicy)policy };
+        var options = new PipelineRuntimeOptions { OutputPolicy = policy };
         var emitter = new PipelineOutputEmitter<int>(Channel.CreateUnbounded<PipelineOutput<int>>().Writer, options, sink);
         var result = kind switch
         {
@@ -34,19 +28,14 @@ public sealed class OutputAllocationRegressionTests
             PipelineResultKind.Skipped => PipelineResult<int>.Skipped(42),
             _ => throw new InvalidOperationException(),
         };
-        var expected = legacy ? policy switch
+        var expected = policy switch
         {
-            0 => true,
-            1 => !sink || kind == PipelineResultKind.Failure,
-            2 => !sink,
-            3 => false,
-            _ => throw new InvalidOperationException(),
-        } : policy switch
-        {
-            0 => true,
-            1 => kind == PipelineResultKind.Failure,
-            2 => !sink || kind != PipelineResultKind.Success,
-            3 => !sink,
+            PipelineOutputPolicy.EmitAll => true,
+            PipelineOutputPolicy.EmitFailuresOnly => kind == PipelineResultKind.Failure,
+            PipelineOutputPolicy.SuppressSuccessWhenSinkAttached => !sink || kind != PipelineResultKind.Success,
+            PipelineOutputPolicy.SuppressAllWhenSinkAttached => !sink,
+            PipelineOutputPolicy.EmitFailuresOnlyWhenSinkAttached => !sink || kind == PipelineResultKind.Failure,
+            PipelineOutputPolicy.SuppressAll => false,
             _ => throw new InvalidOperationException(),
         };
         Assert.Equal(expected, emitter.ShouldEmit(result));
@@ -60,22 +49,5 @@ public sealed class OutputAllocationRegressionTests
             new PipelineRuntimeOptions(), hasSink: true);
         Assert.True(emitter.ShouldEmit(default(PipelineResult<int>)));
         Assert.False(emitter.ShouldEmit(PipelineResultKind.Success));
-    }
-
-    [Fact]
-    public void MixedFailuresOnlyAndSuppressSuccess_UsesTheConfiguredOutputPolicy()
-    {
-        var options = new PipelineRuntimeOptions
-        {
-            OutputMode = PipelineOutputMode.FailuresOnlyWhenSinkAttached,
-            OutputPolicy = PipelineOutputPolicy.SuppressSuccessWhenSinkAttached,
-        };
-        options.Validate();
-        var emitter = new PipelineOutputEmitter<int>(Channel.CreateUnbounded<PipelineOutput<int>>().Writer, options, hasSink: true);
-
-        Assert.False(emitter.ShouldEmit(PipelineResultKind.Success));
-        Assert.True(emitter.ShouldEmit(PipelineResultKind.Failure));
-        Assert.True(emitter.ShouldEmit(PipelineResultKind.Filtered));
-        Assert.True(emitter.ShouldEmit(PipelineResultKind.Skipped));
     }
 }
