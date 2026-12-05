@@ -1,11 +1,13 @@
 # REL221-01 — SmartPipe 2.2.1 release-preparation evidence (2026-10-12)
 
+Historical Actions run IDs are kept below for reference. GitHub returned 404 for these archived runs on 5 December 2026.
+
 Tracking: completed preparation [issue #159](https://github.com/MrFr3di/SmartPipe-Core/issues/159); release-mode dry run, publication and verification continue in [issue #161](https://github.com/MrFr3di/SmartPipe-Core/issues/161). This is a **preparation checkpoint**, not a claim of published release or successful release-mode dry run.
 
 ## Immutable input and scope
 
 - Inspected default-branch commit: `dfe58906bdc98157ee47246a62c81d77ec6bc185`.
-- Main CI [#38255442657](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/38255442657) SUCCESS and CodeQL [#38255442431](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/38255442431) SUCCESS apply to that **earlier** head only.
+- Main CI `#38255442657` SUCCESS and CodeQL `#38255442431` SUCCESS apply to that **earlier** head only.
 - The release train has 20 package IDs in `eng/package-graph.json`, including the compatibility facade and PostgreSQL integration.
 - `SmartPipeVersionPrefix=2.2.1`, `SmartPipePreviousStableVersion=2.2.0` in `eng/SmartPipe.Versions.props`. Do not modify either while preparing 2.2.1.
 - Published prior release is `v2.2.0`. Maintain its immutable compatibility evidence and the historical 2.1.2 snapshots.
