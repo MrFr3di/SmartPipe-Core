@@ -63,7 +63,8 @@ public sealed class RuntimeHardeningTests
                 MaxHalfOpenRequests = 1,
             },
             time);
-        breaker.RecordFailure();
+        using (var permit = breaker.AcquirePermit())
+            permit.RecordFailure();
         breaker.State.Should().Be(CircuitState.Open);
         time.Advance(TimeSpan.FromSeconds(11));
 

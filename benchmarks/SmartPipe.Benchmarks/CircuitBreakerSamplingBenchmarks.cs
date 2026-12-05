@@ -72,7 +72,7 @@ public class CircuitBreakerSamplingBenchmarks
         for (var index = 0; index < LiveSamples; index++)
         {
             _time.Advance(1);
-            _breaker.RecordSuccess();
+            _breaker.RecordClosedSuccess();
         }
     }
 
@@ -162,7 +162,7 @@ internal static class CircuitBreakerSamplingDiagnostics
         // Warm constructor/JIT paths before using public managed-heap measurements.
         var warmTime = new CircuitBreakerSamplingBenchmarks.SamplingTimeProvider();
         var warm = CircuitBreakerSamplingBenchmarks.CreateBreaker(warmTime, 1000, bucketed ? "Bucketed" : "Exact");
-        warm.RecordSuccess();
+        warm.RecordClosedSuccess();
         _ = warm.GetCurrentFailureRatio();
         var rows = new List<object>();
         foreach (var samples in new[] { 1_000, 100_000, 1_000_000 })
@@ -185,7 +185,7 @@ internal static class CircuitBreakerSamplingDiagnostics
         for (var index = 0; index < samples; index++)
         {
             time.Advance(1);
-            breaker.RecordSuccess();
+            breaker.RecordClosedSuccess();
         }
         var retainedAfterFillBytes = ReadRetainedHeap() - baselineBytes;
         time.Advance(samples + (samples + 63L) / 64 + 1L);

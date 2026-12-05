@@ -43,6 +43,47 @@ public sealed class CircuitBreakerPermitTests
     }
 
     [Fact]
+    public void HalfOpenPermit_IgnoresSuccessAndDuplicateFailureAfterRecordingFailure()
+    {
+        var breaker = OpenBreaker(out var time);
+        time.Advance(BreakDuration);
+        using var permit = breaker.AcquirePermit();
+        Assert.True(permit.IsAllowed);
+
+        permit.RecordFailure();
+        var initial = breaker.GetMetrics();
+        permit.RecordFailure();
+        permit.RecordSuccess();
+
+        Assert.Equal(CircuitState.Open, breaker.State);
+        Assert.Equal(initial["cb_failure_ratio"], breaker.GetCurrentFailureRatio());
+        Assert.Equal(initial["cb_ewma_failure_rate"], breaker.GetMetrics()["cb_ewma_failure_rate"]);
+    }
+
+    [Fact]
+    public void ClosedAdmission_DoesNotAllocateAPermitLease()
+    {
+        var breaker = CreateBreaker(new FakeTimeProvider());
+        AcquireAndRelease(breaker);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        AcquireAndRelease(breaker);
+        var after = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(0, after - before);
+
+        static void AcquireAndRelease(CircuitBreaker breaker)
+        {
+            for (var index = 0; index < 512; index++)
+            {
+                using var permit = breaker.AcquirePermit();
+                if (!permit.IsAllowed)
+                    throw new InvalidOperationException("Closed circuit unexpectedly denied an attempt.");
+            }
+        }
+    }
+
+    [Fact]
     public void HalfOpenPermit_IgnoresReportsAfterDisposalAndReleasesCapacity()
     {
         var breaker = OpenBreaker(out var time, maxHalfOpenRequests: 1);

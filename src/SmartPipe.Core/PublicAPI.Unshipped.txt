@@ -3,6 +3,13 @@
 *REMOVED*SmartPipe.Core.AdaptiveParallelismOptions.Cooldown.init -> void
 *REMOVED*SmartPipe.Core.AdaptiveParallelismOptions.SampleInterval.get -> System.TimeSpan
 *REMOVED*SmartPipe.Core.AdaptiveParallelismOptions.SampleInterval.init -> void
+*REMOVED*SmartPipe.Core.CircuitBreaker.AllowRequest() -> bool
+*REMOVED*SmartPipe.Core.CircuitBreaker.RecordFailure() -> void
+*REMOVED*SmartPipe.Core.CircuitBreaker.RecordSuccess() -> void
+*REMOVED*SmartPipe.Core.CircuitBreaker.TryAcquireHalfOpenProbe(out SmartPipe.Core.CircuitBreakerProbe probe) -> bool
+*REMOVED*SmartPipe.Core.CircuitBreakerProbe
+*REMOVED*SmartPipe.Core.CircuitBreakerProbe.CircuitBreakerProbe() -> void
+*REMOVED*SmartPipe.Core.CircuitBreakerProbe.Dispose() -> void
 *REMOVED*SmartPipe.Core.PipelineOrderingMode
 *REMOVED*SmartPipe.Core.PipelineOrderingMode.PreserveInputOrder = 1 -> SmartPipe.Core.PipelineOrderingMode
 *REMOVED*SmartPipe.Core.PipelineOrderingMode.Unordered = 0 -> SmartPipe.Core.PipelineOrderingMode
