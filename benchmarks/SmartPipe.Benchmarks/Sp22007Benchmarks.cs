@@ -170,17 +170,26 @@ public class Sp22007FilterBenchmarks
 public class Sp22007LoggerBenchmarks
 {
     private ProcessingEnvelope<int> _envelope = null!;
-    private LoggerSink<int> _legacy = null!;
-    private LoggerSink<int> _safe = null!;
+    private LoggerSink<int> _default = null!;
+    private LoggerSink<int> _withoutPayload = null!;
+    private LoggerSink<int> _formatted = null!;
+
+    [Params(false, true)]
+    public bool InformationEnabled { get; set; }
 
     [GlobalSetup]
     public void Setup()
     {
-        var logger = new EnabledNoopLogger<LoggerSink<int>>();
-        _legacy = new LoggerSink<int>(logger);
-        _safe = new LoggerSink<int>(
+        var logger = new NoopLogger<LoggerSink<int>>(InformationEnabled);
+        _default = new LoggerSink<int>(logger);
+        _withoutPayload = new LoggerSink<int>(logger, new());
+        _formatted = new LoggerSink<int>(
             logger,
-            new LoggerSinkOptions<int> { PayloadMode = LoggerSinkPayloadMode.None });
+            new LoggerSinkOptions<int>
+            {
+                PayloadMode = LoggerSinkPayloadMode.Formatted,
+                Formatter = static _ => "projected",
+            });
         _envelope = ProcessingEnvelope<int>.Create(
             42,
             "sp220-07-benchmark",
@@ -190,16 +199,19 @@ public class Sp22007LoggerBenchmarks
     }
 
     [Benchmark]
-    public void Write_LegacyRaw() => _legacy.WriteAsync(_envelope).GetAwaiter().GetResult();
+    public void Write_Default() => _default.WriteAsync(_envelope).GetAwaiter().GetResult();
 
     [Benchmark]
-    public void Write_SafeDefault() => _safe.WriteAsync(_envelope).GetAwaiter().GetResult();
+    public void Write_WithoutPayload() => _withoutPayload.WriteAsync(_envelope).GetAwaiter().GetResult();
 
-    private sealed class EnabledNoopLogger<T> : ILogger<T>
+    [Benchmark]
+    public void Write_Formatted() => _formatted.WriteAsync(_envelope).GetAwaiter().GetResult();
+
+    private sealed class NoopLogger<T>(bool informationEnabled) : ILogger<T>
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
-        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information;
+        public bool IsEnabled(LogLevel logLevel) => informationEnabled && logLevel >= LogLevel.Information;
 
         public void Log<TState>(
             LogLevel logLevel,

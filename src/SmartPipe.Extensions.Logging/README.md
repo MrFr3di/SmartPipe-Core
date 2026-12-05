@@ -8,20 +8,27 @@ Logging sinks for SmartPipe.Core.
 dotnet package add SmartPipe.Extensions.Logging
 ```
 
-`LoggerSink<T>(ILogger<LoggerSink<T>>)` remains the legacy raw-payload
-compatibility path. It keeps the existing Information-level message and
-structured `TraceId`/`Value` fields.
+Starting with SmartPipe 2.3.0, `LoggerSink<T>(ILogger<LoggerSink<T>>)` emits
+`SmartPipeItem` (1000) at Information level, with the envelope trace identifier
+and no payload fields.
 
-Use the additive options constructor for a safe default:
+Use the options constructor to set an explicit payload projection.
 
 ```csharp
 var sink = new LoggerSink<Order>(
     logger,
-    new LoggerSinkOptions<Order>());
+    new LoggerSinkOptions<Order>
+    {
+        PayloadMode = LoggerSinkPayloadMode.Formatted,
+        Formatter = order => order.Status.ToString(),
+    });
 ```
 
-The default `LoggerSinkPayloadMode.None` records the trace identifier without
-the payload. `Formatted` accepts a caller-owned formatter and truncates its
-result to `MaximumFormattedPayloadLength`; the formatter is skipped when
-Information logging is disabled. `UnsafeRaw` is an explicit opt-in to the
-legacy raw-payload event.
+`Formatted` truncates the projection to `MaximumFormattedPayloadLength` and
+calls the formatter only when Information logging is enabled. Choose values
+that the application can safely disclose. Set `IncludeTraceId` to `false` to
+omit the trace identifier.
+
+SmartPipe 2.3.0 removes `UnsafeRaw` and rejects its former value `2`. Consumers
+of the old event or `@Value` field must migrate to the new event and any explicit
+`FormattedPayload` projection they adopt.
