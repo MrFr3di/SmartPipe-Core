@@ -60,7 +60,7 @@ For releases after the established 2.2.0 transition, use Semantic Versioning
 2.0.0:
 
 - PATCH for backward-compatible fixes, for example `2.2.0 -> 2.2.1`;
-- MINOR for backward-compatible features, for example `2.2.x -> 2.3.0`;
+- MINOR for backward-compatible features, for example `2.3.x -> 2.4.0`;
 - MAJOR for incompatible public-contract changes, for example `2.x -> 3.0.0`;
 - prereleases use canonical suffixes such as `-alpha.1`, `-beta.1`, or
   `-rc.1`.
@@ -82,6 +82,24 @@ Do not introduce:
 - a release whose requested stable SemVer core disagrees with `SmartPipeVersionPrefix`;
 - a release tag whose source commit is not the exact accepted release commit;
 - reuse or movement of an already-published package version or release tag.
+
+### SmartPipe 2.3.0 transition
+
+The release owner approved a one-time exception for the `2.2.x` to `2.3.0`
+transition on 5 December 2026. SmartPipe 2.3.0 may contain the intentional
+breaking changes recorded in its compatibility matrix. That MINOR transition
+carries no SemVer minor compatibility guarantee. The standard version rules
+above apply to subsequent releases.
+
+Each accepted break requires a documented migration, the applicable source,
+binary, behavioral and configuration impacts, and candidate validation against
+the published 2.2.1 packages. Keep Public API analyzers and Package Validation
+enabled. Scope any necessary compatibility suppression to the accepted change.
+Release notes and packaged READMEs must alert consumers to the affected upgrade
+paths and document which mixed-version package graphs have passed validation.
+
+See the [2.3.0 compatibility matrix](docs/reference/compatibility/2.2.1-to-2.3.0.md)
+and the [published 2.2.1 baseline decision](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.3.0/published-2.2.1-baseline.md).
 
 ## Compatibility facade
 

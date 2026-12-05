@@ -86,6 +86,12 @@ External tooling that needs the exact source names (for example an
 OpenTelemetry `AddMeter`/`AddSource` registration) must use these constants
 instead of hard-coded strings.
 
+Starting with 2.3.0, Core sets `ActivityStatusCode.Error` without a status
+description on failed or cancelled run activities and failed transform
+activities. The original exception and structured failure details are available
+through the caller-facing run, output and dead-letter contracts. Activity tags
+still carry the documented pipeline and item identifiers.
+
 Current instruments:
 
 - `smartpipe.items.processed` counter, unit `items`
