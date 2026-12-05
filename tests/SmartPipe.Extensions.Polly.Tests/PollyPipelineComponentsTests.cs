@@ -1,3 +1,4 @@
+using System.Net;
 using Polly;
 using Polly.Retry;
 using SmartPipe.Core;
@@ -106,6 +107,46 @@ public sealed class PollyPipelineComponentsTests
 
         Assert.True(Assert.Single(results).IsFailure);
         Assert.Equal((1 + CoreRetries) * (1 + PollyRetries), inner.TransformCalls);
+        Assert.Equal(1, inner.DisposeCalls);
+    }
+
+    [Theory]
+    [InlineData("GET", true, 4, 8)]
+    [InlineData("POST", true, 4, 4)]
+    [InlineData("POST", false, 1, 1)]
+    public async Task HttpClientPollyAndCoreRetries_AccountForEveryTransportSend(
+        string method,
+        bool retryAtStage,
+        int expectedTransformCalls,
+        int expectedSends)
+    {
+        var terminal = new UnavailableHttpTransport();
+        using var client = new HttpClient(new RetryUnavailableGetHandler { InnerHandler = terminal });
+        var inner = new RecordingTransformer<int, int>(async (_, _, ct) =>
+        {
+            using var request = new HttpRequestMessage(new HttpMethod(method), "https://example.test/items");
+            using var response = await client.SendAsync(request, ct);
+            response.EnsureSuccessStatusCode();
+            return StageResult<int>.Success(1);
+        });
+        var component = PollyPipelineComponents.Decorate<int, int>(
+            (_, _) => ValueTask.FromResult<IPipelineTransformer<int, int>>(inner),
+            retryAtStage ? RetryPipeline<int>(maxRetryAttempts: 1) : Empty<int>(),
+            PollyInnerTransformOwnership.Owned);
+        var failureOptions = new StageFailureOptions
+        {
+            Retry = retryAtStage
+                ? new RetryPolicy(1, TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1), BackoffStrategy.Fixed)
+                : null,
+            ExceptionClassifier = exception => new SmartPipeError(exception.Message, ErrorType.Transient, "HttpTest", exception),
+        };
+
+        var results = await RunAsync(Source(1).Transform(PollyStage, component, failureOptions).Build());
+
+        Assert.True(Assert.Single(results).IsFailure);
+        Assert.Equal(expectedTransformCalls, inner.TransformCalls);
+        Assert.Equal(expectedSends, terminal.Responses.Count);
+        Assert.All(terminal.Responses, response => Assert.Equal(1, response.DisposeCalls));
         Assert.Equal(1, inner.DisposeCalls);
     }
 
@@ -263,6 +304,44 @@ public sealed class PollyPipelineComponentsTests
         new ResiliencePipelineBuilder<StageResult<T>>()
             .AddRetry(new RetryStrategyOptions<StageResult<T>> { MaxRetryAttempts = maxRetryAttempts, Delay = TimeSpan.Zero })
             .Build();
+
+    private sealed class RetryUnavailableGetHandler : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = await base.SendAsync(request, cancellationToken);
+            if (request.Method != HttpMethod.Get || response.StatusCode != HttpStatusCode.ServiceUnavailable)
+                return response;
+
+            response.Dispose();
+            return await base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    private sealed class UnavailableHttpTransport : HttpMessageHandler
+    {
+        public List<TrackedResponse> Responses { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = new TrackedResponse();
+            Responses.Add(response);
+            return Task.FromResult<HttpResponseMessage>(response);
+        }
+    }
+
+    private sealed class TrackedResponse() : HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+    {
+        public int DisposeCalls { get; private set; }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                DisposeCalls++;
+
+            base.Dispose(disposing);
+        }
+    }
 
     private static List<Exception> Chain(Exception root)
     {
