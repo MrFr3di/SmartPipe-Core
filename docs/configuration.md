@@ -20,7 +20,6 @@ Use `EmitAll` only when the caller actively consumes `PipelineRun<T>.Outputs`.
 | `OutputCapacity` | `null` | Automatic bounded default when null. |
 | `OutputFullMode` | `Wait` | Output queue full-mode behavior. |
 | `OutputPolicy` | `SuppressSuccessWhenSinkAttached` | Typed output policy. |
-| `OrderingMode` | `Unordered` | Cross-item output ordering is not guaranteed. |
 | `ObserverDispatch` | `Inline` | Inline or bounded buffered observer dispatch. |
 | `AdaptiveParallelism` | `disabled` | Opt-in adaptive admission control for parallel envelope processing; requires `InputFullMode = Wait`. |
 | `Clock` | `SystemPipelineClock.Instance` | Timestamps, monotonic durations, and timeout budgets. `TimeProviderPipelineClock` also drives runtime retry delay and timeout waits through its provider. |
@@ -53,7 +52,7 @@ The controller reacts to per-envelope completion latency, interval failure
 ratio, target latency, dead zone, adjustment cooldown, and configured min/max
 concurrency bounds. `EvaluationInterval` controls how often completion samples
 are evaluated. `AdjustmentCooldown` is the minimum elapsed time between
-adaptive limit changes; `Cooldown` remains as a compatibility alias. The current
+adaptive limit changes. The current
 model is completion-based: the runtime records each envelope completion and
 does not run a background sampling loop or periodic timer.
 Retry attempts remain observable through retry metrics and events, but retry
@@ -75,7 +74,6 @@ several windows of latency or failure signal between concurrency changes.
 | `DeadZone` | `5 ms` | Latency band around target where no limit change is made. |
 | `EvaluationInterval` | `1 second` | Completion-sample interval used for adaptive decisions. |
 | `AdjustmentCooldown` | `1 second` | Minimum elapsed time between adaptive limit changes. |
-| `Cooldown` | `1 second` | Obsolete compatibility alias for `AdjustmentCooldown`. |
 | `MaxAdjustmentStep` | `1` | Maximum limit change per controller decision. |
 | `FailurePressureThreshold` | `0.10` | Interval failure ratio threshold that prevents growth and reduces concurrency. |
 | `MinimumFailureSamples` | `10` | Minimum processed samples before interval failure ratio can reduce concurrency. |
@@ -150,6 +148,31 @@ previous enum names or numbers using this table.
 When 2.2.x accepted a configuration containing both settings, `OutputPolicy`
 controlled emission. Keep that value and remove the old `OutputMode` key to
 preserve the effective behavior.
+
+### Runtime option migration
+
+| Former setting | SmartPipe 2.3.0 setting |
+| --- | --- |
+| `MaxDegreeOfParallelism` | `MaxConcurrency` |
+| `AdaptiveParallelism.SampleInterval` | `AdaptiveParallelism.EvaluationInterval` |
+| `AdaptiveParallelism.Cooldown` | `AdaptiveParallelism.AdjustmentCooldown` |
+| `OrderingMode = Unordered` | Remove the key. |
+| `OrderingMode = PreserveInputOrder` | Use `MaxConcurrency = 1` for sequential processing of items in the order the source supplies them. |
+
+When migrating a configuration with both a former key and its replacement,
+resolve the values explicitly and keep the replacement key. In applications
+that use `Microsoft.Extensions.Configuration`, strict binding detects retired
+or misspelled keys in the SmartPipe section.
+
+```csharp
+var options = configuration.GetSection("SmartPipe")
+    .Get<PipelineRuntimeOptions>(binding => binding.ErrorOnUnknownConfiguration = true)
+    ?? new PipelineRuntimeOptions();
+```
+
+The same property names apply to JSON and environment variables. For example,
+`SmartPipe__AdaptiveParallelism__AdjustmentCooldown=00:00:03` sets a three-second
+adjustment cooldown when the application enables its environment provider.
 
 No removal is planned in a patch or minor stabilization release.
 

@@ -1,5 +1,4 @@
 #nullable enable
-#pragma warning disable CS0618 // Compatibility aliases are intentionally defined and validated here.
 
 using System.Threading.Channels;
 
@@ -184,17 +183,6 @@ public enum PipelineOutputPolicy
     SuppressAll = 5,
 }
 
-/// <summary>Controls cross-envelope output ordering for the typed runtime.</summary>
-public enum PipelineOrderingMode
-{
-    /// <summary>Allow outputs to be emitted as envelopes complete.</summary>
-    Unordered = 0,
-
-    /// <summary>Preserve input order. Parallel preserving is not implemented yet.</summary>
-    [Obsolete("Not supported. Use sequential processing.")]
-    PreserveInputOrder = 1,
-}
-
 /// <summary>Options for the envelope-aware pipeline runtime.</summary>
 public sealed class PipelineRuntimeOptions
 {
@@ -214,9 +202,7 @@ public sealed class PipelineRuntimeOptions
         InputFullMode = snapshot.InputFullMode;
         OutputCapacity = snapshot.OutputCapacity;
         OutputFullMode = snapshot.OutputFullMode;
-        MaxDegreeOfParallelism = snapshot.MaxDegreeOfParallelism;
         OutputPolicy = snapshot.OutputPolicy;
-        OrderingMode = snapshot.OrderingMode;
         ObserverDispatch = snapshot.ObserverDispatch.Materialize();
         AdaptiveParallelism = snapshot.AdaptiveParallelism.Materialize();
         RetryBudget = snapshot.RetryBudget is { } budget
@@ -251,19 +237,8 @@ public sealed class PipelineRuntimeOptions
     /// <summary>Gets the bounded output channel full mode.</summary>
     public BoundedChannelFullMode OutputFullMode { get; init; } = BoundedChannelFullMode.Wait;
 
-    /// <summary>Gets the maximum number of typed envelopes processed concurrently.</summary>
-    /// <remarks>
-    /// Compatibility name for 1.1 callers. New typed-only code should prefer
-    /// <see cref="MaxConcurrency"/>.
-    /// </remarks>
-    [Obsolete("Use MaxConcurrency. This compatibility alias will be removed in a future major version.")]
-    public int MaxDegreeOfParallelism { get; init; } = 1;
-
     /// <summary>Gets the typed output filtering policy.</summary>
     public PipelineOutputPolicy OutputPolicy { get; init; } = PipelineOutputPolicy.SuppressSuccessWhenSinkAttached;
-
-    /// <summary>Gets the typed output ordering mode.</summary>
-    public PipelineOrderingMode OrderingMode { get; init; } = PipelineOrderingMode.Unordered;
 
     /// <summary>Gets observer dispatch options. Inline dispatch is the default.</summary>
     public ObserverDispatchOptions ObserverDispatch { get; init; } = ObserverDispatchOptions.Inline;
@@ -290,9 +265,6 @@ public sealed class PipelineRuntimeOptions
 
     internal bool IsClockConfigured { get; private init; }
 
-    internal int EffectiveMaxConcurrency =>
-        MaxConcurrency != 1 ? MaxConcurrency : MaxDegreeOfParallelism;
-
     internal void Validate()
     {
         if (MaxConcurrency <= 0)
@@ -313,25 +285,8 @@ public sealed class PipelineRuntimeOptions
         if (!Enum.IsDefined(OutputFullMode))
             throw new ArgumentOutOfRangeException(nameof(OutputFullMode), OutputFullMode, "Output full mode is invalid.");
 
-        if (MaxDegreeOfParallelism <= 0)
-            throw new ArgumentOutOfRangeException(
-                nameof(MaxDegreeOfParallelism),
-                MaxDegreeOfParallelism,
-                "Max degree of parallelism must be greater than zero.");
-
-        if (MaxConcurrency != 1 && MaxDegreeOfParallelism != 1 && MaxConcurrency != MaxDegreeOfParallelism)
-            throw new InvalidOperationException(
-                "MaxConcurrency and MaxDegreeOfParallelism cannot specify different non-default values.");
-
         if (!Enum.IsDefined(OutputPolicy))
             throw new ArgumentOutOfRangeException(nameof(OutputPolicy), OutputPolicy, "Output policy is invalid.");
-
-        if (!Enum.IsDefined(OrderingMode))
-            throw new ArgumentOutOfRangeException(nameof(OrderingMode), OrderingMode, "Ordering mode is invalid.");
-
-        if (OrderingMode == PipelineOrderingMode.PreserveInputOrder && EffectiveMaxConcurrency > 1)
-            throw new NotSupportedException(
-                "PreserveInputOrder with MaxConcurrency > 1 is not supported in this runtime version.");
 
         ArgumentNullException.ThrowIfNull(ObserverDispatch);
         ObserverDispatch.Validate();
@@ -343,7 +298,7 @@ public sealed class PipelineRuntimeOptions
         if (AdaptiveParallelism.Enabled)
         {
             var effectiveAdaptiveMax = Math.Min(
-                EffectiveMaxConcurrency,
+                MaxConcurrency,
                 AdaptiveParallelism.MaxConcurrency);
             if (AdaptiveParallelism.MinConcurrency > effectiveAdaptiveMax)
                 throw new InvalidOperationException(

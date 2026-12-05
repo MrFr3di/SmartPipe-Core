@@ -1100,7 +1100,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         using var activity = SmartPipeActivitySource.Source.StartActivity("Pipeline.Run", ActivityKind.Internal);
         activity?.SetTag("smartpipe.pipeline_id", _spec.PipelineId);
         activity?.SetTag("smartpipe.run_id", _runtime.RunId);
-        activity?.SetTag("smartpipe.parallelism", _options.EffectiveMaxConcurrency);
+        activity?.SetTag("smartpipe.parallelism", _options.MaxConcurrency);
         activity?.SetTag("smartpipe.input_capacity", _options.InputCapacity);
         activity?.SetTag("smartpipe.output_capacity", _options.OutputCapacity);
 
@@ -1120,7 +1120,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
                     .ConfigureAwait(false);
             _startupSignal?.TrySetResult();
 
-            if (_options.EffectiveMaxConcurrency == 1)
+            if (_options.MaxConcurrency == 1)
                 await RunSequentialProcessingAsync(_sourceCts.Token, _processingCts.Token).ConfigureAwait(false);
             else
                 await RunParallelProcessingAsync(_sourceCts.Token, _processingCts.Token).ConfigureAwait(false);
@@ -1417,7 +1417,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
     }
 
     private static bool ShouldUseAdaptiveAdmission(PipelineRuntimeOptions options) =>
-        options.AdaptiveParallelism.Enabled && options.EffectiveMaxConcurrency > 1;
+        options.AdaptiveParallelism.Enabled && options.MaxConcurrency > 1;
 
     private async ValueTask RunSequentialProcessingAsync(
         CancellationToken sourceToken,
@@ -1479,7 +1479,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         });
 
         var workers = Enumerable
-            .Range(0, _options.EffectiveMaxConcurrency)
+            .Range(0, _options.MaxConcurrency)
             .Select(_ => Task.Run(
                 () => _worker.RunAsync(input.Reader, input.Writer, supervisor.ReportWorkerFailure, supervisor.WorkerToken),
                 CancellationToken.None

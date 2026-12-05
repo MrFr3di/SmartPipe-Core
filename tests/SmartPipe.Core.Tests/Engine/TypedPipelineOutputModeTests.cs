@@ -20,12 +20,10 @@ public sealed class TypedPipelineOutputModeTests
 
         options.OutputPolicy.Should().Be(PipelineOutputPolicy.SuppressSuccessWhenSinkAttached);
         options.MaxConcurrency.Should().Be(1);
-        options.MaxDegreeOfParallelism.Should().Be(1);
         options.InputCapacity.Should().Be(1024);
         options.InputFullMode.Should().Be(BoundedChannelFullMode.Wait);
         options.OutputCapacity.Should().BeNull();
         options.OutputFullMode.Should().Be(BoundedChannelFullMode.Wait);
-        options.OrderingMode.Should().Be(PipelineOrderingMode.Unordered);
     }
 
     [Fact]

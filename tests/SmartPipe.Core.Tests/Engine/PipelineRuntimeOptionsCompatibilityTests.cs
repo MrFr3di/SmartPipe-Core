@@ -29,39 +29,14 @@ public sealed class PipelineRuntimeOptionsCompatibilityTests
         Assert.Null(optionsType.Assembly.GetType("SmartPipe.Core.PipelineOutputMode"));
     }
 
-#pragma warning disable CS0618 // Characterize the published aliases before removal.
-    [Theory]
-    [InlineData(1, 1, 1)]
-    [InlineData(4, 1, 4)]
-    [InlineData(1, 4, 4)]
-    [InlineData(4, 4, 4)]
-    [InlineData(4, 8, null)]
-    public void ConcurrencyAlias_ResolvesDefaultsAndRejectsConflicts(int canonical, int legacy, int? expected)
-    {
-        var options = new PipelineRuntimeOptions { MaxConcurrency = canonical, MaxDegreeOfParallelism = legacy };
-        if (expected is null)
-        {
-            Assert.Throws<InvalidOperationException>(options.Validate);
-            return;
-        }
-
-        options.Validate();
-        Assert.Equal(expected, options.EffectiveMaxConcurrency);
-    }
-
     [Fact]
-    public void AdaptiveTimingAliases_ShareTheLastAssignedValue()
+    public void RemovedRuntimeAliases_AreAbsentFromTheApi()
     {
-        var options = new AdaptiveParallelismOptions
-        {
-            EvaluationInterval = TimeSpan.FromSeconds(2),
-            SampleInterval = TimeSpan.FromSeconds(3),
-            Cooldown = TimeSpan.FromSeconds(4),
-            AdjustmentCooldown = TimeSpan.FromSeconds(5),
-        };
-
-        Assert.Equal(TimeSpan.FromSeconds(3), options.EvaluationInterval);
-        Assert.Equal(TimeSpan.FromSeconds(5), options.Cooldown);
+        var runtime = typeof(PipelineRuntimeOptions);
+        Assert.Null(runtime.GetProperty("MaxDegreeOfParallelism"));
+        Assert.Null(runtime.GetProperty("OrderingMode"));
+        Assert.Null(runtime.Assembly.GetType("SmartPipe.Core.PipelineOrderingMode"));
+        Assert.Null(typeof(AdaptiveParallelismOptions).GetProperty("SampleInterval"));
+        Assert.Null(typeof(AdaptiveParallelismOptions).GetProperty("Cooldown"));
     }
-#pragma warning restore CS0618
 }

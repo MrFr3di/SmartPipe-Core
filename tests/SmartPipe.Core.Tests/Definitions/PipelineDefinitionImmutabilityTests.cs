@@ -21,9 +21,7 @@ public sealed class PipelineDefinitionImmutabilityTests
             InputFullMode = BoundedChannelFullMode.Wait,
             OutputCapacity = 19,
             OutputFullMode = BoundedChannelFullMode.DropOldest,
-            MaxDegreeOfParallelism = 8,
             OutputPolicy = PipelineOutputPolicy.SuppressSuccessWhenSinkAttached,
-            OrderingMode = PipelineOrderingMode.Unordered,
             ObserverDispatch = new ObserverDispatchOptions
             {
                 Mode = ObserverDispatchMode.BufferedBestEffort,
@@ -59,9 +57,7 @@ public sealed class PipelineDefinitionImmutabilityTests
         snapshot.InputFullMode.Should().Be(BoundedChannelFullMode.Wait);
         snapshot.OutputCapacity.Should().Be(19);
         snapshot.OutputFullMode.Should().Be(BoundedChannelFullMode.DropOldest);
-        snapshot.MaxDegreeOfParallelism.Should().Be(8);
         snapshot.OutputPolicy.Should().Be(PipelineOutputPolicy.SuppressSuccessWhenSinkAttached);
-        snapshot.OrderingMode.Should().Be(PipelineOrderingMode.Unordered);
         snapshot.Clock.Should().BeSameAs(clock);
         snapshot.IsClockConfigured.Should().BeTrue();
 
@@ -80,9 +76,7 @@ public sealed class PipelineDefinitionImmutabilityTests
         snapshot.AdaptiveParallelism.TargetLatency.Should().Be(TimeSpan.FromMilliseconds(31));
         snapshot.AdaptiveParallelism.DeadZone.Should().Be(TimeSpan.FromMilliseconds(5));
         snapshot.AdaptiveParallelism.EvaluationInterval.Should().Be(TimeSpan.FromMilliseconds(37));
-        snapshot.AdaptiveParallelism.SampleInterval.Should().Be(TimeSpan.FromMilliseconds(37));
         snapshot.AdaptiveParallelism.AdjustmentCooldown.Should().Be(TimeSpan.FromMilliseconds(41));
-        snapshot.AdaptiveParallelism.Cooldown.Should().Be(TimeSpan.FromMilliseconds(41));
         snapshot.AdaptiveParallelism.MaxAdjustmentStep.Should().Be(2);
         snapshot.AdaptiveParallelism.FailurePressureThreshold.Should().Be(0.25);
         snapshot.AdaptiveParallelism.MinimumFailureSamples.Should().Be(7);

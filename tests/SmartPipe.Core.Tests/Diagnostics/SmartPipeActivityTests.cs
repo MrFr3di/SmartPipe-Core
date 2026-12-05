@@ -30,7 +30,7 @@ public class SmartPipeActivityTests
             .TransformFactory<int>(_ => new ActivityTestTransformer())
             .WithRuntimeOptions(new PipelineRuntimeOptions
             {
-                MaxDegreeOfParallelism = uniqueParallelism,
+                MaxConcurrency = uniqueParallelism,
                 OutputPolicy = PipelineOutputPolicy.SuppressSuccessWhenSinkAttached,
             })
             .ToFactory(_ => new ActivityTestSink());

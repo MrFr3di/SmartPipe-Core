@@ -5,9 +5,6 @@ namespace SmartPipe.Core;
 /// <summary>Configures opt-in adaptive parallelism for the typed pipeline runtime.</summary>
 public sealed class AdaptiveParallelismOptions
 {
-    private TimeSpan _evaluationInterval = TimeSpan.FromSeconds(1);
-    private TimeSpan _adjustmentCooldown = TimeSpan.FromSeconds(1);
-
     /// <summary>Gets a value indicating whether adaptive parallelism is enabled.</summary>
     public bool Enabled { get; init; }
 
@@ -27,34 +24,10 @@ public sealed class AdaptiveParallelismOptions
     public TimeSpan DeadZone { get; init; } = TimeSpan.FromMilliseconds(5);
 
     /// <summary>Gets how often adaptive samples are evaluated.</summary>
-    public TimeSpan EvaluationInterval
-    {
-        get => _evaluationInterval;
-        init => _evaluationInterval = value;
-    }
-
-    /// <summary>Gets how often adaptive samples are evaluated.</summary>
-    [Obsolete("Use EvaluationInterval.")]
-    public TimeSpan SampleInterval
-    {
-        get => _evaluationInterval;
-        init => _evaluationInterval = value;
-    }
+    public TimeSpan EvaluationInterval { get; init; } = TimeSpan.FromSeconds(1);
 
     /// <summary>Gets the minimum elapsed time between adaptive limit changes.</summary>
-    public TimeSpan AdjustmentCooldown
-    {
-        get => _adjustmentCooldown;
-        init => _adjustmentCooldown = value;
-    }
-
-    /// <summary>Gets the minimum elapsed time between adaptive limit changes.</summary>
-    [Obsolete("Use AdjustmentCooldown.")]
-    public TimeSpan Cooldown
-    {
-        get => _adjustmentCooldown;
-        init => _adjustmentCooldown = value;
-    }
+    public TimeSpan AdjustmentCooldown { get; init; } = TimeSpan.FromSeconds(1);
 
     /// <summary>Gets the maximum concurrency limit change allowed per controller decision.</summary>
     public int MaxAdjustmentStep { get; init; } = 1;
