@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 #pragma warning disable CS0618 // These tests cover compatibility aliases.
 using System.Globalization;
+using System.Reflection;
 using System.Threading.Channels;
 using FluentAssertions;
 using SmartPipe.Core;
@@ -10,6 +11,74 @@ namespace SmartPipe.Core.Tests.Engine;
 
 public class RuntimeOptionsPassTests
 {
+    [Fact]
+    public void ProcessingEnvelope_DefaultCountersAreScopedToTheClosedPayloadType()
+    {
+        var first = ProcessingEnvelope<FirstCorrelationPayload>.Create(new FirstCorrelationPayload());
+        var second = ProcessingEnvelope<SecondCorrelationPayload>.Create(new SecondCorrelationPayload());
+        var next = ProcessingEnvelope<FirstCorrelationPayload>.Create(new FirstCorrelationPayload());
+
+        first.TraceId.Should().Be(1);
+        second.TraceId.Should().Be(first.TraceId);
+        next.TraceId.Should().Be(first.TraceId + 1);
+        Guid.ParseExact(first.RunId, "N").Should().NotBe(Guid.Empty);
+        next.RunId.Should().NotBe(first.RunId);
+    }
+
+    [Fact]
+    public async Task ConcurrentPipelines_PreserveExplicitEnvelopeCorrelationAndEmitTheirOwnRunIds()
+    {
+        var envelope = ProcessingEnvelope<int>.Create(1, "external-pipeline", "external-run", traceId: 0);
+        var firstSource = new GateControlledSource<int>(envelope);
+        var secondSource = new GateControlledSource<int>(envelope);
+        var firstObserver = new RecordingObserver();
+        var secondObserver = new RecordingObserver();
+        await using var firstRun = PipelineBuilder.From(firstSource)
+            .WithPipelineId("first-execution")
+            .Transform(new EnvelopeTransformer<int, string>(x => x.ToString(CultureInfo.InvariantCulture)))
+            .WithObserver(firstObserver)
+            .Run();
+        await using var secondRun = PipelineBuilder.From(secondSource)
+            .WithPipelineId("second-execution")
+            .Transform(new EnvelopeTransformer<int, string>(x => x.ToString(CultureInfo.InvariantCulture)))
+            .WithObserver(secondObserver)
+            .Run();
+
+        var timeout = TimeSpan.FromSeconds(5);
+        await Task.WhenAll(firstSource.FirstItemYielded.Task, secondSource.FirstItemYielded.Task).WaitAsync(timeout);
+        firstSource.ReleaseRemainingItems();
+        secondSource.ReleaseRemainingItems();
+
+        var outputs = await Task.WhenAll(ReadOutputsAsync(firstRun.Outputs), ReadOutputsAsync(secondRun.Outputs)).WaitAsync(timeout);
+        await Task.WhenAll(firstRun.Completion, secondRun.Completion).WaitAsync(timeout);
+
+        firstRun.RunId.Should().NotBe(secondRun.RunId);
+        firstObserver.Events.OfType<StageSucceededEvent>().Should().ContainSingle()
+            .Which.RunId.Should().Be(firstRun.RunId.ToString("N"));
+        secondObserver.Events.OfType<StageSucceededEvent>().Should().ContainSingle()
+            .Which.RunId.Should().Be(secondRun.RunId.ToString("N"));
+        outputs.Select(result => result.Single().Envelope!.RunId).Should().Equal("external-run", "external-run");
+        outputs.Select(result => result.Single().Envelope!.TraceId).Should().Equal(0UL, 0UL);
+        outputs.Select(result => result.Single().Envelope!.PipelineId).Should().Equal("first-execution", "second-execution");
+    }
+
+    private readonly record struct FirstCorrelationPayload;
+
+    private readonly record struct SecondCorrelationPayload;
+
+    [Fact]
+    public void ProcessingEnvelope_DefaultTraceCounterCanWrapThroughZero()
+    {
+        var counter = typeof(ProcessingEnvelope<WrappingCorrelationPayload>)
+            .GetField("_nextTraceId", BindingFlags.NonPublic | BindingFlags.Static)!;
+        counter.SetValue(null, ulong.MaxValue);
+
+        ProcessingEnvelope<WrappingCorrelationPayload>.Create(new WrappingCorrelationPayload()).TraceId.Should().Be(0);
+        ProcessingEnvelope<WrappingCorrelationPayload>.Create(new WrappingCorrelationPayload()).TraceId.Should().Be(1);
+    }
+
+    private readonly record struct WrappingCorrelationPayload;
+
     [Fact]
     public void ProcessingEnvelope_Create_ShouldPopulateRequiredDefaults()
     {
@@ -1779,6 +1848,11 @@ public class RuntimeOptionsPassTests
                     )
                 )
                 .ToArray();
+        }
+
+        public GateControlledSource(ProcessingEnvelope<T> envelope)
+        {
+            _items = [envelope];
         }
 
         public TaskCompletionSource FirstItemYielded { get; } =
