@@ -122,10 +122,10 @@ public class DeduplicationFilterTests
             clock: clock);
 
         filter.ContainsAndAdd(first).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddMilliseconds(70);
+        clock.Advance(TimeSpan.FromMilliseconds(70));
         filter.ContainsAndAdd(second).Should().BeFalse();
 
-        clock.UtcNow = clock.UtcNow.AddMilliseconds(70);
+        clock.Advance(TimeSpan.FromMilliseconds(70));
 
         filter.ContainsAndAdd(second).Should().BeTrue();
     }
@@ -141,7 +141,7 @@ public class DeduplicationFilterTests
             clock: clock);
 
         filter.ContainsAndAdd(42UL).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddSeconds(30);
+        clock.Advance(TimeSpan.FromSeconds(30));
 
         filter.ContainsAndAdd(42UL).Should().BeTrue();
     }
@@ -157,7 +157,7 @@ public class DeduplicationFilterTests
             clock: clock);
 
         filter.ContainsAndAdd(42UL).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddMinutes(2);
+        clock.Advance(TimeSpan.FromMinutes(2));
 
         filter.ContainsAndAdd(42UL).Should().BeFalse();
     }
@@ -173,7 +173,7 @@ public class DeduplicationFilterTests
             clock: clock);
 
         filter.ContainsAndAdd(0UL).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddMinutes(2);
+        clock.Advance(TimeSpan.FromMinutes(2));
 
         filter.ContainsAndAdd(0UL).Should().BeFalse();
     }
@@ -189,8 +189,28 @@ public class DeduplicationFilterTests
             clock: clock);
 
         filter.ContainsAndAdd(42UL).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddSeconds(11);
+        clock.Advance(TimeSpan.FromSeconds(11));
 
+        filter.ContainsAndAdd(42UL).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void TtlBoundary_UsesElapsedTimeAcrossWallClockSteps(int wallClockHours)
+    {
+        var clock = new MutableClock(new DateTime(2026, 6, 5, 12, 0, 0, DateTimeKind.Utc));
+        var ttl = TimeSpan.FromSeconds(10);
+        var filter = new DeduplicationFilter(100, 0.01, ttl, clock);
+
+        filter.ContainsAndAdd(42UL).Should().BeFalse();
+        clock.UtcNow = clock.UtcNow.AddHours(wallClockHours);
+        filter.ContainsAndAdd(42UL).Should().BeTrue();
+
+        clock.Advance(ttl);
+        filter.ContainsAndAdd(42UL).Should().BeTrue();
+        clock.Advance(TimeSpan.FromTicks(1));
         filter.ContainsAndAdd(42UL).Should().BeFalse();
     }
 
@@ -245,7 +265,7 @@ public class DeduplicationFilterTests
             clock: clock);
 
         filter.ContainsAndAdd(1UL).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddMinutes(2);
+        clock.Advance(TimeSpan.FromMinutes(2));
         filter.ContainsAndAdd(2UL).Should().BeFalse();
 
         filter.ContainsAndAdd(2UL).Should().BeTrue();
@@ -263,7 +283,7 @@ public class DeduplicationFilterTests
 
         filter.ContainsAndAdd(1UL).Should().BeFalse();
         filter.ContainsAndAdd(2UL).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddMinutes(2);
+        clock.Advance(TimeSpan.FromMinutes(2));
         filter.ContainsAndAdd(3UL).Should().BeFalse();
 
         GetTtlCounters(filter).Should().OnlyContain(count => count >= 0);
@@ -280,7 +300,7 @@ public class DeduplicationFilterTests
             clock: clock);
 
         filter.ContainsAndAdd(0UL).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddMinutes(2);
+        clock.Advance(TimeSpan.FromMinutes(2));
 
         filter.ContainsAndAdd(0UL).Should().BeFalse();
     }
@@ -317,7 +337,7 @@ public class DeduplicationFilterTests
         for (ulong i = 1; i <= 600; i++)
             filter.ContainsAndAdd(i).Should().BeFalse();
 
-        clock.UtcNow = clock.UtcNow.AddMinutes(2);
+        clock.Advance(TimeSpan.FromMinutes(2));
 
         filter.ContainsAndAdd(10_000UL).Should().BeFalse();
 
@@ -450,8 +470,19 @@ public class DeduplicationFilterTests
         return (int)x;
     }
 
-    private sealed class MutableClock(DateTime utcNow) : IClock
+    private sealed class MutableClock(DateTime utcNow) : TimeProvider, IClock
     {
+        private long _timestamp;
+
         public DateTime UtcNow { get; set; } = utcNow;
+        public override DateTimeOffset GetUtcNow() => new(UtcNow);
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _timestamp;
+
+        public void Advance(TimeSpan duration)
+        {
+            _timestamp += duration.Ticks;
+            UtcNow += duration;
+        }
     }
 }
