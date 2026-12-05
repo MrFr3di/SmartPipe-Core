@@ -113,20 +113,26 @@ ASCII characters with no whitespace. The header name defaults to
 one identical value is accepted. A stable key does not prove that the server
 deduplicates or that delivery is exactly-once.
 
-The adapter never retries and never clones request content. Retries are your
-application's choice. Three layers can each retry:
+The HTTP sink makes one `SendAsync` call per write. A configured handler can
+repeat that transport operation using the request and its idempotency key.
+Core stage retries apply to transforms. An application-owned HTTP transform can
+therefore have retries at three boundaries:
 
 - `HttpClient` handlers,
 - the Core stage policy,
 - the Polly decorator from `SmartPipe.Extensions.Polly`.
 
-Such a handler sees the same request instance and idempotency key on every
-attempt. When the layers are independent, the maximum number of network sends
-for one item is:
+Choose which layer owns retries for each failure. When all three layers retry
+the same failure, their limits can multiply the number of sends for one item:
 
 ```text
 core attempts × Polly attempts × handler attempts
 ```
+
+For unsafe HTTP methods such as `POST`, verify server-side idempotency before
+enabling retries. With Microsoft's standard HTTP resilience handler, use
+`DisableForUnsafeHttpMethods()` to disable its retries for those methods. Also
+configure Core and Polly to skip retries for unsafe transform operations.
 
 ## Trimming and NativeAOT
 

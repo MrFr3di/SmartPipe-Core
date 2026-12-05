@@ -1341,25 +1341,32 @@ public class RuntimeOptionsPassTests
         run.Metrics.ItemsProcessed.Should().Be(itemCount);
     }
 
-    [Fact]
-    public async Task ParallelPipeline_CancelDuringOutputWrite_CompletesAsCancelled()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Pipeline_CancelWithFullOutput_CompletesAsCancelled(int maxConcurrency)
     {
         var transformer = new CountingTransformer<int>();
+        var timeout = TimeSpan.FromSeconds(5);
 
-        var run = PipelineBuilder
+        await using var run = PipelineBuilder
             .From(new EnvelopeSource<int>(1, 2, 3))
             .WithRuntimeOptions(new PipelineRuntimeOptions
             {
+                MaxConcurrency = maxConcurrency,
                 OutputCapacity = 1,
-                OutputMode = PipelineOutputMode.EmitAll,
+                OutputFullMode = BoundedChannelFullMode.Wait,
+                OutputPolicy = PipelineOutputPolicy.EmitAll,
             })
             .Transform(transformer)
             .Run();
 
-        await transformer.WaitForCountAsync(2, TimeSpan.FromSeconds(5));
+        await transformer.WaitForCountAsync(2, timeout);
+        (await run.Outputs.WaitToReadAsync().AsTask().WaitAsync(timeout)).Should().BeTrue();
+        run.Completion.IsCompleted.Should().BeFalse();
         await run.CancelAsync();
 
-        var act = async () => await run.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        var act = async () => await run.Completion.WaitAsync(timeout);
         await act.Should().ThrowAsync<OperationCanceledException>();
         run.State.Should().Be(PipelineRunState.Cancelled);
     }
