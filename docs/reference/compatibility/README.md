@@ -6,6 +6,7 @@ shows how a particular candidate proved those claims.
 
 ## Version transitions
 
+- [2.2.1 → 2.3.0](2.2.1-to-2.3.0.md)
 - [2.2.0 → 2.2.1](2.2.0-to-2.2.1.md)
 - [2.1.2 → 2.2.0](2.1.2-to-2.2.0.md)
 
