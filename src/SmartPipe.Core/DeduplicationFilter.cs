@@ -12,7 +12,8 @@ namespace SmartPipe.Core;
 /// </summary>
 /// <remarks>
 /// Non-TTL mode behaves like a standard non-deleting Bloom filter. TTL mode uses per-bit counters so
-/// expiry of one item does not clear bits still held by another tracked item. TTL mode uses a bounded
+/// expiry of one item does not clear bits still held by another tracked item. Expiry uses elapsed
+/// time and begins once an entry's age exceeds the TTL. TTL mode uses a bounded
 /// ring sized from expected items; if unique IDs exceed that capacity inside the TTL window, older
 /// entries may be evicted before TTL expiry. Public methods synchronize access to the internal bitset
 /// and TTL counters.
@@ -31,8 +32,8 @@ public class DeduplicationFilter
 
     // TTL support: tracks when items were added, cleaned up on ContainsAndAdd
     private readonly TtlEntry[]? _ttlEntries;
-    private readonly TimeSpan? _ttl;
-    private readonly IClock _clock;
+    private readonly TimeSpan _ttl;
+    private readonly TimeProvider _timeProvider;
     private long _ttlIndex; // Ring buffer index for TTL entries
     private long _ttlCleanupSequence = 1;
 
@@ -52,7 +53,7 @@ public class DeduplicationFilter
         double falsePositiveRate = 0.001,
         TimeSpan? ttl = null
     )
-        : this(expectedItems, falsePositiveRate, ttl, null)
+        : this(expectedItems, falsePositiveRate, ttl, TimeProvider.System)
     {
     }
 
@@ -60,7 +61,7 @@ public class DeduplicationFilter
         long expectedItems,
         double falsePositiveRate,
         TimeSpan? ttl,
-        IClock? clock
+        TimeProvider timeProvider
     )
     {
         if (expectedItems <= 0)
@@ -85,8 +86,8 @@ public class DeduplicationFilter
         _size = Math.Max(1024, (int)Math.Ceiling(bitSize));
         _hashCount = Math.Max(1, (int)(_size / (double)expectedItems * Math.Log(2)));
         _bits = new BitArray(_size);
-        _ttl = ttl;
-        _clock = clock ?? new TimeProviderClock();
+        _ttl = ttl.GetValueOrDefault();
+        _timeProvider = timeProvider;
 
         if (ttl.HasValue)
         {
@@ -105,8 +106,12 @@ public class DeduplicationFilter
 
         lock (_bitsLock)
         {
-            // Cleanup expired TTL entries before checking
-            CleanupExpired();
+            long timestamp = 0;
+            if (_ttlEntries is { } entries)
+            {
+                timestamp = _timeProvider.GetTimestamp();
+                CleanupExpired(entries, timestamp);
+            }
 
             bool allSet = true;
             int h1 = Hash1(traceId),
@@ -134,7 +139,7 @@ public class DeduplicationFilter
                 if (existing.Occupied)
                     RemoveTtlEntry(slot, existing);
 
-                _ttlEntries[slot] = new TtlEntry(traceId, _clock.UtcNow, idx, Occupied: true);
+                _ttlEntries[slot] = new TtlEntry(traceId, timestamp, idx, Occupied: true);
             }
 
             return allSet;
@@ -142,19 +147,15 @@ public class DeduplicationFilter
     }
 
     /// <summary>Removes expired entries from the filter.</summary>
-    private void CleanupExpired()
+    private void CleanupExpired(TtlEntry[] entries, long timestamp)
     {
-        if (!_ttl.HasValue || _ttlEntries == null)
-            return;
-
-        var cutoff = _clock.UtcNow - _ttl.Value;
         long currentIndex = Interlocked.Read(ref _ttlIndex);
 
         var cleanupEnd = Math.Min(currentIndex, _ttlCleanupSequence + MaxCleanupEntriesPerAdd - 1);
         for (long sequence = _ttlCleanupSequence; sequence <= cleanupEnd; sequence++)
         {
             var slot = GetTtlSlot(sequence);
-            var entry = _ttlEntries[slot];
+            var entry = entries[slot];
             if (!entry.Occupied)
             {
                 _ttlCleanupSequence = sequence + 1;
@@ -167,7 +168,7 @@ public class DeduplicationFilter
                 continue;
             }
 
-            if (entry.AddedAt >= cutoff)
+            if (_timeProvider.GetElapsedTime(entry.AddedAtTimestamp, timestamp) <= _ttl)
                 break;
 
             RemoveTtlEntry(slot, entry);
@@ -175,7 +176,7 @@ public class DeduplicationFilter
         }
     }
 
-    private readonly record struct TtlEntry(ulong TraceId, DateTime AddedAt, long Sequence, bool Occupied);
+    private readonly record struct TtlEntry(ulong TraceId, long AddedAtTimestamp, long Sequence, bool Occupied);
 
     private bool IsSet(int index)
     {
