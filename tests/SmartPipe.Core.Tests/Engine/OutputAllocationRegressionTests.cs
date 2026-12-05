@@ -61,4 +61,21 @@ public sealed class OutputAllocationRegressionTests
         Assert.True(emitter.ShouldEmit(default(PipelineResult<int>)));
         Assert.False(emitter.ShouldEmit(PipelineResultKind.Success));
     }
+
+    [Fact]
+    public void MixedFailuresOnlyAndSuppressSuccess_UsesTheConfiguredOutputPolicy()
+    {
+        var options = new PipelineRuntimeOptions
+        {
+            OutputMode = PipelineOutputMode.FailuresOnlyWhenSinkAttached,
+            OutputPolicy = PipelineOutputPolicy.SuppressSuccessWhenSinkAttached,
+        };
+        options.Validate();
+        var emitter = new PipelineOutputEmitter<int>(Channel.CreateUnbounded<PipelineOutput<int>>().Writer, options, hasSink: true);
+
+        Assert.False(emitter.ShouldEmit(PipelineResultKind.Success));
+        Assert.True(emitter.ShouldEmit(PipelineResultKind.Failure));
+        Assert.True(emitter.ShouldEmit(PipelineResultKind.Filtered));
+        Assert.True(emitter.ShouldEmit(PipelineResultKind.Skipped));
+    }
 }
