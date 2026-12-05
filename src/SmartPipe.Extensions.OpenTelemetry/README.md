@@ -77,7 +77,11 @@ application can change its exporter without rebuilding SmartPipe packages.
 
 Any application-owned composition is valid: no exporter, OTLP, Console,
 Prometheus, or a vendor exporter. OTLP is the recommended neutral production
-example. OpenTelemetry .NET automatic instrumentation environment variables may
+example. For Prometheus scraping, use a compatible
+`OpenTelemetry.Exporter.Prometheus.AspNetCore` in the host and map its scraping
+endpoint. [Prometheus setup](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/opentelemetry.md#prometheus-scraping)
+
+OpenTelemetry .NET automatic instrumentation environment variables may
 interoperate with the same sources, but they remain an optional, experimental
 application concern; they are not part of this package's API or its
 compatibility promise, and no profiler or startup hook dependency is added.

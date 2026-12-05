@@ -46,9 +46,10 @@ Compatibility export fields such as `duplicates_filtered`, `retries`,
 `pool_hit_rate` remain available through `Export()`, `ExportJson()`, and
 `ToDiagnosticText()`.
 
-`ToDiagnosticText()` is a diagnostic snapshot for logs and support dumps. It is
-not a Prometheus exporter. Prometheus scraping should be wired through .NET
-OpenTelemetry metrics exporters at the host boundary.
+`ToDiagnosticText()` produces a diagnostic snapshot for logs and support dumps.
+Use it to replace `ExportPrometheus()` when migrating to 2.3.0. To configure
+Prometheus scraping, register an OpenTelemetry exporter in the application
+host. [OpenTelemetry exporter setup](opentelemetry.md#prometheus-scraping)
 
 Snapshots are point-in-time samples. Under concurrent updates, individual values
 may come from adjacent moments, so snapshots are suitable for reporting and

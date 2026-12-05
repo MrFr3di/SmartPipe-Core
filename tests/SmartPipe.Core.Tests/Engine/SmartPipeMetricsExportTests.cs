@@ -160,14 +160,9 @@ public class SmartPipeMetricsExportTests
     }
 
     [Fact]
-    public void ExportPrometheus_ShouldDelegateToDiagnosticText()
+    public void MetricsFacade_ExposesDiagnosticTextAndHasNoPrometheusExportMethod()
     {
-        var metrics = new SmartPipeMetrics();
-        metrics.RecordProcessed(5.0);
-#pragma warning disable CS0618
-        var compatibilityText = metrics.ExportPrometheus();
-#pragma warning restore CS0618
-
-        compatibilityText.Should().Be(metrics.ToDiagnosticText());
+        typeof(SmartPipeMetrics).GetMethod(nameof(SmartPipeMetrics.ToDiagnosticText)).Should().NotBeNull();
+        typeof(SmartPipeMetrics).GetMethod("ExportPrometheus").Should().BeNull();
     }
 }
