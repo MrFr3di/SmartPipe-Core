@@ -1,1 +1,2 @@
 #nullable enable
+*REMOVED*SmartPipe.Extensions.Sinks.LoggerSinkPayloadMode.UnsafeRaw = 2 -> SmartPipe.Extensions.Sinks.LoggerSinkPayloadMode
