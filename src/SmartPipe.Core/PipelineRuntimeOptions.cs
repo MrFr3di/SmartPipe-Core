@@ -163,30 +163,6 @@ public sealed class ObserverDispatchOptions
 }
 
 /// <summary>Controls which processing results are emitted to the typed pipeline output channel.</summary>
-/// <remarks>
-/// Compatibility API retained for existing callers. New code should use
-/// <see cref="PipelineOutputPolicy"/> through <see cref="PipelineRuntimeOptions.OutputPolicy"/>.
-/// </remarks>
-[Obsolete(
-    "Use PipelineRuntimeOptions.OutputPolicy. PipelineOutputMode is a compatibility API retained for existing callers and may be removed in a future major version.")]
-public enum PipelineOutputMode
-{
-    /// <summary>Emit all processing results — successful and failed — to the output channel.</summary>
-    EmitAll = 0,
-
-    /// <summary>When a sink is attached, emit only failure results to the output channel.
-    /// When no sink is attached, emit all results.</summary>
-    FailuresOnlyWhenSinkAttached = 1,
-
-    /// <summary>When a sink is attached, suppress all results from the output channel.
-    /// When no sink is attached, emit all results.</summary>
-    SuppressWhenSinkAttached = 2,
-
-    /// <summary>Suppress all results from the output channel. Sink writes are unaffected.</summary>
-    SuppressAll = 3,
-}
-
-/// <summary>Controls which processing results are emitted to the typed pipeline output channel.</summary>
 public enum PipelineOutputPolicy
 {
     /// <summary>Emit all processing results to the output channel.</summary>
@@ -200,6 +176,12 @@ public enum PipelineOutputPolicy
 
     /// <summary>When a sink is attached, suppress all output channel results.</summary>
     SuppressAllWhenSinkAttached = 3,
+
+    /// <summary>Emit only failures when a sink is attached. Otherwise, emit all results.</summary>
+    EmitFailuresOnlyWhenSinkAttached = 4,
+
+    /// <summary>Suppress all output channel results regardless of whether a sink is attached.</summary>
+    SuppressAll = 5,
 }
 
 /// <summary>Controls cross-envelope output ordering for the typed runtime.</summary>
@@ -216,9 +198,6 @@ public enum PipelineOrderingMode
 /// <summary>Options for the envelope-aware pipeline runtime.</summary>
 public sealed class PipelineRuntimeOptions
 {
-    private PipelineOutputMode _outputMode = PipelineOutputMode.EmitAll;
-    private PipelineOutputPolicy _outputPolicy =
-        PipelineOutputPolicy.SuppressSuccessWhenSinkAttached;
     private IPipelineClock _clock = SystemPipelineClock.Instance;
 
     /// <summary>Creates runtime options with the documented defaults.</summary>
@@ -235,11 +214,8 @@ public sealed class PipelineRuntimeOptions
         InputFullMode = snapshot.InputFullMode;
         OutputCapacity = snapshot.OutputCapacity;
         OutputFullMode = snapshot.OutputFullMode;
-        _outputMode = snapshot.OutputMode;
-        IsOutputModeConfigured = snapshot.IsOutputModeConfigured;
         MaxDegreeOfParallelism = snapshot.MaxDegreeOfParallelism;
-        _outputPolicy = snapshot.OutputPolicy;
-        IsOutputPolicyConfigured = snapshot.IsOutputPolicyConfigured;
+        OutputPolicy = snapshot.OutputPolicy;
         OrderingMode = snapshot.OrderingMode;
         ObserverDispatch = snapshot.ObserverDispatch.Materialize();
         AdaptiveParallelism = snapshot.AdaptiveParallelism.Materialize();
@@ -275,23 +251,6 @@ public sealed class PipelineRuntimeOptions
     /// <summary>Gets the bounded output channel full mode.</summary>
     public BoundedChannelFullMode OutputFullMode { get; init; } = BoundedChannelFullMode.Wait;
 
-    /// <summary>Gets the compatibility output filtering mode. Prefer <see cref="OutputPolicy"/>.</summary>
-    /// <remarks>
-    /// This property is honored only when configured and when <see cref="OutputPolicy"/> is not configured.
-    /// If both are configured, validation requires equivalent behavior.
-    /// </remarks>
-    [Obsolete(
-        "Use OutputPolicy. OutputMode is a compatibility API retained for existing callers and may be removed in a future major version.")]
-    public PipelineOutputMode OutputMode
-    {
-        get => _outputMode;
-        init
-        {
-            _outputMode = value;
-            IsOutputModeConfigured = true;
-        }
-    }
-
     /// <summary>Gets the maximum number of typed envelopes processed concurrently.</summary>
     /// <remarks>
     /// Compatibility name for 1.1 callers. New typed-only code should prefer
@@ -301,15 +260,7 @@ public sealed class PipelineRuntimeOptions
     public int MaxDegreeOfParallelism { get; init; } = 1;
 
     /// <summary>Gets the typed output filtering policy.</summary>
-    public PipelineOutputPolicy OutputPolicy
-    {
-        get => _outputPolicy;
-        init
-        {
-            _outputPolicy = value;
-            IsOutputPolicyConfigured = true;
-        }
-    }
+    public PipelineOutputPolicy OutputPolicy { get; init; } = PipelineOutputPolicy.SuppressSuccessWhenSinkAttached;
 
     /// <summary>Gets the typed output ordering mode.</summary>
     public PipelineOrderingMode OrderingMode { get; init; } = PipelineOrderingMode.Unordered;
@@ -337,14 +288,7 @@ public sealed class PipelineRuntimeOptions
         }
     }
 
-    internal bool IsOutputModeConfigured { get; private init; }
-
-    internal bool IsOutputPolicyConfigured { get; private init; }
-
     internal bool IsClockConfigured { get; private init; }
-
-    internal bool UseCompatibilityOutputMode =>
-        IsOutputModeConfigured && !IsOutputPolicyConfigured;
 
     internal int EffectiveMaxConcurrency =>
         MaxConcurrency != 1 ? MaxConcurrency : MaxDegreeOfParallelism;
@@ -369,9 +313,6 @@ public sealed class PipelineRuntimeOptions
         if (!Enum.IsDefined(OutputFullMode))
             throw new ArgumentOutOfRangeException(nameof(OutputFullMode), OutputFullMode, "Output full mode is invalid.");
 
-        if (!Enum.IsDefined(OutputMode))
-            throw new ArgumentOutOfRangeException(nameof(OutputMode), OutputMode, "Output mode is invalid.");
-
         if (MaxDegreeOfParallelism <= 0)
             throw new ArgumentOutOfRangeException(
                 nameof(MaxDegreeOfParallelism),
@@ -384,14 +325,6 @@ public sealed class PipelineRuntimeOptions
 
         if (!Enum.IsDefined(OutputPolicy))
             throw new ArgumentOutOfRangeException(nameof(OutputPolicy), OutputPolicy, "Output policy is invalid.");
-
-        if (IsOutputModeConfigured
-            && IsOutputPolicyConfigured
-            && !AreEquivalent(OutputMode, OutputPolicy))
-        {
-            throw new InvalidOperationException(
-                "OutputMode and OutputPolicy cannot specify different output behavior.");
-        }
 
         if (!Enum.IsDefined(OrderingMode))
             throw new ArgumentOutOfRangeException(nameof(OrderingMode), OrderingMode, "Ordering mode is invalid.");
@@ -419,15 +352,4 @@ public sealed class PipelineRuntimeOptions
 
         ArgumentNullException.ThrowIfNull(Clock);
     }
-
-    private static bool AreEquivalent(PipelineOutputMode mode, PipelineOutputPolicy policy) =>
-        (mode, policy) switch
-        {
-            (PipelineOutputMode.EmitAll, PipelineOutputPolicy.EmitAll) => true,
-            (PipelineOutputMode.FailuresOnlyWhenSinkAttached,
-                PipelineOutputPolicy.SuppressSuccessWhenSinkAttached) => true,
-            (PipelineOutputMode.SuppressWhenSinkAttached,
-                PipelineOutputPolicy.SuppressAllWhenSinkAttached) => true,
-            _ => false,
-        };
 }

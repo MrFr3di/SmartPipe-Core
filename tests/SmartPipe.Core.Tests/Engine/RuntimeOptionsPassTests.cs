@@ -1367,7 +1367,7 @@ public class RuntimeOptionsPassTests
             .WithRuntimeOptions(new PipelineRuntimeOptions
             {
                 OutputCapacity = 2,
-                OutputMode = PipelineOutputMode.EmitAll,
+                OutputPolicy = PipelineOutputPolicy.EmitAll,
             })
             .Transform(new EnvelopeTransformer<int, int>(x => x))
             .Run();
@@ -1394,7 +1394,7 @@ public class RuntimeOptionsPassTests
             .WithRuntimeOptions(new PipelineRuntimeOptions
             {
                 MaxConcurrency = 16,
-                OutputMode = PipelineOutputMode.SuppressWhenSinkAttached,
+                OutputPolicy = PipelineOutputPolicy.SuppressAllWhenSinkAttached,
             })
             .Transform(new EnvelopeTransformer<int, int>(x => x))
             .To(PipelineSink.FromFunc<int>((value, ct) =>
@@ -1451,7 +1451,7 @@ public class RuntimeOptionsPassTests
             .From(source)
             .WithRuntimeOptions(new PipelineRuntimeOptions
             {
-                OutputMode = PipelineOutputMode.SuppressWhenSinkAttached,
+                OutputPolicy = PipelineOutputPolicy.SuppressAllWhenSinkAttached,
             })
             .Transform(transformer)
             .To(sink);

@@ -112,6 +112,8 @@ var options = new PipelineRuntimeOptions
 - `EmitFailuresOnly`
 - `SuppressSuccessWhenSinkAttached`
 - `SuppressAllWhenSinkAttached`
+- `EmitFailuresOnlyWhenSinkAttached`
+- `SuppressAll`
 
 The default `SuppressSuccessWhenSinkAttached` prevents sink-backed runs from
 blocking on unconsumed success outputs. Set `EmitAll` explicitly when a
@@ -123,39 +125,31 @@ retry, circuit breaker, and dead-letter behavior are independent.
 For sink-backed pipelines, success output is emitted only after the sink write
 succeeds. If the sink throws, no success output is published for that item.
 
-### Output Filtering API Deprecation
+### Output policy and migration
 
-`PipelineOutputPolicy` is the canonical output filtering API for new code.
+| `OutputPolicy` | Without a sink | With a sink |
+| --- | --- | --- |
+| `EmitAll` (0) | All results | All results |
+| `EmitFailuresOnly` (1) | Failures | Failures |
+| `SuppressSuccessWhenSinkAttached` (2) | All results | Failures, filtered and skipped |
+| `SuppressAllWhenSinkAttached` (3) | All results | No results |
+| `EmitFailuresOnlyWhenSinkAttached` (4) | All results | Failures |
+| `SuppressAll` (5) | No results | No results |
 
-`PipelineOutputMode` and `PipelineRuntimeOptions.OutputMode` are compatibility
-APIs retained for existing callers. They remain supported in the current major
-version, but new code should use `PipelineRuntimeOptions.OutputPolicy`.
+SmartPipe 2.3.0 removes `PipelineOutputMode` and `PipelineRuntimeOptions.OutputMode`.
+Migrate initializers and configuration keys to `OutputPolicy` and translate the
+previous enum names or numbers using this table.
 
-#### Migration Map
+| Former `OutputMode` | Equivalent `OutputPolicy` |
+| --- | --- |
+| `EmitAll` (0) | `EmitAll` (0) |
+| `FailuresOnlyWhenSinkAttached` (1) | `EmitFailuresOnlyWhenSinkAttached` (4) |
+| `SuppressWhenSinkAttached` (2) | `SuppressAllWhenSinkAttached` (3) |
+| `SuppressAll` (3) | `SuppressAll` (5) |
 
-| Old `PipelineOutputMode` | New `PipelineOutputPolicy` | Notes |
-|---|---|---|
-| `EmitAll` | `EmitAll` | Emits all processing results to the output channel. |
-| `FailuresOnlyWhenSinkAttached` | `EmitFailuresOnly` when failures-only behavior is desired | The old value had sink-aware fallback semantics. Verify behavior before migrating. |
-| `SuppressWhenSinkAttached` | `SuppressAllWhenSinkAttached` | Suppresses output channel results when a sink is attached. |
-| `SuppressAll` | No exact `OutputPolicy` equivalent | Keep compatibility mode until a canonical replacement is introduced. |
-
-#### Conflict Rule
-
-If both `OutputMode` and `OutputPolicy` are configured, they must describe
-equivalent output behavior. Non-equivalent combinations are rejected by runtime
-option validation. Today, only `EmitAll`/`EmitAll` and
-`SuppressWhenSinkAttached`/`SuppressAllWhenSinkAttached` are treated as exact
-equivalents.
-
-#### Deprecation Timeline
-
-- Current minor/stabilization releases: `OutputMode` remains available as an
-  obsolete compatibility API.
-- Next major release candidate: the project may consider promoting obsolete
-  usage to an error after a documented migration window.
-- Future major release only: the project may remove `OutputMode` and the
-  compatibility runtime branch.
+When 2.2.x accepted a configuration containing both settings, `OutputPolicy`
+controlled emission. Keep that value and remove the old `OutputMode` key to
+preserve the effective behavior.
 
 No removal is planned in a patch or minor stabilization release.
 

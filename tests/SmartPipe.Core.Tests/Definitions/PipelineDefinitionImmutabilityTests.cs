@@ -21,7 +21,6 @@ public sealed class PipelineDefinitionImmutabilityTests
             InputFullMode = BoundedChannelFullMode.Wait,
             OutputCapacity = 19,
             OutputFullMode = BoundedChannelFullMode.DropOldest,
-            OutputMode = PipelineOutputMode.FailuresOnlyWhenSinkAttached,
             MaxDegreeOfParallelism = 8,
             OutputPolicy = PipelineOutputPolicy.SuppressSuccessWhenSinkAttached,
             OrderingMode = PipelineOrderingMode.Unordered,
@@ -60,13 +59,10 @@ public sealed class PipelineDefinitionImmutabilityTests
         snapshot.InputFullMode.Should().Be(BoundedChannelFullMode.Wait);
         snapshot.OutputCapacity.Should().Be(19);
         snapshot.OutputFullMode.Should().Be(BoundedChannelFullMode.DropOldest);
-        snapshot.OutputMode.Should().Be(PipelineOutputMode.FailuresOnlyWhenSinkAttached);
         snapshot.MaxDegreeOfParallelism.Should().Be(8);
         snapshot.OutputPolicy.Should().Be(PipelineOutputPolicy.SuppressSuccessWhenSinkAttached);
         snapshot.OrderingMode.Should().Be(PipelineOrderingMode.Unordered);
         snapshot.Clock.Should().BeSameAs(clock);
-        snapshot.IsOutputModeConfigured.Should().BeTrue();
-        snapshot.IsOutputPolicyConfigured.Should().BeTrue();
         snapshot.IsClockConfigured.Should().BeTrue();
 
         snapshot.ObserverDispatch.Mode.Should().Be(ObserverDispatchMode.BufferedBestEffort);

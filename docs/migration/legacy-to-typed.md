@@ -38,9 +38,9 @@ is honored only when `MaxConcurrency` keeps its default value. Conflicting
 non-default `MaxConcurrency` and `MaxDegreeOfParallelism` values fail
 validation.
 
-`OutputMode` is honored only when explicitly set without `OutputPolicy`.
-Incompatible explicit `OutputMode` and `OutputPolicy` combinations fail
-validation.
+SmartPipe 2.3.0 removes the transitional `OutputMode` property and enum. Translate
+legacy enum values to `OutputPolicy` using the output policy migration table in
+[Configuration](../configuration.md#output-policy-and-migration).
 
 `PipelineOrderingMode.PreserveInputOrder` remains public only as an obsolete
 compatibility value. Parallel order preservation is not implemented; combining
