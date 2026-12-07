@@ -122,6 +122,8 @@ public sealed partial class HttpPipelineComponentsTests
         await readerEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var first = await run.Outputs.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(1, first.Envelope!.Payload);
+        Assert.Equal(run.RunId.ToString("N"), first.Envelope.RunId);
+        Assert.Equal(1UL, first.Envelope.TraceId);
         Assert.Equal(0, handler.DisposeCount);
 
         cancellation.Cancel();
@@ -132,6 +134,50 @@ public sealed partial class HttpPipelineComponentsTests
         Assert.IsAssignableFrom<OperationCanceledException>(error);
         Assert.Equal(1, response.DisposeCount);
         Assert.Equal(1, handler.DisposeCount);
+    }
+
+    [Fact]
+    public async Task ConcurrentSourceRuns_KeepSeparateRunIdsAndTraceSequences()
+    {
+        var responses = new System.Collections.Concurrent.ConcurrentBag<TrackingResponse>();
+        using var client = new HttpClient(new RecordingHandler((_, _) =>
+        {
+            var response = new TrackingResponse(HttpStatusCode.OK, new StringContent("body"));
+            responses.Add(response);
+            return Task.FromResult<HttpResponseMessage>(response);
+        }));
+        var readerEntered = NewSignal();
+        var releaseReaders = NewSignal();
+        var key = new PipelineKey("concurrent-http-source");
+        var definition = HttpPipelineDefinitionBuilderExtensions.FromHttp<int>(
+            key,
+            client,
+            (_, _) => ValueTask.FromResult(new HttpRequestMessage(HttpMethod.Get, "https://example.test/items")),
+            (_, token) => WaitForReaderAsync(readerEntered, releaseReaders, token)).Build();
+
+        await using var firstRun = await definition.StartAsync();
+        await using var secondRun = await definition.StartAsync();
+        Assert.NotEqual(firstRun.RunId, secondRun.RunId);
+
+        await AssertNextEnvelopeAsync(firstRun, 1);
+        await AssertNextEnvelopeAsync(secondRun, 1);
+        releaseReaders.SetResult();
+        await AssertNextEnvelopeAsync(firstRun, 2);
+        await AssertNextEnvelopeAsync(secondRun, 2);
+
+        await Task.WhenAll(firstRun.Completion, secondRun.Completion).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(2, responses.Count);
+        Assert.All(responses, response => Assert.Equal(1, response.DisposeCount));
+
+        async Task AssertNextEnvelopeAsync(PipelineRun<int> run, int expected)
+        {
+            var output = await run.Outputs.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            var envelope = Assert.IsType<ProcessingEnvelope<int>>(output.Envelope);
+            Assert.Equal(expected, envelope.Payload);
+            Assert.Equal(key.Value, envelope.PipelineId);
+            Assert.Equal(run.RunId.ToString("N"), envelope.RunId);
+            Assert.Equal((ulong)expected, envelope.TraceId);
+        }
     }
 
     [Fact]

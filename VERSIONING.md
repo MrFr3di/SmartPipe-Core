@@ -98,7 +98,7 @@ enabled. Scope any necessary compatibility suppression to the accepted change.
 Release notes and packaged READMEs must alert consumers to the affected upgrade
 paths and document which mixed-version package graphs have passed validation.
 
-See the [2.3.0 compatibility matrix](docs/reference/compatibility/2.2.1-to-2.3.0.md)
+See the [2.3.0 compatibility matrix](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/2.2.1-to-2.3.0.md)
 and the [published 2.2.1 baseline decision](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.3.0/published-2.2.1-baseline.md).
 
 ## Compatibility facade

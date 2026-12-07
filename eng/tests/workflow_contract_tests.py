@@ -39,6 +39,7 @@ SCENARIO_TEMPLATE_PATTERN = (
 )
 HOSTED_WINDOWS = "windows-latest"
 HOSTED_WINDOWS_JSON = '["windows-latest"]'
+VALIDATION_BRANCHES = ["main", "integration/2.3.0"]
 CODEQL_ACTION_REF = (
     "github/codeql-action/init@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2"
 )
@@ -497,8 +498,8 @@ def assert_documentation_site_contract(document: dict) -> None:
     }
     for event in ("push", "pull_request"):
         trigger = triggers.get(event, {})
-        require(trigger.get("branches") == ["main"],
-                f"Documentation {event} branches must target main only after the 2.2 release train is closed.")
+        require(trigger.get("branches") == VALIDATION_BRANCHES,
+                f"Documentation {event} must target main and the 2.3.0 integration branch.")
         require(required_paths.issubset(set(trigger.get("paths", []))),
                 f"Documentation {event} paths must cover docs, package READMEs, and public source/API changes.")
 
@@ -1182,12 +1183,12 @@ def validate(documents: dict[str, dict]) -> None:
         ("codeql.yml", static_analysis),
         ("dependency-review.yml", dependency_review),
     ):
-        require(workflow.get("on", {}).get("pull_request", {}).get("branches", []) == ["main"],
-                f"{workflow_name} pull_request must target main only after the 2.2 release train is closed.")
+        require(workflow.get("on", {}).get("pull_request", {}).get("branches", []) == VALIDATION_BRANCHES,
+                f"{workflow_name} pull_request must target main and the 2.3.0 integration branch.")
 
     for workflow_name in ("ci.yml", "codeql.yml"):
-        require(documents[workflow_name].get("on", {}).get("push", {}).get("branches", []) == ["main"],
-                f"{workflow_name} push must target main only after the 2.2 release train is closed.")
+        require(documents[workflow_name].get("on", {}).get("push", {}).get("branches", []) == VALIDATION_BRANCHES,
+                f"{workflow_name} push must target main and the 2.3.0 integration branch.")
     assert_diagnostic_contract(ci)
     assert_documentation_site_contract(documentation)
 
@@ -1221,18 +1222,18 @@ def validate(documents: dict[str, dict]) -> None:
                     },
                 },
             },
-            "push": {"branches": ["main"]},
+            "push": {"branches": VALIDATION_BRANCHES},
             "pull_request": {
-                "branches": ["main"]
+                "branches": VALIDATION_BRANCHES
             },
         },
         "codeql.yml": {
-            "push": {"branches": ["main"]},
-            "pull_request": {"branches": ["main"]},
+            "push": {"branches": VALIDATION_BRANCHES},
+            "pull_request": {"branches": VALIDATION_BRANCHES},
             "schedule": [{"cron": "27 3 * * 1"}],
         },
         "dependency-review.yml": {
-            "pull_request": {"branches": ["main"]},
+            "pull_request": {"branches": VALIDATION_BRANCHES},
         },
     }
     for workflow_name, expected in expected_triggers.items():
@@ -2497,19 +2498,19 @@ def main() -> int:
         _restore_floating_sdk_selection,
         "global.json",
     )
-    for mutate, expected in (
-        (lambda d: d["ci.yml"]["on"]["push"]["branches"].remove("main"),
-         "ci.yml push must target main only"),
-        (lambda d: d["ci.yml"]["on"]["pull_request"]["branches"].remove("main"),
-         "ci.yml pull_request must target main only"),
-        (lambda d: d["codeql.yml"]["on"]["push"]["branches"].remove("main"),
-         "codeql.yml push must target main only"),
-        (lambda d: d["codeql.yml"]["on"]["pull_request"]["branches"].remove("main"),
-         "codeql.yml pull_request must target main only"),
-        (lambda d: d["dependency-review.yml"]["on"]["pull_request"]["branches"].remove("main"),
-         "dependency-review.yml pull_request must target main only"),
+    for workflow, label, events in (
+        ("ci.yml", "ci.yml", ("push", "pull_request")),
+        ("codeql.yml", "codeql.yml", ("push", "pull_request")),
+        ("dependency-review.yml", "dependency-review.yml", ("pull_request",)),
+        ("docs.yml", "Documentation", ("push", "pull_request")),
     ):
-        assert_mutation_rejected(documents, mutate, expected)
+        for event in events:
+            for branch in VALIDATION_BRANCHES:
+                assert_mutation_rejected(
+                    documents,
+                    lambda d: d[workflow]["on"][event]["branches"].remove(branch),
+                    f"{label} {event} must target main and the 2.3.0 integration branch.",
+                )
     assert_mutation_rejected(documents, _remove_linux_offline_verification, "Verify 2.1.2 baseline offline")
     assert_mutation_rejected(documents, _make_windows_offline_network_capable, "must not be network-capable")
     assert_mutation_rejected(documents, _remove_repository_test_minimum, "--minimum-expected-tests 1")

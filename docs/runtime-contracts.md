@@ -388,6 +388,31 @@ Dead-letter records use `DeadLetterEnvelope<T>` and preserve original payload,
 pipeline id, run id, trace id, stage id/name, metadata, error, attempt, and
 failure timestamp.
 
+## Envelope and execution correlation
+
+`PipelineRun.PipelineKey` and `PipelineRun.RunId` identify the execution and
+match the activation context for a canonical run. Runtime observer events and
+the `Pipeline.Run` activity use those execution values. The `Transform`
+activity uses the processed envelope's correlation values as SmartPipe tags.
+`Activity.TraceId` is the W3C activity identifier.
+
+An envelope can carry identifiers assigned by the source or caller. Runtime
+normalization fills blank `PipelineId` and `RunId`, and an explicitly configured
+pipeline ID overrides the envelope's `PipelineId`. A supplied `RunId` and
+`TraceId` are preserved through transformation and retries. The default
+`ProcessingEnvelope<T>.Create(payload)` creates a run string for each item
+and draws its trace number from a counter for that closed payload type.
+Enumerable and HTTP sources use their own scopes. A trace number can be zero
+and can repeat across sources, payload types, or replays.
+
+Channel merge carries the original items, so it can return two envelopes with
+the same `(PipelineId, RunId, TraceId)`. Replaying an explicit dead-letter
+record likewise preserves its identifiers. `DeduplicationFilter` uses the
+`ulong` key supplied by the caller and can report Bloom filter false positives.
+Give it keys from a domain where repeats represent duplicates. PostgreSQL
+`LISTEN` faults on connection loss. Applications that need durable notification
+replay supply a data source and an identity key for that purpose.
+
 ## Observability
 
 Runtime activities use the `SmartPipe.Core` `ActivitySource`. The runtime emits
