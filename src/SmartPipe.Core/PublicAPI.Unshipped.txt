@@ -1,9 +1,20 @@
 #nullable enable
+*REMOVED*SmartPipe.Core.AdaptiveParallelismOptions.Cooldown.get -> System.TimeSpan
+*REMOVED*SmartPipe.Core.AdaptiveParallelismOptions.Cooldown.init -> void
+*REMOVED*SmartPipe.Core.AdaptiveParallelismOptions.SampleInterval.get -> System.TimeSpan
+*REMOVED*SmartPipe.Core.AdaptiveParallelismOptions.SampleInterval.init -> void
+*REMOVED*SmartPipe.Core.PipelineOrderingMode
+*REMOVED*SmartPipe.Core.PipelineOrderingMode.PreserveInputOrder = 1 -> SmartPipe.Core.PipelineOrderingMode
+*REMOVED*SmartPipe.Core.PipelineOrderingMode.Unordered = 0 -> SmartPipe.Core.PipelineOrderingMode
 *REMOVED*SmartPipe.Core.PipelineOutputMode
 *REMOVED*SmartPipe.Core.PipelineOutputMode.EmitAll = 0 -> SmartPipe.Core.PipelineOutputMode
 *REMOVED*SmartPipe.Core.PipelineOutputMode.FailuresOnlyWhenSinkAttached = 1 -> SmartPipe.Core.PipelineOutputMode
 *REMOVED*SmartPipe.Core.PipelineOutputMode.SuppressAll = 3 -> SmartPipe.Core.PipelineOutputMode
 *REMOVED*SmartPipe.Core.PipelineOutputMode.SuppressWhenSinkAttached = 2 -> SmartPipe.Core.PipelineOutputMode
+*REMOVED*SmartPipe.Core.PipelineRuntimeOptions.MaxDegreeOfParallelism.get -> int
+*REMOVED*SmartPipe.Core.PipelineRuntimeOptions.MaxDegreeOfParallelism.init -> void
+*REMOVED*SmartPipe.Core.PipelineRuntimeOptions.OrderingMode.get -> SmartPipe.Core.PipelineOrderingMode
+*REMOVED*SmartPipe.Core.PipelineRuntimeOptions.OrderingMode.init -> void
 *REMOVED*SmartPipe.Core.PipelineRuntimeOptions.OutputMode.get -> SmartPipe.Core.PipelineOutputMode
 *REMOVED*SmartPipe.Core.PipelineRuntimeOptions.OutputMode.init -> void
 SmartPipe.Core.CircuitBreakerOptions.SamplingBucketCount.get -> int

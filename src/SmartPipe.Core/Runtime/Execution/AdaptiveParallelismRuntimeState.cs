@@ -23,7 +23,7 @@ internal sealed class AdaptiveParallelismRuntimeState : IDisposable, IAsyncDispo
 
         var adaptive = options.AdaptiveParallelism;
         var effectiveAdaptiveMax = Math.Min(
-            options.EffectiveMaxConcurrency,
+            options.MaxConcurrency,
             adaptive.MaxConcurrency);
         var initialLimit = Math.Clamp(
             adaptive.InitialConcurrency,

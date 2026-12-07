@@ -298,7 +298,6 @@ public class RuntimeOptionsPassTests
         options.InputCapacity.Should().Be(1024);
         options.InputFullMode.Should().Be(BoundedChannelFullMode.Wait);
         options.OutputPolicy.Should().Be(PipelineOutputPolicy.SuppressSuccessWhenSinkAttached);
-        options.OrderingMode.Should().Be(PipelineOrderingMode.Unordered);
         options.ObserverDispatch.Should().BeSameAs(ObserverDispatchOptions.Inline);
         options.Clock.Should().BeSameAs(SystemPipelineClock.Instance);
     }
@@ -343,53 +342,18 @@ public class RuntimeOptionsPassTests
     }
 
     [Fact]
-    public void PreserveInputOrder_WithMaxConcurrencyGreaterThanOne_Throws()
+    public async Task MaxConcurrencyOne_EmitsItemsInSourceOrder()
     {
-        var options = new PipelineRuntimeOptions
-        {
-            MaxConcurrency = 2,
-            OrderingMode = PipelineOrderingMode.PreserveInputOrder,
-        };
+        await using var run = PipelineBuilder
+            .From(new EnvelopeSource<int>(5, 1, 3))
+            .WithRuntimeOptions(new PipelineRuntimeOptions { MaxConcurrency = 1 })
+            .Transform(new EnvelopeTransformer<int, int>(value => value))
+            .Run();
 
-        var act = () => options.Validate();
+        var outputs = await ReadOutputsAsync(run.Outputs);
+        await run.Completion;
 
-        act.Should().Throw<NotSupportedException>()
-            .WithMessage("*PreserveInputOrder*MaxConcurrency > 1*");
-    }
-
-    [Fact]
-    public void PipelineRuntimeOptions_MaxConcurrency_ShouldBeEffectiveTypedConcurrencyName()
-    {
-        var options = new PipelineRuntimeOptions { MaxConcurrency = 3 };
-
-        options.Validate();
-
-        options.EffectiveMaxConcurrency.Should().Be(3);
-    }
-
-    [Fact]
-    public void MaxDegreeOfParallelismAlias_Works()
-    {
-        var options = new PipelineRuntimeOptions { MaxDegreeOfParallelism = 3 };
-
-        options.Validate();
-
-        options.EffectiveMaxConcurrency.Should().Be(3);
-    }
-
-    [Fact]
-    public void MaxConcurrencyAndAliasConflict_Throws()
-    {
-        var options = new PipelineRuntimeOptions
-        {
-            MaxConcurrency = 2,
-            MaxDegreeOfParallelism = 3,
-        };
-
-        var act = () => options.Validate();
-
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*MaxConcurrency*MaxDegreeOfParallelism*");
+        outputs.Select(output => output.Result.Value).Should().Equal(5, 1, 3);
     }
 
     [Fact]

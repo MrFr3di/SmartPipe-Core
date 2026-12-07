@@ -1,5 +1,4 @@
 #nullable enable
-#pragma warning disable CS0618 // Compatibility aliases are copied deliberately.
 
 using System.Threading.Channels;
 
@@ -11,9 +10,7 @@ internal sealed record PipelineRuntimeOptionsSnapshot(
     BoundedChannelFullMode InputFullMode,
     int? OutputCapacity,
     BoundedChannelFullMode OutputFullMode,
-    int MaxDegreeOfParallelism,
     PipelineOutputPolicy OutputPolicy,
-    PipelineOrderingMode OrderingMode,
     ObserverDispatchOptionsSnapshot ObserverDispatch,
     AdaptiveParallelismOptionsSnapshot AdaptiveParallelism,
     RetryBudgetOptions? RetryBudget,
@@ -32,9 +29,7 @@ internal sealed record PipelineRuntimeOptionsSnapshot(
             options.InputFullMode,
             options.OutputCapacity,
             options.OutputFullMode,
-            options.MaxDegreeOfParallelism,
             options.OutputPolicy,
-            options.OrderingMode,
             ObserverDispatchOptionsSnapshot.Create(options.ObserverDispatch),
             AdaptiveParallelismOptionsSnapshot.Create(options.AdaptiveParallelism),
             options.RetryBudget is { } budget
@@ -44,9 +39,6 @@ internal sealed record PipelineRuntimeOptionsSnapshot(
             options.Clock,
             options.IsClockConfigured);
     }
-
-    public int EffectiveMaxConcurrency =>
-        MaxConcurrency != 1 ? MaxConcurrency : MaxDegreeOfParallelism;
 
     public IPipelineClock ResolveClock(PipelineActivationContext context)
     {
@@ -117,10 +109,6 @@ internal sealed record AdaptiveParallelismOptionsSnapshot(
     int MinimumFailureSamples,
     double MinSmoothingFactor)
 {
-    public TimeSpan SampleInterval => EvaluationInterval;
-
-    public TimeSpan Cooldown => AdjustmentCooldown;
-
     public static AdaptiveParallelismOptionsSnapshot Create(AdaptiveParallelismOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
