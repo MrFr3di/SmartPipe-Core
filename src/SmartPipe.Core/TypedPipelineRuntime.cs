@@ -2312,7 +2312,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
     }
 }
 
-internal sealed class PipelineClockAdapter : IClock, ICircuitBreakerTimeSource
+internal sealed class PipelineClockAdapter : ICircuitBreakerTimeSource
 {
     private readonly IPipelineClock _clock;
 
