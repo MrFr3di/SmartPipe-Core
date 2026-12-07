@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentAssertions;
 using SmartPipe.Core;
 
@@ -31,5 +32,69 @@ public class MetadataBagTests
         source["a"] = "2";
 
         bag.GetString("a").Should().Be("1");
+    }
+
+    [Fact]
+    public void Constructor_ShouldCopyInputDictionaryWithOrdinalKeys()
+    {
+        var source = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Key"] = "original",
+        };
+
+        var bag = new MetadataBag(source);
+        source["Key"] = "changed";
+
+        bag.GetString("Key").Should().Be("original");
+        bag.GetString("key").Should().BeNull();
+    }
+
+    [Fact]
+    public void Set_ShouldKeepPreviousBagsAndTreatDifferentlyCasedKeysAsDistinct()
+    {
+        var original = MetadataBag.Empty.Set("key", "original");
+
+        var updated = original.Set("key", "updated");
+        var extended = updated.Set("Key", "added");
+        var copy = extended.ToDictionary();
+        copy["key"] = "changed";
+        copy.Remove("Key");
+
+        original.GetString("key").Should().Be("original");
+        updated.Items.Should().ContainSingle();
+        updated.GetString("key").Should().Be("updated");
+        extended.Items.Should().HaveCount(2);
+        extended.GetString("key").Should().Be("updated");
+        extended.GetString("Key").Should().Be("added");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void Set_ShouldRejectInvalidKeys(string? key)
+    {
+        Assert.ThrowsAny<ArgumentException>(() => MetadataBag.Empty.Set(key!, "value"));
+    }
+
+    [Fact]
+    public void Set_ShouldRejectNullValues()
+    {
+        Assert.Throws<ArgumentNullException>("value", () => MetadataBag.Empty.Set("key", null!));
+    }
+
+    [Theory]
+    [InlineData(null, """{"Items":{}}""")]
+    [InlineData("value", """{"Items":{"key":"value"}}""")]
+    public void Json_ShouldKeepItemsShapeAndRoundTrip(string? value, string expectedJson)
+    {
+        var bag = value is null ? new MetadataBag(null) : MetadataBag.Empty.Set("key", value);
+
+        var json = JsonSerializer.Serialize(bag);
+        var restored = JsonSerializer.Deserialize<MetadataBag>(json);
+
+        json.Should().Be(expectedJson);
+        restored.Should().NotBeNull();
+        restored!.Items.Should().Equal(bag.Items);
     }
 }
