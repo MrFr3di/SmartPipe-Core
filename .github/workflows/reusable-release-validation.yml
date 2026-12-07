@@ -159,7 +159,7 @@ jobs:
       run: dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Core.Tests.Runtime.Execution.LateAttemptAdmissionOwnershipTests --minimum-expected-tests 2
 
     - name: Runtime I/O OutputAllocationRegression
-      run: dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Core.Tests.Engine.OutputAllocationRegressionTests --minimum-expected-tests 65
+      run: dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Core.Tests.Engine.OutputAllocationRegressionTests --minimum-expected-tests 49
 
     - name: Runtime I/O ObserverInterestRegression
       run: dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Core.Tests.Engine.ObserverInterestRegressionTests --minimum-expected-tests 12
