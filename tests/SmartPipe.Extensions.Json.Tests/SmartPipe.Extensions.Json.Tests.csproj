@@ -31,5 +31,8 @@
 
   <ItemGroup>
     <Compile Include="..\SmartPipe.Extensions.Tests\Fixtures\GeneratedFixtureData.cs" Link="Fixtures\GeneratedFixtureData.cs" />
+    <None Include="../Fixtures/PersistedFormats/*.json;../Fixtures/PersistedFormats/*.ndjson"
+          Link="PersistedFormats/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
