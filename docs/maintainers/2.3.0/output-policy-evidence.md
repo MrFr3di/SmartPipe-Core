@@ -40,3 +40,7 @@ the output, sink, metric and observer counts before it records a measurement.
 Run-to-run latency varies substantially in the shared environment. The
 comparison supports the policy and allocation checks. Throughput needs a
 controlled repeat before drawing a conclusion.
+
+The hosted fixture checks a minimum of 49 cases for this class. It covers the
+48 canonical combinations and one default result check after the compatibility
+branch and its redundant cases are removed.
