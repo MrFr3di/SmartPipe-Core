@@ -205,7 +205,7 @@ internal sealed class TypedPipelineStage<TInput, TOutput> : ITypedPipelineStage
         }
         catch (Exception ex)
         {
-            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            activity?.SetStatus(ActivityStatusCode.Error);
             var failedAt = clock.GetUtcNow();
             var failedLineage = AppendLineage(
                 input.Lineage,
@@ -232,7 +232,7 @@ internal sealed class TypedPipelineStage<TInput, TOutput> : ITypedPipelineStage
         if (!result.IsSuccess)
         {
             if (result.IsFailure)
-                activity?.SetStatus(ActivityStatusCode.Error, result.Error?.Message ?? result.Kind.ToString());
+                activity?.SetStatus(ActivityStatusCode.Error);
 
             var failedLineage = AppendLineage(
                 input.Lineage,
@@ -1129,18 +1129,18 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         }
         catch (OperationCanceledException ex)
         {
-            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            activity?.SetStatus(ActivityStatusCode.Error);
             primary = ExceptionDispatchInfo.Capture(ex);
         }
         catch (ChannelClosedException ex) when (_cts.IsCancellationRequested)
         {
             var cancellation = new OperationCanceledException("Pipeline run cancelled.", ex);
-            activity?.SetStatus(ActivityStatusCode.Error, cancellation.Message);
+            activity?.SetStatus(ActivityStatusCode.Error);
             primary = ExceptionDispatchInfo.Capture(cancellation);
         }
         catch (Exception ex)
         {
-            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            activity?.SetStatus(ActivityStatusCode.Error);
             primary = ExceptionDispatchInfo.Capture(ex);
         }
 
