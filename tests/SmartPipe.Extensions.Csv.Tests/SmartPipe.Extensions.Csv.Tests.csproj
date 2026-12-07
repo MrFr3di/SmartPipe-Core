@@ -22,6 +22,9 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <None Include="../Fixtures/PersistedFormats/records.csv"
+          Link="PersistedFormats/records.csv"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
