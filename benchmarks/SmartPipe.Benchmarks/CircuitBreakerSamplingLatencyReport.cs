@@ -30,7 +30,7 @@ internal static class CircuitBreakerSamplingLatencyReport
     {
         var time = new CircuitBreakerSamplingBenchmarks.SamplingTimeProvider();
         var breaker = CircuitBreakerSamplingBenchmarks.CreateBreaker(time, liveSamples, bucketed ? "Bucketed" : "Exact");
-        for (var i = 0; i < liveSamples; i++) { time.Advance(1); breaker.RecordSuccess(); }
+        for (var i = 0; i < liveSamples; i++) { time.Advance(1); breaker.RecordClosedSuccess(); }
         var latencies = new double[OperationsPerThread * threads];
         using var workers = new CircuitBreakerSamplingBenchmarks.ContentionWorkers(threads,
             worker => RecordOperations(time, breaker, worker, latencies));

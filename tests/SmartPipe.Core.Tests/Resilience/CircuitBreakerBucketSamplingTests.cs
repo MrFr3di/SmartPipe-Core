@@ -100,8 +100,8 @@ public sealed class CircuitBreakerBucketSamplingTests
             BreakDuration = TimeSpan.FromTicks(10),
             MaxHalfOpenRequests = 2,
         }, time);
-        breaker.RecordFailure();
-        breaker.RecordFailure();
+        breaker.RecordClosedFailure();
+        breaker.RecordClosedFailure();
         Assert.Equal(CircuitState.Open, breaker.State);
         time.Advance(10);
         using var old = breaker.AcquirePermit();
@@ -140,14 +140,14 @@ public sealed class CircuitBreakerBucketSamplingTests
         }, time);
         var exact = Make(CircuitBreakerSamplingMode.Exact);
         var bucket = Make(CircuitBreakerSamplingMode.Bucketed);
-        for (var i = 0; i < 49; i++) { exact.RecordFailure(); bucket.RecordFailure(); }
+        for (var i = 0; i < 49; i++) { exact.RecordClosedFailure(); bucket.RecordClosedFailure(); }
         Assert.Equal(CircuitState.Closed, exact.State);
         Assert.Equal(CircuitState.Closed, bucket.State);
         time.Advance(100);
-        for (var i = 0; i < 100; i++) { exact.RecordSuccess(); bucket.RecordSuccess(); }
+        for (var i = 0; i < 100; i++) { exact.RecordClosedSuccess(); bucket.RecordClosedSuccess(); }
         time.Advance(1);
-        exact.RecordFailure();
-        bucket.RecordFailure();
+        exact.RecordClosedFailure();
+        bucket.RecordClosedFailure();
         Assert.Equal(CircuitState.Closed, exact.State);
         Assert.Equal(CircuitState.Open, bucket.State);
         Assert.Equal(1d / 101, exact.GetCurrentFailureRatio(), precision: 12);
@@ -169,8 +169,8 @@ public sealed class CircuitBreakerBucketSamplingTests
             FailureRatio = 0.5,
             MinimumThroughput = int.MaxValue,
         }, new SamplingTime());
-        for (var i = 0; i < 5; i++) breaker.RecordFailure();
-        breaker.RecordSuccess();
+        for (var i = 0; i < 5; i++) breaker.RecordClosedFailure();
+        breaker.RecordClosedSuccess();
         Assert.Equal(8d / 9, breaker.GetCurrentFailureRatio(), precision: 12);
         Assert.Equal(0.475, (double)breaker.GetMetrics()["cb_ewma_failure_rate"], precision: 12);
         breaker.Reset();

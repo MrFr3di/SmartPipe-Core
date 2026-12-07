@@ -74,7 +74,7 @@ public class CircuitBreakerTests
     {
         var timeProvider = new ManualTimeProvider(DateTimeOffset.UtcNow);
         var breaker = new CircuitBreaker(timeProvider, 0.5, null, 1, TimeSpan.FromSeconds(10), 1);
-        breaker.RecordFailure();
+        breaker.RecordClosedFailure();
 
         timeProvider.JumpUtc(TimeSpan.FromDays(-1));
         timeProvider.AdvanceTimestamp(TimeSpan.FromSeconds(11));
@@ -100,7 +100,7 @@ public class CircuitBreakerTests
     {
         var clock = new MutableManualClock(new DateTime(2026, 7, 12, 10, 0, 0, DateTimeKind.Utc));
         var breaker = new CircuitBreaker(minimumThroughput: 1, breakDuration: TimeSpan.FromSeconds(10), clock: clock);
-        breaker.RecordFailure();
+        breaker.RecordClosedFailure();
 
         clock.Advance(TimeSpan.FromSeconds(11));
 
@@ -112,7 +112,7 @@ public class CircuitBreakerTests
     {
         var timeProvider = new ManualTimeProvider(DateTimeOffset.UtcNow);
         var breaker = CreateTimeProviderBreaker(timeProvider);
-        breaker.RecordFailure();
+        breaker.RecordClosedFailure();
 
         timeProvider.JumpUtc(TimeSpan.FromDays(-1));
         timeProvider.AdvanceTimestamp(TimeSpan.FromSeconds(11));
@@ -125,7 +125,7 @@ public class CircuitBreakerTests
     {
         var timeProvider = new ManualTimeProvider(DateTimeOffset.UtcNow);
         var breaker = CreateTimeProviderBreaker(timeProvider);
-        breaker.RecordFailure();
+        breaker.RecordClosedFailure();
 
         timeProvider.JumpUtc(TimeSpan.FromDays(1));
 
@@ -208,17 +208,18 @@ public class CircuitBreakerTests
     }
 
     [Fact]
-    public void AllowRequest_WhenClosed_ShouldReturnTrue()
+    public void AcquirePermit_WhenClosed_ShouldReturnTrue()
     {
         var cb = new CircuitBreaker();
-        cb.AllowRequest().Should().BeTrue();
+        using var permit = cb.AcquirePermit();
+        permit.IsAllowed.Should().BeTrue();
     }
 
     [Fact]
     public void BelowMinimumThroughput_ShouldNotOpen()
     {
         var cb = new CircuitBreaker(minimumThroughput: 10, failureRatio: 0.5);
-        for (int i = 0; i < 5; i++) cb.RecordFailure();
+        for (int i = 0; i < 5; i++) cb.RecordClosedFailure();
         cb.State.Should().Be(CircuitState.Closed);
     }
 
@@ -226,21 +227,27 @@ public class CircuitBreakerTests
     public void AboveThreshold_ShouldOpen()
     {
         var cb = new CircuitBreaker(minimumThroughput: 5, failureRatio: 0.5);
-        for (int i = 0; i < 5; i++) cb.RecordFailure();
-        cb.RecordSuccess();
+        for (int i = 0; i < 5; i++) cb.RecordClosedFailure();
+        cb.RecordClosedSuccess();
         cb.State.Should().Be(CircuitState.Open);
     }
 
     [Fact]
-    public void CircuitBreaker_PublicAllowRequest_DocumentedBehavior()
+    public void AcquirePermit_WhenHalfOpen_HoldsSlotsUntilDisposed()
     {
         var clock = new MutableManualClock(new DateTime(2026, 6, 22, 10, 0, 0, DateTimeKind.Utc));
         var cb = new CircuitBreaker(failureRatio: 0.5, minimumThroughput: 5, breakDuration: TimeSpan.FromMilliseconds(10), maxHalfOpenRequests: 2, clock: clock);
-        for (int i = 0; i < 5; i++) cb.RecordFailure();
+        for (int i = 0; i < 5; i++) cb.RecordClosedFailure();
         clock.Advance(TimeSpan.FromMilliseconds(15));
-        cb.AllowRequest().Should().BeTrue();
-        cb.AllowRequest().Should().BeTrue();
-        cb.AllowRequest().Should().BeFalse();
+        using var first = cb.AcquirePermit();
+        first.IsAllowed.Should().BeTrue();
+        using var second = cb.AcquirePermit();
+        second.IsAllowed.Should().BeTrue();
+        cb.AcquirePermit().IsAllowed.Should().BeFalse();
+
+        first.Dispose();
+        using var replacement = cb.AcquirePermit();
+        replacement.IsAllowed.Should().BeTrue();
     }
 
     [Fact]
@@ -255,12 +262,14 @@ public class CircuitBreakerTests
             maxHalfOpenRequests: 2,
             clock: clock);
         for (var i = 0; i < 5; i++)
-            cb.RecordFailure();
+            cb.RecordClosedFailure();
         clock.Advance(TimeSpan.FromMilliseconds(15));
 
-        cb.TryAcquireHalfOpenProbe(out _).Should().BeTrue();
-        cb.TryAcquireHalfOpenProbe(out _).Should().BeTrue();
-        cb.TryAcquireHalfOpenProbe(out _).Should().BeFalse();
+        using var first = cb.AcquirePermit();
+        first.IsAllowed.Should().BeTrue();
+        using var second = cb.AcquirePermit();
+        second.IsAllowed.Should().BeTrue();
+        cb.AcquirePermit().IsAllowed.Should().BeFalse();
     }
 
     [Fact]
@@ -274,15 +283,17 @@ public class CircuitBreakerTests
             maxHalfOpenRequests: 1,
             clock: clock);
         for (var i = 0; i < 5; i++)
-            cb.RecordFailure();
+            cb.RecordClosedFailure();
         clock.Advance(TimeSpan.FromMilliseconds(15));
 
-        cb.TryAcquireHalfOpenProbe(out var firstProbe).Should().BeTrue();
-        cb.TryAcquireHalfOpenProbe(out _).Should().BeFalse();
+        using var firstProbe = cb.AcquirePermit();
+        firstProbe.IsAllowed.Should().BeTrue();
+        cb.AcquirePermit().IsAllowed.Should().BeFalse();
 
         firstProbe.Dispose();
 
-        cb.TryAcquireHalfOpenProbe(out _).Should().BeTrue();
+        using var replacement = cb.AcquirePermit();
+        replacement.IsAllowed.Should().BeTrue();
     }
 
     [Fact]
@@ -297,7 +308,7 @@ public class CircuitBreakerTests
             maxHalfOpenRequests: 1,
             clock: clock);
 
-        cb.RecordFailure();
+        cb.RecordClosedFailure();
         clock.Advance(TimeSpan.FromSeconds(11));
         var stalePermit = cb.AcquirePermit();
         stalePermit.IsAllowed.Should().BeTrue();
@@ -309,7 +320,8 @@ public class CircuitBreakerTests
         stalePermit.Dispose();
 
         cb.State.Should().Be(CircuitState.Closed);
-        cb.AllowRequest().Should().BeTrue();
+        using var closedPermit = cb.AcquirePermit();
+        closedPermit.IsAllowed.Should().BeTrue();
     }
 
     [Fact]
@@ -324,13 +336,13 @@ public class CircuitBreakerTests
             maxHalfOpenRequests: 1,
             clock: clock);
 
-        cb.RecordFailure();
+        cb.RecordClosedFailure();
         clock.Advance(TimeSpan.FromSeconds(11));
         var stalePermit = cb.AcquirePermit();
         stalePermit.IsAllowed.Should().BeTrue();
 
         cb.Reset();
-        cb.RecordFailure();
+        cb.RecordClosedFailure();
         clock.Advance(TimeSpan.FromSeconds(11));
         var currentPermit = cb.AcquirePermit();
         currentPermit.IsAllowed.Should().BeTrue();
@@ -349,7 +361,7 @@ public class CircuitBreakerTests
 
     [Fact]
     [Trait("Category", "ConcurrencyRegression")]
-    public void CircuitBreakerProbe_CopyDispose_DoesNotReleaseAnotherActiveProbeSlot()
+    public void CircuitBreakerPermit_CopyDispose_DoesNotReleaseAnotherActiveProbeSlot()
     {
         var clock = new MutableManualClock(new DateTime(2026, 6, 22, 10, 0, 0, DateTimeKind.Utc));
         var cb = new CircuitBreaker(
@@ -359,23 +371,26 @@ public class CircuitBreakerTests
             maxHalfOpenRequests: 2,
             clock: clock);
 
-        cb.RecordFailure();
+        cb.RecordClosedFailure();
         cb.State.Should().Be(CircuitState.Open);
 
         clock.Advance(TimeSpan.FromSeconds(11));
 
-        cb.TryAcquireHalfOpenProbe(out var firstProbe).Should().BeTrue();
-        cb.TryAcquireHalfOpenProbe(out var secondProbe).Should().BeTrue();
-        cb.TryAcquireHalfOpenProbe(out _).Should().BeFalse();
+        using var firstProbe = cb.AcquirePermit();
+        firstProbe.IsAllowed.Should().BeTrue();
+        using var secondProbe = cb.AcquirePermit();
+        secondProbe.IsAllowed.Should().BeTrue();
+        cb.AcquirePermit().IsAllowed.Should().BeFalse();
 
         var firstCopy = firstProbe;
 
         firstProbe.Dispose();
         firstCopy.Dispose();
 
-        cb.TryAcquireHalfOpenProbe(out var thirdProbe).Should().BeTrue(
+        using var thirdProbe = cb.AcquirePermit();
+        thirdProbe.IsAllowed.Should().BeTrue(
             "disposing the first probe should release exactly one replacement slot");
-        cb.TryAcquireHalfOpenProbe(out _).Should().BeFalse(
+        cb.AcquirePermit().IsAllowed.Should().BeFalse(
             "disposing a copy of the first probe must not release the second probe's active slot");
 
         thirdProbe.Dispose();
@@ -384,7 +399,7 @@ public class CircuitBreakerTests
 
     [Fact]
     [Trait("Category", "ConcurrencyRegression")]
-    public void CircuitBreakerProbe_DoubleDispose_DoesNotReleaseAnotherActiveProbeSlot()
+    public void CircuitBreakerPermit_DoubleDispose_DoesNotReleaseAnotherActiveProbeSlot()
     {
         var clock = new MutableManualClock(new DateTime(2026, 6, 22, 10, 0, 0, DateTimeKind.Utc));
         var cb = new CircuitBreaker(
@@ -394,21 +409,24 @@ public class CircuitBreakerTests
             maxHalfOpenRequests: 2,
             clock: clock);
 
-        cb.RecordFailure();
+        cb.RecordClosedFailure();
         cb.State.Should().Be(CircuitState.Open);
 
         clock.Advance(TimeSpan.FromSeconds(11));
 
-        cb.TryAcquireHalfOpenProbe(out var firstProbe).Should().BeTrue();
-        cb.TryAcquireHalfOpenProbe(out var secondProbe).Should().BeTrue();
-        cb.TryAcquireHalfOpenProbe(out _).Should().BeFalse();
+        using var firstProbe = cb.AcquirePermit();
+        firstProbe.IsAllowed.Should().BeTrue();
+        using var secondProbe = cb.AcquirePermit();
+        secondProbe.IsAllowed.Should().BeTrue();
+        cb.AcquirePermit().IsAllowed.Should().BeFalse();
 
         firstProbe.Dispose();
         firstProbe.Dispose();
 
-        cb.TryAcquireHalfOpenProbe(out var thirdProbe).Should().BeTrue(
+        using var thirdProbe = cb.AcquirePermit();
+        thirdProbe.IsAllowed.Should().BeTrue(
             "disposing the first probe should release exactly one replacement slot");
-        cb.TryAcquireHalfOpenProbe(out _).Should().BeFalse(
+        cb.AcquirePermit().IsAllowed.Should().BeFalse(
             "disposing a probe twice must not release another active probe's slot");
 
         thirdProbe.Dispose();
@@ -416,9 +434,9 @@ public class CircuitBreakerTests
     }
 
     [Fact]
-    public void CircuitBreakerProbe_DefaultDispose_IsNoOp()
+    public void CircuitBreakerPermit_DefaultDispose_IsNoOp()
     {
-        var probe = default(CircuitBreakerProbe);
+        var probe = default(CircuitBreakerPermit);
 
         var act = () => probe.Dispose();
 
@@ -436,15 +454,16 @@ public class CircuitBreakerTests
             maxHalfOpenRequests: 1,
             clock: clock);
         for (var i = 0; i < 5; i++)
-            cb.RecordFailure();
+            cb.RecordClosedFailure();
         clock.Advance(TimeSpan.FromMilliseconds(15));
 
-        cb.TryAcquireHalfOpenProbe(out var probe).Should().BeTrue();
-        cb.RecordFailure();
+        using var probe = cb.AcquirePermit();
+        probe.IsAllowed.Should().BeTrue();
+        probe.RecordFailure();
         probe.Dispose();
 
         cb.State.Should().Be(CircuitState.Open);
-        cb.AllowRequest().Should().BeFalse();
+        cb.AcquirePermit().IsAllowed.Should().BeFalse();
     }
 
     [Fact]
@@ -452,15 +471,17 @@ public class CircuitBreakerTests
     {
         var clock = new MutableManualClock(new DateTime(2026, 6, 22, 10, 0, 0, DateTimeKind.Utc));
         var cb = new CircuitBreaker(failureRatio: 0.5, minimumThroughput: 5, breakDuration: TimeSpan.FromMilliseconds(10), maxHalfOpenRequests: 3, clock: clock);
-        for (int i = 0; i < 5; i++) cb.RecordFailure();
+        for (int i = 0; i < 5; i++) cb.RecordClosedFailure();
         clock.Advance(TimeSpan.FromMilliseconds(15));
 
-        cb.TryAcquireHalfOpenProbe(out var firstProbe).Should().BeTrue();
-        cb.RecordSuccess();
+        using var firstProbe = cb.AcquirePermit();
+        firstProbe.IsAllowed.Should().BeTrue();
+        firstProbe.RecordSuccess();
         firstProbe.Dispose();
 
-        cb.TryAcquireHalfOpenProbe(out var secondProbe).Should().BeTrue();
-        cb.RecordSuccess();
+        using var secondProbe = cb.AcquirePermit();
+        secondProbe.IsAllowed.Should().BeTrue();
+        secondProbe.RecordSuccess();
         secondProbe.Dispose();
 
         cb.State.Should().Be(CircuitState.Closed);
@@ -468,7 +489,7 @@ public class CircuitBreakerTests
 
     [Fact]
     [Trait("Category", "ConcurrencyRegression")]
-    public async Task TryAcquireHalfOpenProbe_ConcurrentExpiredOpen_AllowsAtMostConfiguredProbes()
+    public async Task AcquirePermit_ConcurrentExpiredOpen_AllowsAtMostConfiguredProbes()
     {
         var clock = new MutableManualClock(new DateTime(2026, 6, 22, 10, 0, 0, DateTimeKind.Utc));
         var cb = new CircuitBreaker(
@@ -479,7 +500,7 @@ public class CircuitBreakerTests
             maxHalfOpenRequests: 2,
             clock: clock);
 
-        cb.RecordFailure();
+        cb.RecordClosedFailure();
         cb.State.Should().Be(CircuitState.Open);
 
         clock.Advance(TimeSpan.FromSeconds(11));
@@ -489,26 +510,25 @@ public class CircuitBreakerTests
             .Select(_ => Task.Run(async () =>
             {
                 await gate.Task.ConfigureAwait(false);
-                var allowed = cb.TryAcquireHalfOpenProbe(out var probe);
-                return (allowed, probe);
+                return cb.AcquirePermit();
             }))
             .ToArray();
 
         gate.SetResult();
 
         var results = await Task.WhenAll(attempts).WaitAsync(TimeSpan.FromSeconds(5));
-        var granted = results.Where(result => result.allowed).ToArray();
+        var granted = results.Where(result => result.IsAllowed).ToArray();
 
         granted.Should().HaveCount(2);
         cb.State.Should().Be(CircuitState.HalfOpen);
 
         foreach (var result in granted)
-            result.probe.Dispose();
+            result.Dispose();
     }
 
     [Fact]
     [Trait("Category", "ConcurrencyRegression")]
-    public async Task TryAcquireHalfOpenProbe_RacingExpiredOpenTransition_DoesNotResetActiveProbeCount()
+    public async Task AcquirePermit_RacingExpiredOpenTransition_DoesNotResetActiveProbeCount()
     {
         var clock = new GatedManualClock(new DateTime(2026, 6, 22, 10, 0, 0, DateTimeKind.Utc));
         var cb = new CircuitBreaker(
@@ -519,7 +539,7 @@ public class CircuitBreakerTests
             maxHalfOpenRequests: 1,
             clock: clock);
 
-        cb.RecordFailure();
+        cb.RecordClosedFailure();
         cb.State.Should().Be(CircuitState.Open);
 
         clock.Advance(TimeSpan.FromSeconds(11));
@@ -528,13 +548,11 @@ public class CircuitBreakerTests
 
         var firstAttempt = Task.Run(() =>
         {
-            var allowed = cb.TryAcquireHalfOpenProbe(out var probe);
-            return (allowed, probe);
+            return cb.AcquirePermit();
         });
         var secondAttempt = Task.Run(() =>
         {
-            var allowed = cb.TryAcquireHalfOpenProbe(out var probe);
-            return (allowed, probe);
+            return cb.AcquirePermit();
         });
 
         clock.WaitForGatedReads(2).Should().BeTrue();
@@ -542,20 +560,20 @@ public class CircuitBreakerTests
 
         var winner = await Task.WhenAny(firstAttempt, secondAttempt).WaitAsync(TimeSpan.FromSeconds(5));
         var winnerResult = await winner;
-        winnerResult.allowed.Should().BeTrue();
+        winnerResult.IsAllowed.Should().BeTrue();
 
         clock.ReleaseNextGatedRead();
 
         var results = await Task.WhenAll(firstAttempt, secondAttempt).WaitAsync(TimeSpan.FromSeconds(5));
 
-        results.Count(result => result.allowed).Should().Be(1);
+        results.Count(result => result.IsAllowed).Should().Be(1);
 
-        foreach (var result in results.Where(result => result.allowed))
-            result.probe.Dispose();
+        foreach (var result in results.Where(result => result.IsAllowed))
+            result.Dispose();
     }
 
     [Fact]
-    public void TryAcquireHalfOpenProbe_WhenBreakDurationHasNotElapsed_ReturnsFalseAndStaysOpen()
+    public void AcquirePermit_WhenBreakDurationHasNotElapsed_ReturnsFalseAndStaysOpen()
     {
         var clock = new MutableManualClock(new DateTime(2026, 6, 22, 10, 0, 0, DateTimeKind.Utc));
         var cb = new CircuitBreaker(
@@ -565,18 +583,18 @@ public class CircuitBreakerTests
             maxHalfOpenRequests: 1,
             clock: clock);
 
-        cb.RecordFailure();
+        cb.RecordClosedFailure();
         cb.State.Should().Be(CircuitState.Open);
 
         clock.Advance(TimeSpan.FromSeconds(9));
 
-        cb.TryAcquireHalfOpenProbe(out _).Should().BeFalse();
+        cb.AcquirePermit().IsAllowed.Should().BeFalse();
         cb.State.Should().Be(CircuitState.Open);
     }
 
     [Fact]
     [Trait("Category", "ConcurrencyRegression")]
-    public async Task AllowRequest_ConcurrentExpiredOpen_AllowsAtMostConfiguredHalfOpenRequests()
+    public async Task AcquirePermit_ConcurrentExpiredOpenWithHeldSlots_AllowsAtMostConfiguredHalfOpenRequests()
     {
         var clock = new MutableManualClock(new DateTime(2026, 6, 22, 10, 0, 0, DateTimeKind.Utc));
         var cb = new CircuitBreaker(
@@ -586,7 +604,7 @@ public class CircuitBreakerTests
             maxHalfOpenRequests: 2,
             clock: clock);
 
-        cb.RecordFailure();
+        cb.RecordClosedFailure();
         cb.State.Should().Be(CircuitState.Open);
 
         clock.Advance(TimeSpan.FromSeconds(11));
@@ -596,7 +614,7 @@ public class CircuitBreakerTests
             .Select(_ => Task.Run(async () =>
             {
                 await gate.Task.ConfigureAwait(false);
-                return cb.AllowRequest();
+                return cb.AcquirePermit();
             }))
             .ToArray();
 
@@ -604,12 +622,14 @@ public class CircuitBreakerTests
 
         var results = await Task.WhenAll(attempts).WaitAsync(TimeSpan.FromSeconds(5));
 
-        results.Count(allowed => allowed).Should().Be(2);
+        results.Count(permit => permit.IsAllowed).Should().Be(2);
+        foreach (var permit in results)
+            permit.Dispose();
         cb.State.Should().Be(CircuitState.HalfOpen);
     }
 
     [Fact]
-    public void TryAcquireHalfOpenProbe_DoesNotResetCountersAfterHalfOpenInitialized()
+    public void AcquirePermit_DoesNotResetCountersAfterHalfOpenInitialized()
     {
         var clock = new MutableManualClock(new DateTime(2026, 6, 22, 10, 0, 0, DateTimeKind.Utc));
         var cb = new CircuitBreaker(
@@ -619,11 +639,12 @@ public class CircuitBreakerTests
             maxHalfOpenRequests: 1,
             clock: clock);
 
-        cb.RecordFailure();
+        cb.RecordClosedFailure();
         clock.Advance(TimeSpan.FromSeconds(11));
 
-        cb.TryAcquireHalfOpenProbe(out var firstProbe).Should().BeTrue();
-        cb.TryAcquireHalfOpenProbe(out _).Should().BeFalse();
+        using var firstProbe = cb.AcquirePermit();
+        firstProbe.IsAllowed.Should().BeTrue();
+        cb.AcquirePermit().IsAllowed.Should().BeFalse();
 
         firstProbe.Dispose();
     }
@@ -634,7 +655,7 @@ public class CircuitBreakerTests
         var cb = new CircuitBreaker();
         cb.Isolate();
         cb.State.Should().Be(CircuitState.Isolated);
-        cb.AllowRequest().Should().BeFalse();
+        cb.AcquirePermit().IsAllowed.Should().BeFalse();
     }
 
     [Fact]
@@ -646,16 +667,15 @@ public class CircuitBreakerTests
             breakDuration: TimeSpan.FromSeconds(1),
             clock: clock);
 
-        cb.RecordFailure();
+        cb.RecordClosedFailure();
         cb.State.Should().Be(CircuitState.Open);
 
         cb.Isolate();
         clock.Advance(TimeSpan.FromSeconds(2));
 
-        cb.AllowRequest().Should().BeFalse();
         cb.AcquirePermit().IsAllowed.Should().BeFalse();
-        cb.RecordSuccess();
-        cb.RecordFailure();
+        cb.RecordClosedSuccess();
+        cb.RecordClosedFailure();
         cb.State.Should().Be(CircuitState.Isolated);
 
         cb.Reset();
@@ -675,7 +695,7 @@ public class CircuitBreakerTests
             MaxHalfOpenRequests = 1,
         }, timeProvider);
 
-        cb.RecordFailure();
+        cb.RecordClosedFailure();
         cb.State.Should().Be(CircuitState.Open);
 
         timeProvider.JumpUtc(TimeSpan.FromMinutes(1));
@@ -704,12 +724,12 @@ public class CircuitBreakerTests
             MaxHalfOpenRequests = 1,
         }, timeProvider);
 
-        cb.RecordFailure();
+        cb.RecordClosedFailure();
         cb.State.Should().Be(CircuitState.Closed);
 
         timeProvider.AdvanceTimestamp(TimeSpan.FromSeconds(20));
         timeProvider.JumpUtc(TimeSpan.FromHours(-1));
-        cb.RecordSuccess();
+        cb.RecordClosedSuccess();
 
         cb.State.Should().Be(CircuitState.Closed);
         cb.GetCurrentFailureRatio().Should().Be(0);
@@ -719,11 +739,12 @@ public class CircuitBreakerTests
     public void Reset_ShouldClearAndClose()
     {
         var cb = new CircuitBreaker(minimumThroughput: 5);
-        for (int i = 0; i < 5; i++) cb.RecordFailure();
+        for (int i = 0; i < 5; i++) cb.RecordClosedFailure();
         cb.State.Should().Be(CircuitState.Open);
         cb.Reset();
         cb.State.Should().Be(CircuitState.Closed);
-        cb.AllowRequest().Should().BeTrue();
+        using var closedPermit = cb.AcquirePermit();
+        closedPermit.IsAllowed.Should().BeTrue();
     }
 
     [Fact]
@@ -809,7 +830,7 @@ public class CircuitBreakerTests
             await start.Task;
             for (var index = 0; index < 2000; index++)
             {
-                if (worker < 10) { time.Advance(); breaker.RecordFailure(); }
+                if (worker < 10) { time.Advance(); breaker.RecordClosedFailure(); }
                 else breaker.GetCurrentFailureRatio().Should().BeOneOf(0d, 1d);
             }
         })).ToArray();

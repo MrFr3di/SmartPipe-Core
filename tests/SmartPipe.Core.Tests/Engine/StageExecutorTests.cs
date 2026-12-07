@@ -710,15 +710,18 @@ public sealed class StageExecutorTests
             .Which.TraceId.Should().Be(2);
     }
 
-    [Fact]
-    public async Task CircuitBreakerClosed_EmitsClosedEvent()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CircuitBreakerClosed_EmitsClosedEvent(bool useAttemptAdmission)
     {
         var observer = new RecordingPipelineObserver();
+        var breakerOpened = observer.WaitForAsync<CircuitBreakerOpenedEvent>();
         var clock = new AdvancingPipelineClock(
             new DateTimeOffset(2026, 6, 16, 10, 0, 0, TimeSpan.Zero));
 
         var run = PipelineBuilder
-            .From(new ClockAdvancingSource<int>([1, 2, 3], clock, advanceAfterFirst: TimeSpan.FromSeconds(2)))
+            .From(new ClockAdvancingSource<int>([1, 2, 3], clock, breakerOpened, TimeSpan.FromSeconds(2)))
             .Transform(
                 new FailFirstItemTransformer(),
                 new StageFailureOptions
@@ -733,6 +736,7 @@ public sealed class StageExecutorTests
             .WithRuntimeOptions(new PipelineRuntimeOptions
             {
                 Clock = clock,
+                RetryBudget = useAttemptAdmission ? new RetryBudgetOptions(2, 1) : null,
             })
             .WithObserver(observer)
             .Run();
@@ -1328,15 +1332,18 @@ public sealed class StageExecutorTests
     {
         private readonly IReadOnlyList<T> _items;
         private readonly AdvancingPipelineClock _clock;
+        private readonly Task _beforeAdvance;
         private readonly TimeSpan _advanceAfterFirst;
 
         public ClockAdvancingSource(
             IReadOnlyList<T> items,
             AdvancingPipelineClock clock,
+            Task beforeAdvance,
             TimeSpan advanceAfterFirst)
         {
             _items = items;
             _clock = clock;
+            _beforeAdvance = beforeAdvance;
             _advanceAfterFirst = advanceAfterFirst;
         }
 
@@ -1348,7 +1355,10 @@ public sealed class StageExecutorTests
             for (var i = 0; i < _items.Count; i++)
             {
                 if (i == 1)
+                {
+                    await _beforeAdvance.WaitAsync(TimeSpan.FromSeconds(5), ct);
                     _clock.Advance(_advanceAfterFirst);
+                }
 
                 ct.ThrowIfCancellationRequested();
                 yield return ProcessingEnvelope<T>.Create(

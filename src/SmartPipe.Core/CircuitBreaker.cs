@@ -123,7 +123,7 @@ public class CircuitBreaker
     private readonly ICircuitBreakerTimeSource _time;
 
     private BreakerStateSnapshot _snapshot = new(CircuitState.Closed, OpenedAtTimestamp: 0, HalfOpenGeneration: 0);
-    private readonly object _halfOpenTransitionGate = new();
+    private readonly Lock _halfOpenTransitionGate = new();
 
     // Hybrid: EWMA for early warning + Sliding window for decisions
     private double _ewmaFailureRate;
@@ -410,22 +410,12 @@ public class CircuitBreaker
             : new BucketedCircuitBreakerSamplingWindow(samplingDuration, samplingBucketCount, timeSource);
     }
 
-    /// <summary>Checks if a request is allowed through the circuit.</summary>
-    /// <returns>True if request is allowed; false if circuit is open or isolated.</returns>
-    /// <remarks>
-    /// This is a compatibility/simple gate. Closed breakers allow requests.
-    /// Open breakers deny requests until the break duration expires, then transition to
-    /// half-open and allow up to the configured total half-open request count.
-    /// It does not return a lease and does not release half-open slots after completion.
-    /// Runtime half-open execution uses <see cref="AcquirePermit" />.
-    /// </remarks>
-    public bool AllowRequest() => AcquirePermit().IsAllowed;
-
     /// <summary>Acquires a correlated circuit breaker permit for one request attempt.</summary>
     /// <returns>A permit that reports whether the request is allowed.</returns>
     /// <remarks>
-    /// Runtime code should record success or failure through the returned permit.
-    /// Completion from stale half-open generations is ignored.
+    /// Record one outcome through the returned permit and dispose it after the attempt.
+    /// Half-open permits share an outcome and a lease across copies. A late outcome
+    /// from a closed permit contributes to sampling without voting on a half-open probe.
     /// </remarks>
     public CircuitBreakerPermit AcquirePermit()
     {
@@ -447,42 +437,19 @@ public class CircuitBreaker
 
         if (currentState == CircuitState.HalfOpen && snapshot.Probes is { } probes)
         {
-            // Probe slots belong to one half-open generation, so a permit acquired from a stale
-            // snapshot can only occupy (and later release) a slot of that finished generation.
             if (!probes.TryEnter(_maxHalfOpenRequests))
                 return default;
+
+            if (!ReferenceEquals(snapshot, Volatile.Read(ref _snapshot)))
+            {
+                probes.Exit();
+                return default;
+            }
 
             return CircuitBreakerPermit.Allowed(this, snapshot.HalfOpenGeneration, probes);
         }
 
         return default;
-    }
-
-    /// <summary>Attempts to acquire a half-open probe slot.</summary>
-    /// <param name="probe">Lease that releases the half-open probe slot on disposal.</param>
-    /// <returns>
-    /// True when the open breaker has reached its break duration and a probe slot was
-    /// acquired, or when the breaker is already half-open and a slot is available.
-    /// False for closed, isolated, still-open, or saturated half-open breakers.
-    /// </returns>
-    /// <remarks>
-    /// This is the authoritative half-open probe API for runtime execution.
-    /// Dispose the returned probe when the attempted operation completes.
-    /// </remarks>
-    public bool TryAcquireHalfOpenProbe(out CircuitBreakerProbe probe)
-    {
-        probe = default;
-
-        var currentState = Volatile.Read(ref _snapshot).State;
-        if (currentState is not (CircuitState.Open or CircuitState.HalfOpen))
-            return false;
-
-        var permit = AcquirePermit();
-        if (!permit.IsAllowed || !permit.IsHalfOpen)
-            return false;
-
-        probe = new CircuitBreakerProbe(permit);
-        return true;
     }
 
     private bool TryTransitionOpenToHalfOpen(long nowTimestamp)
@@ -516,76 +483,63 @@ public class CircuitBreaker
         }
     }
 
-    /// <summary>Records a successful request and updates state.</summary>
-    /// <remarks>
-    /// Compatibility API for uncorrelated callers. Runtime code should use
-    /// <see cref="AcquirePermit" /> and record completion through the returned permit.
-    /// </remarks>
-    public void RecordSuccess()
+    internal void RecordClosedSuccess() => RecordSuccessfulSample();
+
+    internal bool RecordClosedFailure()
     {
-        var snapshot = Volatile.Read(ref _snapshot);
-        RecordSuccess(snapshot.State == CircuitState.HalfOpen, snapshot.HalfOpenGeneration);
+        RecordFailedSample();
+        return EvaluateSlidingWindow();
     }
 
-    internal void RecordPermitSuccess(int generation, bool isHalfOpenPermit)
+    internal bool RecordHalfOpenOutcome(int generation, bool isSuccess)
     {
-        RecordSuccess(isHalfOpenPermit, generation);
+        // Validate the generation and commit its sample against the same transition boundary.
+        lock (_halfOpenTransitionGate)
+        {
+            var snapshot = Volatile.Read(ref _snapshot);
+            if (snapshot.State != CircuitState.HalfOpen || snapshot.HalfOpenGeneration != generation
+                || snapshot.Probes is not { } probes)
+            {
+                return false;
+            }
+
+            if (!isSuccess)
+            {
+                RecordFailedSample();
+                return TransitionToOpenIfNeeded(CircuitState.HalfOpen, generation);
+            }
+
+            RecordSuccessfulSample();
+            if (probes.RecordSuccess() < _maxHalfOpenRequests / 2 + 1)
+                return false;
+
+            Interlocked.Exchange(ref _ewmaFailureRate, 0.0);
+            Volatile.Write(ref _snapshot, snapshot with
+            {
+                State = CircuitState.Closed,
+                OpenedAtTimestamp = 0,
+                HalfOpenGeneration = generation + 1,
+                Probes = null,
+            });
+            return true;
+        }
     }
 
-    private void RecordSuccess(bool isHalfOpenPermit, int generation)
+    private void RecordSuccessfulSample()
     {
-        if (isHalfOpenPermit && !IsCurrentHalfOpenGeneration(generation))
-            return;
-
         EnqueueWindowSample(isSuccess: true);
         CleanupWindow();
 
         double alpha = _ewmaFailureRate > 0.1 ? 0.5 : 0.2;
         AtomicHelper.CompareExchangeLoop(ref _ewmaFailureRate, current => (1.0 - alpha) * current);
-
-        if (Volatile.Read(ref _snapshot) is { State: CircuitState.HalfOpen, Probes: { } probes } snapshot
-            && snapshot.HalfOpenGeneration == generation)
-        {
-            int successes = probes.RecordSuccess();
-            if (successes >= _maxHalfOpenRequests / 2 + 1)
-                TryCloseHalfOpen(generation);
-        }
     }
 
-    /// <summary>Records a failed request and updates state.</summary>
-    /// <remarks>
-    /// Compatibility API for uncorrelated callers. Runtime code should use
-    /// <see cref="AcquirePermit" /> and record completion through the returned permit.
-    /// </remarks>
-    public void RecordFailure()
+    private void RecordFailedSample()
     {
-        var snapshot = Volatile.Read(ref _snapshot);
-        RecordFailure(snapshot.State == CircuitState.HalfOpen, snapshot.HalfOpenGeneration);
-    }
-
-    internal void RecordPermitFailure(int generation, bool isHalfOpenPermit)
-    {
-        RecordFailure(isHalfOpenPermit, generation);
-    }
-
-    private void RecordFailure(bool isHalfOpenPermit, int generation)
-    {
-        if (isHalfOpenPermit && !IsCurrentHalfOpenGeneration(generation))
-            return;
-
         EnqueueWindowSample(isSuccess: false);
         CleanupWindow();
         UpdateEwmaFailureRate();
         AddEarlyWarningToWindow();
-
-        if ((isHalfOpenPermit || Volatile.Read(ref _snapshot).State == CircuitState.HalfOpen)
-            && IsCurrentHalfOpenGeneration(generation))
-        {
-            TransitionToOpenIfNeeded(CircuitState.HalfOpen, generation);
-            return;
-        }
-
-        EvaluateSlidingWindow();
     }
 
     private void UpdateEwmaFailureRate()
@@ -604,33 +558,27 @@ public class CircuitBreaker
             EnqueueWindowSample(isSuccess: false);
     }
 
-    private void EvaluateSlidingWindow()
+    private bool EvaluateSlidingWindow()
     {
-        var statistics = GetWindowStatistics();
-        if (statistics.Total < _minimumThroughput)
-            return;
-
-        var currentState = Volatile.Read(ref _snapshot).State;
-        if ((double)statistics.Failures / statistics.Total >= _failureRatio)
-            TransitionToOpenIfNeeded(currentState, expectedGeneration: null);
-    }
-
-    private bool TransitionToOpenIfNeeded(CircuitState expectedState, int? expectedGeneration)
-    {
-        if (expectedState is not (CircuitState.Closed or CircuitState.HalfOpen))
+        var snapshot = Volatile.Read(ref _snapshot);
+        if (snapshot.State != CircuitState.Closed)
             return false;
 
+        var statistics = GetWindowStatistics();
+        if (statistics.Total < _minimumThroughput)
+            return false;
+
+        return (double)statistics.Failures / statistics.Total >= _failureRatio
+            && TransitionToOpenIfNeeded(CircuitState.Closed, snapshot.HalfOpenGeneration);
+    }
+
+    private bool TransitionToOpenIfNeeded(CircuitState expectedState, int expectedGeneration)
+    {
         lock (_halfOpenTransitionGate)
         {
             var snapshot = Volatile.Read(ref _snapshot);
-            if (snapshot.State != expectedState)
+            if (snapshot.State != expectedState || snapshot.HalfOpenGeneration != expectedGeneration)
                 return false;
-
-            if (expectedGeneration is int generation
-                && snapshot.HalfOpenGeneration != generation)
-            {
-                return false;
-            }
 
             var next = snapshot with
             {
@@ -643,21 +591,27 @@ public class CircuitBreaker
     }
 
     /// <summary>Manually isolates the circuit (blocks all requests).</summary>
-    public void Isolate() => UpdateSnapshot(current => current with { State = CircuitState.Isolated, Probes = null });
+    public void Isolate()
+    {
+        lock (_halfOpenTransitionGate)
+            UpdateSnapshot(current => current with { State = CircuitState.Isolated, Probes = null });
+    }
 
     /// <summary>Resets the circuit to Closed state and clears history.</summary>
     public void Reset()
     {
-        _samplingWindow.Reset();
-
-        Interlocked.Exchange(ref _ewmaFailureRate, 0.0);
-        UpdateSnapshot(current => current with
+        lock (_halfOpenTransitionGate)
         {
-            State = CircuitState.Closed,
-            OpenedAtTimestamp = 0,
-            HalfOpenGeneration = current.HalfOpenGeneration + 1,
-            Probes = null,
-        });
+            _samplingWindow.Reset();
+            Interlocked.Exchange(ref _ewmaFailureRate, 0.0);
+            UpdateSnapshot(current => current with
+            {
+                State = CircuitState.Closed,
+                OpenedAtTimestamp = 0,
+                HalfOpenGeneration = current.HalfOpenGeneration + 1,
+                Probes = null,
+            });
+        }
     }
 
     /// <summary>Calculates the current failure ratio from the sliding window.</summary>
@@ -700,30 +654,6 @@ public class CircuitBreaker
 
     private CircuitWindowStatistics GetWindowStatistics() => _samplingWindow.GetStatistics();
 
-    private bool IsCurrentHalfOpenGeneration(int generation) =>
-        Volatile.Read(ref _snapshot) is { State: CircuitState.HalfOpen } snapshot
-        && snapshot.HalfOpenGeneration == generation;
-
-    private void TryCloseHalfOpen(int generation)
-    {
-        lock (_halfOpenTransitionGate)
-        {
-            var snapshot = Volatile.Read(ref _snapshot);
-            if (snapshot.State != CircuitState.HalfOpen || snapshot.HalfOpenGeneration != generation)
-                return;
-
-            Interlocked.Exchange(ref _ewmaFailureRate, 0.0);
-            var next = snapshot with
-            {
-                State = CircuitState.Closed,
-                OpenedAtTimestamp = 0,
-                HalfOpenGeneration = snapshot.HalfOpenGeneration + 1,
-                Probes = null,
-            };
-            _ = Interlocked.CompareExchange(ref _snapshot, next, snapshot);
-        }
-    }
-
     private void UpdateSnapshot(Func<BreakerStateSnapshot, BreakerStateSnapshot> update)
     {
         BreakerStateSnapshot current;
@@ -737,11 +667,16 @@ public class CircuitBreaker
 }
 
 /// <summary>Correlated permit for one circuit breaker request attempt.</summary>
+/// <remarks>
+/// Record one outcome for an allowed attempt, then dispose the permit. Copies of
+/// a half-open permit accept at most one outcome before disposal and release the
+/// probe slot once. Closed permits have no shared lease, so callers must report
+/// their outcome once even if they copy the permit.
+/// </remarks>
 public readonly struct CircuitBreakerPermit : IDisposable
 {
     private readonly CircuitBreaker? _owner;
     private readonly int _generation;
-    private readonly bool _isHalfOpen;
     private readonly LeaseState? _lease;
 
     private CircuitBreakerPermit(
@@ -750,7 +685,6 @@ public readonly struct CircuitBreakerPermit : IDisposable
         HalfOpenProbeState? probes)
     {
         _owner = owner;
-        _isHalfOpen = probes is not null;
         _generation = generation;
         _lease = probes is null ? null : new LeaseState(probes);
         IsAllowed = true;
@@ -759,8 +693,6 @@ public readonly struct CircuitBreakerPermit : IDisposable
     /// <summary>Gets whether the request is allowed through the circuit.</summary>
     public bool IsAllowed { get; }
 
-    internal bool IsHalfOpen => _isHalfOpen;
-
     internal static CircuitBreakerPermit Allowed(
         CircuitBreaker owner,
         int generation,
@@ -768,21 +700,25 @@ public readonly struct CircuitBreakerPermit : IDisposable
         new(owner, generation, probes);
 
     /// <summary>Records successful completion for this permit.</summary>
-    public void RecordSuccess()
-    {
-        if (!IsAllowed || _owner is null)
-            return;
-
-        _owner.RecordPermitSuccess(_generation, _isHalfOpen);
-    }
+    public void RecordSuccess() => RecordOutcome(isSuccess: true);
 
     /// <summary>Records failed completion for this permit.</summary>
-    public void RecordFailure()
-    {
-        if (!IsAllowed || _owner is null)
-            return;
+    public void RecordFailure() => RecordOutcome(isSuccess: false);
 
-        _owner.RecordPermitFailure(_generation, _isHalfOpen);
+    // Returns whether this outcome caused the breaker to open or close.
+    internal bool RecordOutcome(bool isSuccess)
+    {
+        if (_owner is null)
+            return false;
+
+        if (_lease is not null)
+            return _lease.Report(_owner, _generation, isSuccess);
+
+        if (!isSuccess)
+            return _owner.RecordClosedFailure();
+
+        _owner.RecordClosedSuccess();
+        return false;
     }
 
     /// <inheritdoc />
@@ -794,17 +730,37 @@ public readonly struct CircuitBreakerPermit : IDisposable
     private sealed class LeaseState
     {
         private readonly HalfOpenProbeState _probes;
-        private int _released;
+        private readonly Lock _gate = new();
+        private bool _released;
+        private bool _reported;
 
         internal LeaseState(HalfOpenProbeState probes)
         {
             _probes = probes;
         }
 
+        internal bool Report(CircuitBreaker owner, int generation, bool isSuccess)
+        {
+            lock (_gate)
+            {
+                if (_released || _reported)
+                    return false;
+
+                _reported = true;
+                return owner.RecordHalfOpenOutcome(generation, isSuccess);
+            }
+        }
+
         internal void Release()
         {
-            if (Interlocked.Exchange(ref _released, 1) == 0)
+            lock (_gate)
+            {
+                if (_released)
+                    return;
+
+                _released = true;
                 _probes.Exit();
+            }
         }
     }
 }
@@ -851,21 +807,4 @@ internal sealed class HalfOpenProbeState
     }
 
     internal int RecordSuccess() => Interlocked.Increment(ref _successes);
-}
-
-/// <summary>Lease for a circuit breaker half-open probe slot.</summary>
-public readonly struct CircuitBreakerProbe : IDisposable
-{
-    private readonly CircuitBreakerPermit _permit;
-
-    internal CircuitBreakerProbe(CircuitBreakerPermit permit)
-    {
-        _permit = permit;
-    }
-
-    /// <inheritdoc />
-    public void Dispose()
-    {
-        _permit.Dispose();
-    }
 }
