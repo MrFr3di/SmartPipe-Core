@@ -1,10 +1,12 @@
 # Анализ runtime-ревью и план исправлений — 2026-10-08
 
+Номера исторических прогонов сохранены для справки. 5 декабря 2026 года GitHub вернул 404 для перечисленных прогонов.
+
 ## Проверенная база и актуальность приложений
 
 Репозиторий: MrFr3di/SmartPipe-Core. Main:
 `44368f1014ca9ce801b0e3d9443ea5aaf6272809`.
-Baseline CI: [37808671315](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/37808671315), success.
+Baseline CI: `37808671315`, success.
 На входе нет открытых PR/issues. `eng/SmartPipe.Versions.props`: 2.2.1,
 предыдущая стабильная версия 2.2.0; SDK в global.json: 10.0.401.
 
@@ -99,8 +101,8 @@ Bucket mode только opt-in после oracle comparison на burst/idle/bou
 
 ### Исполнение первого slice
 
-- Tests-first `fd8b680efcd13f5cf4d009ad171675aeb37bb9ae`, [CI 37813949746](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/37813949746): format/build success; regressions 15 total, 10 failed, 5 passed. Первое падение компиляции в 56db813 было исправлением fixture, не RED evidence.
-- Runtime candidate `b63dabd2f2273d6229a6ad081e108ed9654a2dd0`, [CI 37814792263](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/37814792263): ранний ownership regression step success. Полная приёмка определяется всеми checks последнего HEAD PR, не этим частичным результатом.
+- Tests-first `fd8b680efcd13f5cf4d009ad171675aeb37bb9ae`, `CI 37813949746`: format/build success; regressions 15 total, 10 failed, 5 passed. Первое падение компиляции в 56db813 было исправлением fixture, не RED evidence.
+- Runtime candidate `b63dabd2f2273d6229a6ad081e108ed9654a2dd0`, `CI 37814792263`: ранний ownership regression step success. Полная приёмка определяется всеми checks последнего HEAD PR, не этим частичным результатом.
 - Read-only review не нашёл concrete runtime defect, но потребовал укрепить backpressure и multiple-worker coverage. Добавлены gate фактически заполненного output, отдельный emitter test с наблюдаемым pending WriteAsync и два independently failing workers. Итоговый класс — 17 cases; ранний шаг CI перед package validation не позволяет скрыть их отсутствие нулевым прогоном.
 - [PR #148](https://github.com/MrFr3di/SmartPipe-Core/pull/148), ветка `fix/runtime-ownership-review-2026-10-08`. Проверять актуальный head SHA/checks там; записи выше — evidence конкретных исторических commits, не rolling status.
 
@@ -115,12 +117,12 @@ non-cooperative user code остаётся явно документирован
 ## F1/F7 acceptance and F2/F5/F6 continuation
 
 PR #148 final head `8951a4db1312bda2e21417cfe6c2745f22b736e5` passed all required checks,
-including full [CI 37815529580](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/37815529580).
+including full `CI 37815529580`.
 Ready for review; not merged.
 
 The next branch `fix/timed-attempt-ownership-2026-10-08`, PR #149, depends on #148.
 Clean tests-first RED: `1475fd8d217a1d3c4a3d47aa3048ae14d76447c9`,
-[CI 37819739713](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/37819739713),
+`CI 37819739713`,
 format/build succeeded, 19 tests with 14 failures and 5 passes.
 The logs also expose lost cancellation delivery when premature CTS disposal
 removes its linked registration before cancellation reaches the transformer.

@@ -54,13 +54,15 @@ are excluded from default logs.
 The legacy `DapperSelector<T>` and `DbSink<T>` types remain valid in this leaf assembly under their
 original `SmartPipe.Extensions.Selectors` and `SmartPipe.Extensions.Sinks` namespaces, and are exposed
 from `SmartPipe.Extensions` through type forwarding, which retains its direct Dapper dependency while
-those forwarders exist. That legacy surface keeps its shipped behaviour and reflection-based SQL generation. As a
-2.2.x security-hardening exception, its completion log does not emit raw SQL text. New code
-should reference this package directly and use the explicit-SQL components.
+those forwarders exist. That legacy surface keeps its shipped behaviour and reflection-based SQL
+generation. The legacy source completion log omits SQL text. New code should reference this package
+directly and use the explicit-SQL components when a run can own its connection. A borrowed
+`DbDataSource` stays application-owned, and SmartPipe owns each connection it opens from that source.
 
 ## Trimming and NativeAOT
 
 Dapper runtime row mapping and parameter binding use reflection and runtime code generation, so the
 executable entry points are annotated with `RequiresUnreferencedCode` and `RequiresDynamicCode`. This
-package intentionally makes no blanket NativeAOT compatibility claim; heed those diagnostics, or supply
-an explicit row mapper and an explicit parameter projector at the call site.
+package's descriptor diagnostics still apply when an explicit row mapper or parameter projector is
+supplied. An explicit row mapper controls how rows are read, while Dapper can still bind command
+parameters using reflection or runtime code generation.

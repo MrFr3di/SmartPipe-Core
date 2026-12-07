@@ -26,7 +26,7 @@ public sealed class MetadataBag
 
     /// <summary>Creates an empty metadata bag.</summary>
     public MetadataBag()
-        : this(null) { }
+        : this(items: null) { }
 
     /// <summary>Creates a metadata bag from serialized items.</summary>
     /// <param name="items">Serialized metadata items.</param>
@@ -40,6 +40,8 @@ public sealed class MetadataBag
                     new Dictionary<string, string>(items, StringComparer.Ordinal)
                 );
     }
+
+    private MetadataBag(ReadOnlyDictionary<string, string> ownedItems) => _items = ownedItems;
 
     /// <summary>Gets the serialized metadata items.</summary>
     public IReadOnlyDictionary<string, string> Items => _items;
@@ -77,7 +79,7 @@ public sealed class MetadataBag
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(value);
         var copy = new Dictionary<string, string>(_items, StringComparer.Ordinal) { [key] = value };
-        return new MetadataBag(copy);
+        return new MetadataBag(new ReadOnlyDictionary<string, string>(copy));
     }
 
     /// <summary>Checks whether a metadata key exists.</summary>

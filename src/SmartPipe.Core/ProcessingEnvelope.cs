@@ -18,10 +18,11 @@ public sealed record ProcessingEnvelope<T>
     /// <summary>Pipeline identifier that produced this envelope.</summary>
     public required string PipelineId { get; init; }
 
-    /// <summary>Runtime run identifier.</summary>
+    /// <summary>Run or correlation identifier assigned by the source or caller.</summary>
     public required string RunId { get; init; }
 
-    /// <summary>Trace identifier preserved across stages, retries, and dead-letter routing.</summary>
+    /// <summary>Source-scoped item identifier preserved across stages, retries, and dead-letter routing.</summary>
+    /// <remarks>The value may repeat across sources, runs, payload types, or replays.</remarks>
     public required ulong TraceId { get; init; }
 
     /// <summary>Original or current payload carried by the envelope.</summary>
