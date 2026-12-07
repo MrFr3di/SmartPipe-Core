@@ -119,4 +119,11 @@
     <Right>lib/net10.0/SmartPipe.Core.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:SmartPipe.Core.SmartPipeMetrics.ExportPrometheus</Target>
+    <Left>lib/net10.0/SmartPipe.Core.dll</Left>
+    <Right>lib/net10.0/SmartPipe.Core.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
 </Suppressions>

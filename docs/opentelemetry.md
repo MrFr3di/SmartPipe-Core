@@ -54,6 +54,29 @@ OpenTelemetry .NET; it stays an optional, application-owned interoperability
 path outside this package's compatibility promise. SmartPipe does not promise
 support for any specific backend or vendor.
 
+## Prometheus scraping
+
+In an ASP.NET Core host, reference `OpenTelemetry.Extensions.Hosting` and a
+compatible `OpenTelemetry.Exporter.Prometheus.AspNetCore` package. Register the
+exporter and map the endpoint in the host.
+
+```csharp
+using OpenTelemetry.Metrics;
+using SmartPipe.Extensions.OpenTelemetry;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddOpenTelemetry()
+    .WithMetrics(metrics => metrics.AddPrometheusExporter())
+    .AddSmartPipeInstrumentation();
+
+var app = builder.Build();
+app.MapPrometheusScrapingEndpoint();
+app.Run();
+```
+
+Configure Prometheus to scrape the application's `/metrics` endpoint. For a
+local diagnostic snapshot, use `PipelineRun.Metrics.ToDiagnosticText()`.
+
 ## Automatic instrumentation
 
 Manual SDK registration, as shown above, is the supported path. OpenTelemetry

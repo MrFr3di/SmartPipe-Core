@@ -24,6 +24,7 @@
 *REMOVED*SmartPipe.Core.PipelineRuntimeOptions.OrderingMode.init -> void
 *REMOVED*SmartPipe.Core.PipelineRuntimeOptions.OutputMode.get -> SmartPipe.Core.PipelineOutputMode
 *REMOVED*SmartPipe.Core.PipelineRuntimeOptions.OutputMode.init -> void
+*REMOVED*SmartPipe.Core.SmartPipeMetrics.ExportPrometheus() -> string!
 SmartPipe.Core.CircuitBreakerOptions.SamplingBucketCount.get -> int
 SmartPipe.Core.CircuitBreakerOptions.SamplingBucketCount.init -> void
 SmartPipe.Core.CircuitBreakerOptions.SamplingMode.get -> SmartPipe.Core.CircuitBreakerSamplingMode
