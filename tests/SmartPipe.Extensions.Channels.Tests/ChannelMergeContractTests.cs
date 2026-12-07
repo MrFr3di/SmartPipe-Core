@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using SmartPipe.Core;
 using SmartPipe.Extensions;
 
 namespace SmartPipe.Extensions.Channels.Tests;
@@ -72,6 +73,20 @@ public sealed class ChannelMergeContractTests
         var results = await ReadAllWithTimeoutAsync(merged);
 
         Assert.Equal([1, 2, 3], results);
+    }
+
+    [Fact]
+    public async Task Merge_RepeatedEnvelopeCorrelationPreservesBothItems()
+    {
+        var first = ProcessingEnvelope<int>.Create(1, "pipeline", "run", 7);
+        var second = ProcessingEnvelope<int>.Create(2, "pipeline", "run", 7);
+        var merged = ChannelMerge.Merge([CreateCompletedReader([first]), CreateCompletedReader([second])]);
+
+        var results = await ReadAllWithTimeoutAsync(merged);
+
+        Assert.Equal(2, results.Count);
+        Assert.Same(first, Assert.Single(results, item => item.Payload == 1));
+        Assert.Same(second, Assert.Single(results, item => item.Payload == 2));
     }
 
     [Fact]

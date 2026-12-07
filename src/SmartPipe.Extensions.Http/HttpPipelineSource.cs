@@ -45,6 +45,7 @@ internal sealed class HttpPipelineSource<T> : IPipelineSource<T>
         HttpBodyCancellationScope? bodyCancellation = null;
         IAsyncEnumerator<T>? responseEnumerator = null;
         Exception? primaryFailure = null;
+        string? runId = null;
         ulong traceId = 0;
 
         try
@@ -97,7 +98,7 @@ internal sealed class HttpPipelineSource<T> : IPipelineSource<T>
                     envelope = ProcessingEnvelope<T>.Create(
                         responseEnumerator.Current,
                         _activationContext.PipelineKey.Value,
-                        _activationContext.RunId.ToString("N"),
+                        runId ??= _activationContext.RunId.ToString("N"),
                         unchecked(++traceId));
                 }
                 catch (Exception exception)
