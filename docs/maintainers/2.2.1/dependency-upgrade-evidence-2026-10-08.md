@@ -1,5 +1,7 @@
 # 2.2.1 grouped dependency maintenance — 2026-10-08
 
+Historical Actions run IDs are kept below for reference. GitHub returned 404 for the archived run on 5 December 2026.
+
 Status: proposed, CI-gated. Source PRs: Dependabot #141, #143, #145 (already closed when this work began). Consolidated PR: #147.
 
 ## Decision and scope
@@ -35,7 +37,7 @@ Unexpected failure: Repository-check process host did not complete its authentic
 
 The exact-head job rerun passed, as did all 721 repository-check tests, consumer tests, 10 concurrency regression passes, package gates and PostgreSQL consumers. **The root cause has not been established.** Do not claim the OpenTelemetry or CodeCoverage updates fix it, and do not hide failures with an automatic retry.
 
-The later PR #147 Windows CI run [37802989978](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/37802989978) reproduced a process-host failure in the `json-trim` consumer, specifically in phase `start-target` (`SPCONS030`). The process-host code showed a plausible deadline race: the host's five-second START-read deadline began **before** it sent READY; the controller also allowed only five seconds for STARTED, even when the consumer request still had time remaining. The precise exception reason in that run was unavailable because the first diagnostic patch logged only its type. Do not claim an established root cause.
+The later PR #147 Windows CI run `37802989978` reproduced a process-host failure in the `json-trim` consumer, specifically in phase `start-target` (`SPCONS030`). The process-host code showed a plausible deadline race: the host's five-second START-read deadline began **before** it sent READY; the controller also allowed only five seconds for STARTED, even when the consumer request still had time remaining. The precise exception reason in that run was unavailable because the first diagnostic patch logged only its type. Do not claim an established root cause.
 
 This PR improves fail-closed behavior and diagnostics:
 
