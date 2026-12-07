@@ -5,7 +5,6 @@
   <Import Project="$(SmartPipeRepositoryRoot)eng/SmartPipe.Package.props" />
   <PropertyGroup>
     <PackageId>SmartPipe.Extensions.EntityFrameworkCore</PackageId>
-    <PackageReleaseNotes>SmartPipe $(SmartPipeVersionPrefix) servicing release. Preserves the public API validated against $(SmartPipePreviousStableVersion) and hardens default failure logging so provider exception details are not emitted by SmartPipe.</PackageReleaseNotes>
     <Description>Provider-neutral Entity Framework Core query sources for SmartPipe.Core.</Description>
     <PackageTags>smartpipe;pipeline;efcore;entity-framework;streaming</PackageTags>
     <SmartPipePackageReadmeSource>$(MSBuildProjectDirectory)\README.md</SmartPipePackageReadmeSource>

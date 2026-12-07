@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.3.0] — Development
+
+SmartPipe 2.3.0 contains intentional breaking changes under a one-time MINOR
+versioning exception. Upgrade related packages together and review the
+[migration guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.0-integration-packages.md).
+
+- Default `LoggerSink<T>` to metadata-only logging. The `UnsafeRaw` payload mode is removed.
+- Keep error status and omit raw error descriptions from Core runtime activities.
+- Consolidate output filtering under `OutputPolicy` and remove retired runtime option aliases.
+- Use scoped permits for circuit-breaker admission, reporting, and release.
+- Measure deduplication TTL with monotonic time.
+- Remove `SmartPipeMetrics.ExportPrometheus()`. Diagnostic text and OpenTelemetry metrics remain available.
+- Reduce allocation in `MetadataBag.Set` and repeated HTTP source run ID formatting.
+- Verify cancellation, layered retry behavior, historical formats, and packed package compatibility.
+
 ## [2.2.1] - 2026-10-13
 
 SmartPipe 2.2.1 is a synchronized servicing update for the 20-package 2.2.0 release train. There are no intentional public API removals or package movements. New runtime policies listed below are backward-compatible and opt-in, under the documented 2.2.1 exception in [VERSIONING.md](https://github.com/MrFr3di/SmartPipe-Core/blob/main/VERSIONING.md).

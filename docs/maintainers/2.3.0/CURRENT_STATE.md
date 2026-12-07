@@ -1,23 +1,22 @@
 # SmartPipe 2.3.0 implementation status
 
-Checked on 5 December 2026 at 13:04 UTC+05:00.
+Checked 7 December 2026. `main` resolves to
+`693b04e5f2a7e63344eaa092b29c398478cf41e7`. The integration branch at
+`ff669154026028e20a54cb185fadf5245e9ee752` contains the SDK servicing,
+CI routing, baseline, logging, allocation, correlation, resilience, migration
+and historical format work. Publication and the eventual `main` merge remain
+separate decisions.
 
-- Remote `main` and the implementation base both resolve to `693b04e5f2a7e63344eaa092b29c398478cf41e7`. The source snapshot contains 40 shipped and unshipped Public API files. `eng/SmartPipe.Versions.props` sets the version prefix to `2.2.1` and the package validation baseline to `2.2.0`.
-- The scheduled CodeQL run succeeded on the checked main commit. The GitHub CI workflow query returned no runs for that SHA. [CodeQL run 46435131229](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/46435131229)
-- Open PRs at the check were #164–166, #174–177, #179, and #185–191.
+| Slice | Pull request | Status at this check |
+| --- | --- | --- |
+| S03 MetadataBag, CI, S00 baseline | #192, #193, #194 | Integrated |
+| S11A HTTP allocations, DEP-01 SDK, S13 resilience | #195, #196, #197 | Integrated |
+| S11B correlation, S08 Dapper, S09 facade, S01 logging, S10 formats | #198 through #202 | Integrated |
+| S14 prerelease tooling, S02 tracing | #203, #204 | Hosted validation |
+| S04 output policy, S05 configuration, S06 breaker, S07 elapsed time, S12 metrics | #205 through #209 | Hosted validation with explicit merge order |
+| S14 final release candidate | Versioned candidate | Package graph, consumer and immutable artifact validation |
 
-## S00 initial release baseline inventory
-
-- NuGet V3 returned all 20 `.nupkg` files in `eng/package-graph.json` for `2.2.1`. Their nuspec IDs and version matched the graph, and each package declared the checked `main` SHA. The local inventory captured SHA-256 for each downloaded archive. `dotnet nuget verify --all` verified all 20 NuGet repository signatures.
-- The packed nuspec check found 39 internal dependency edges and zero discrepancies against the release dependency rules. A fresh consumer cache resolved all 20 packages to `2.2.1`. Locked restore, Release build and the `core-direct` program passed using the downloaded archives.
-- The `v2.2.1` Git tag was absent from `git ls-remote`. GitHub returned 404 for the release, publish run `38451891640` and its artifact listing. The original producer payload could not be compared with the published packages.
-- All 20 symbol-server requests encountered an HTTP 403 from the environment proxy. The `.snupkg` publication and PDB equivalence are unverified.
-- The repository check runner timed out waiting for its process host. The baseline restore and packed dependency results above came from independent local checks.
-
-S00 is pending the baseline decision and explicit owner approval of the 2.3.0 SemVer exception. The verified published package set is evidence for that decision. The producer artifact and symbol checks remain open.
-
-## S03 MetadataBag allocation
-
-The first compatible slice is on local branch `perf/2.3.0-metadata-bag-set`. Implementation commit `e56cc9a419bc142d1124d4612d81a945dacbc613` adds a private ownership path for `MetadataBag.Set` and adds no public API changes. All 1,595 Core tests passed in Release. The seven allocation benchmarks and local package checks passed. Hosted CI for this branch is pending. [Allocation evidence](allocations-evidence.md)
-
-S11A HTTP correlation is the next independent allocation slice in the plan.
+The published NuGet packages and archived symbols are verified and accepted as
+the comparator. The original 2.2.1 producer artifact is unavailable. The
+published baseline evidence records which provenance checks are possible.
+[Baseline decision and hashes](published-2.2.1-baseline.md)

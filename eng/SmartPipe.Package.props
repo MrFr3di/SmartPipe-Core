@@ -21,6 +21,6 @@
     <PackageValidationBaselineVersion Condition="'$(PackageValidationBaselineVersion)' == '' and '$(SmartPipePackageBaselinePolicy)' == 'previous-stable'">$(SmartPipePreviousStableVersion)</PackageValidationBaselineVersion>
     <PackageIcon>icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes Condition="'$(PackageReleaseNotes)' == ''">SmartPipe $(SmartPipeVersionPrefix) servicing release; package compatibility is validated against $(SmartPipePreviousStableVersion). See https://github.com/MrFr3di/SmartPipe-Core/blob/main/CHANGELOG.md for release-wide changes and opt-in Core runtime APIs.</PackageReleaseNotes>
+    <PackageReleaseNotes Condition="'$(PackageReleaseNotes)' == ''">SmartPipe $(SmartPipeVersionPrefix) includes intentional breaking changes from $(SmartPipePreviousStableVersion) under a one-time MINOR version exception. Upgrade related SmartPipe packages together and review https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.0-integration-packages.md before deploying.</PackageReleaseNotes>
   </PropertyGroup>
 </Project>
