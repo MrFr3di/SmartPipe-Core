@@ -25,6 +25,18 @@ internal sealed class ReleaseVersionValidator
         static bool CanonicalNumber(string x) => x.Length > 0 && x.All(char.IsAsciiDigit) && (x.Length == 1 || x[0] != '0');
     }
 
+    internal static string ResolveArtifactVersion(string releaseVersion, string? artifactVersion)
+    {
+        if (artifactVersion is null)
+            return releaseVersion;
+
+        var packageVersion = ParseTag($"v{artifactVersion}");
+        if (packageVersion.Split('-')[0] != releaseVersion)
+            throw new PackageGraphException("SPVER002", $"Package version {packageVersion} must have release base {releaseVersion}.");
+
+        return packageVersion;
+    }
+
     public async Task<ReleaseVersionResult> ValidateAsync(PackageGraphDocument graph, string tag, PackageGraphMode mode, string root, string packageDirectory, CancellationToken ct)
     {
         var packageVersion = ParseTag(tag); var baseVersion = packageVersion.Split('-')[0];
@@ -38,7 +50,7 @@ internal sealed class ReleaseVersionValidator
         {
             var projectPath = Path.Combine(root, node.ProjectPath);
             if (!File.Exists(projectPath)) { Add("SPVER004", node.Id, "graph project is missing", node.ProjectPath); continue; }
-            var project = await _projects.ReadAsync(projectPath, ct).ConfigureAwait(false);
+            var project = await _projects.ReadAsync(projectPath, ct, packageVersion == baseVersion ? null : packageVersion).ConfigureAwait(false);
             if (project.Version != graph.ReleaseVersion || project.PackageVersion != packageVersion) Add("SPVER005", node.Id, $"evaluated Version must equal {graph.ReleaseVersion} and PackageVersion must equal tag {packageVersion}", node.ProjectPath);
         }
         var artifacts = new List<(string Path, PackedPackageModel Package)>();
