@@ -13,6 +13,17 @@
       "evidence": "2.1.2 Core assembly exported types"
     },
     {
+      "typePattern": "SmartPipe.Core.PipelineOutputMode",
+      "baselineAssembly": "SmartPipe.Core",
+      "currentImplementationAssembly": "SmartPipe.Core",
+      "targetImplementationAssembly": "SmartPipe.Core",
+      "compatibilityAssembly": null,
+      "strategy": "removed",
+      "migrationEpic": "SP230-S04",
+      "namespacePreserved": true,
+      "evidence": "Approved 2.3.0 removal; migrate to PipelineOutputPolicy using the documented numeric mapping."
+    },
+    {
       "typePattern": "SmartPipe.Extensions.ChannelMerge*",
       "baselineAssembly": "SmartPipe.Extensions",
       "currentImplementationAssembly": "SmartPipe.Extensions.Channels",
