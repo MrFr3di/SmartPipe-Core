@@ -233,8 +233,8 @@ def assert_hosted_restore_source_contract(documents: dict[str, dict]) -> None:
 def assert_diagnostic_contract(ci: dict) -> None:
     dispatch = ci.get("on", {}).get("workflow_dispatch", {})
     inputs = dispatch.get("inputs", {}) if isinstance(dispatch, dict) else {}
-    require(set(inputs) == {"release-validation", "diagnostic-sha", "diagnostic-scenario", "diagnostic-repeat"},
-            "CI diagnostic dispatch must expose exactly SHA, scenario, and repeat inputs plus the release-validation flag.")
+    require(set(inputs) == {"release-validation", "release-version", "diagnostic-sha", "diagnostic-scenario", "diagnostic-repeat"},
+            "CI dispatch must expose release validation, its version, and the diagnostic SHA, scenario, and repeat inputs.")
     for name in ("diagnostic-sha", "diagnostic-scenario", "diagnostic-repeat"):
         definition = inputs[name]
         require(definition.get("required") is False
@@ -387,6 +387,11 @@ def assert_reusable_windows_shell_contract(reusable_steps: list[dict]) -> None:
             "Reusable package commands must read PACKAGE_VERSION from the PowerShell environment.")
     require(all(step.get("shell") == "pwsh" for step in package_command_steps),
             "Reusable package commands must use PowerShell on hosted Linux and Windows.")
+    for mode in ("current", "release"):
+        for check in ("graph", "metadata", "ownership"):
+            step = named_step(reusable_steps, f"Verify package {check} {mode}")
+            require('--package-version "$env:PACKAGE_VERSION"' in step.get("run", ""),
+                    f"The {mode} {check} verifier must check the same version as the producer.")
 
 
 def assert_multiline_native_fail_fast_contract(reusable_steps: list[dict]) -> None:
@@ -1202,6 +1207,12 @@ def validate(documents: dict[str, dict]) -> None:
                         "type": "boolean",
                         "default": False,
                     },
+                    "release-version": {
+                        "description": "Optional package version for release validation (for example 2.3.0-rc.1)",
+                        "required": False,
+                        "type": "string",
+                        "default": "",
+                    },
                     "diagnostic-sha": {
                         "description": "Exact 40-character commit SHA for a single-consumer diagnostic",
                         "required": False,
@@ -1424,7 +1435,11 @@ def validate(documents: dict[str, dict]) -> None:
         "uses": "./.github/workflows/reusable-release-validation.yml",
         "permissions": {"contents": "read"},
         "if": CI_NORMAL_GUARD,
-        "with": {"runner-labels": CI_VALIDATION_RUNNER_INPUT, "validation-mode": "${{ inputs.release-validation && 'release' || 'current' }}"},
+        "with": {
+            "runner-labels": CI_VALIDATION_RUNNER_INPUT,
+            "validation-mode": "${{ inputs.release-validation && 'release' || 'current' }}",
+            "package-version": "${{ inputs.release-validation && inputs.release-version || '' }}",
+        },
     }, "CI validation must be the exact reusable workflow caller with read-only contents permission.")
     pull_request = ci.get("on", {}).get("pull_request", {})
     require("paths-ignore" not in pull_request,
@@ -2378,7 +2393,7 @@ def main() -> int:
     assert_mutation_rejected(
         documents,
         _remove_diagnostic_input,
-        "exactly SHA, scenario, and repeat inputs",
+        "CI dispatch must expose release validation, its version",
     )
     assert_mutation_rejected(
         documents,

@@ -81,10 +81,10 @@ internal sealed record VerifyPackageProjectsOptions(
 internal sealed record VerifyLockFilesOptions(string RepositoryRoot) : RepositoryCheckCommand(RepositoryRoot);
 internal sealed record VerifyDocumentationOptions(string RepositoryRoot) : RepositoryCheckCommand(RepositoryRoot);
 internal sealed record VerifyNuGetAuditOptions(string RepositoryRoot, string ReportPath) : RepositoryCheckCommand(RepositoryRoot);
-internal sealed record VerifyPackageGraphOptions(string RepositoryRoot, string GraphPath, PackageGraphMode Mode, string? PackagesDirectory, bool SourceOnly) : RepositoryCheckCommand(RepositoryRoot);
+internal sealed record VerifyPackageGraphOptions(string RepositoryRoot, string GraphPath, PackageGraphMode Mode, string? PackagesDirectory, bool SourceOnly, string? PackageVersion = null) : RepositoryCheckCommand(RepositoryRoot);
 internal sealed record CanonicalizeJsonOptions(string RepositoryRoot, string InputPath, bool Check) : RepositoryCheckCommand(RepositoryRoot);
-internal sealed record VerifyPackageMetadataOptions(string RepositoryRoot, string GraphPath, string PackageDirectory, PackageGraphMode Mode, string? ReportPath) : RepositoryCheckCommand(RepositoryRoot);
-internal sealed record VerifyPackageOwnershipOptions(string RepositoryRoot, string BaselineDirectory, string PackageDirectory, PackageGraphMode Mode) : RepositoryCheckCommand(RepositoryRoot);
+internal sealed record VerifyPackageMetadataOptions(string RepositoryRoot, string GraphPath, string PackageDirectory, PackageGraphMode Mode, string? ReportPath, string? PackageVersion = null) : RepositoryCheckCommand(RepositoryRoot);
+internal sealed record VerifyPackageOwnershipOptions(string RepositoryRoot, string BaselineDirectory, string PackageDirectory, PackageGraphMode Mode, string? PackageVersion = null) : RepositoryCheckCommand(RepositoryRoot);
 internal sealed record VerifyReleaseVersionOptions(string RepositoryRoot, string Tag, PackageGraphMode Mode, string PackageDirectory) : RepositoryCheckCommand(RepositoryRoot);
 internal sealed record PrepareReleaseNotesOptions(string RepositoryRoot, string Version, string ChangelogPath, string OutputPath) : RepositoryCheckCommand(RepositoryRoot);
 internal sealed record ScaffoldPackageOptions(string RepositoryRoot, string PackageId, bool DryRun, string? OutputReport) : RepositoryCheckCommand(RepositoryRoot);
@@ -366,20 +366,27 @@ internal static class CommandLineParser
 
     private static VerifyPackageOwnershipOptions ParseVerifyPackageOwnership(ReadOnlySpan<string> args)
     {
-        string? baseline = null; string? packages = null; var mode = PackageGraphMode.Current;
+        string? baseline = null; string? packages = null; string? version = null; var mode = PackageGraphMode.Current;
         for (var i = 0; i < args.Length; i += 2)
         {
             if (i + 1 >= args.Length) throw new CommandLineException($"Option '{args[i]}' requires a value.");
-            switch (args[i]) { case "--baseline": baseline = args[i + 1]; break; case "--packages": packages = args[i + 1]; break; case ModeOption when Enum.TryParse<PackageGraphMode>(args[i + 1], true, out var parsed): mode = parsed; break; default: throw new CommandLineException($"Unknown ownership option '{args[i]}'."); }
+            switch (args[i])
+            {
+                case "--baseline": baseline = args[i + 1]; break;
+                case "--packages": packages = args[i + 1]; break;
+                case "--package-version": version = ParseArtifactVersion(args[i + 1]); break;
+                case ModeOption when Enum.TryParse<PackageGraphMode>(args[i + 1], true, out var parsed): mode = parsed; break;
+                default: throw new CommandLineException($"Unknown ownership option '{args[i]}'.");
+            }
         }
         var root = Path.GetFullPath(Directory.GetCurrentDirectory());
         if (baseline is null || packages is null) throw new CommandLineException("Ownership requires '--baseline' and '--packages'.");
-        return new(root, ResolveWithinRoot(root, baseline, "--baseline"), ResolveWithinRoot(root, packages, "--packages"), mode);
+        return new(root, ResolveWithinRoot(root, baseline, "--baseline"), ResolveWithinRoot(root, packages, "--packages"), mode, version);
     }
 
     private static VerifyPackageMetadataOptions ParseVerifyPackageMetadata(ReadOnlySpan<string> args)
     {
-        string? root = null; string graph = "eng/package-graph.json"; string? packages = null; string? report = null; var mode = PackageGraphMode.Current;
+        string? root = null; string graph = "eng/package-graph.json"; string? packages = null; string? report = null; string? version = null; var mode = PackageGraphMode.Current;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < args.Length; i++)
         {
@@ -391,6 +398,7 @@ internal static class CommandLineParser
                 case RepoRootOption or RepositoryRootOption: root = value; break;
                 case "--graph": graph = value; break;
                 case "--package-directory" or "--packages": packages = value; break;
+                case "--package-version": version = ParseArtifactVersion(value); break;
                 case "--report": report = value; break;
                 case ModeOption when Enum.TryParse<PackageGraphMode>(value, true, out var parsed): mode = parsed; break;
                 case ModeOption: throw new CommandLineException("Option '--mode' must be 'current' or 'release'.");
@@ -401,7 +409,7 @@ internal static class CommandLineParser
         if (!Directory.Exists(root)) throw new CommandLineException($"Repository root does not exist: {root}.");
         if (string.IsNullOrWhiteSpace(packages)) throw new CommandLineException("Missing required option '--package-directory'.");
         return new(root, ResolveWithinRoot(root, graph, "--graph"), ResolveWithinRoot(root, packages, "--package-directory"), mode,
-            report is null ? null : ResolveWithinRoot(root, report, "--report"));
+            report is null ? null : ResolveWithinRoot(root, report, "--report"), version);
     }
 
     private static CanonicalizeJsonOptions ParseCanonicalizeJson(ReadOnlySpan<string> args)
@@ -420,7 +428,7 @@ internal static class CommandLineParser
 
     private static VerifyPackageGraphOptions ParseVerifyPackageGraph(ReadOnlySpan<string> args)
     {
-        string? root = null; string graph = "eng/package-graph.json"; string? packages = null; var sourceOnly = false; var mode = PackageGraphMode.Current;
+        string? root = null; string graph = "eng/package-graph.json"; string? packages = null; string? version = null; var sourceOnly = false; var mode = PackageGraphMode.Current;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < args.Length; i++)
         {
@@ -433,6 +441,7 @@ internal static class CommandLineParser
                 case RepoRootOption or RepositoryRootOption: root = value; break;
                 case "--graph": graph = value; break;
                 case "--packages": packages = value; break;
+                case "--package-version": version = ParseArtifactVersion(value); break;
                 case ModeOption when Enum.TryParse<PackageGraphMode>(value, true, out var parsed): mode = parsed; break;
                 case ModeOption: throw new CommandLineException("Option '--mode' must be 'current' or 'release'.");
                 default: throw new CommandLineException($"Unknown option '{option}'.");
@@ -441,7 +450,20 @@ internal static class CommandLineParser
         root ??= Directory.GetCurrentDirectory(); root = Path.GetFullPath(root);
         if (!Directory.Exists(root)) throw new CommandLineException($"Repository root does not exist: {root}.");
         if (sourceOnly == (packages is not null)) throw new CommandLineException("Specify exactly one of '--source-only' or '--packages'.");
-        return new(root, ResolveWithinRoot(root, graph, "--graph"), mode, packages is null ? null : ResolveWithinRoot(root, packages, "--packages"), sourceOnly);
+        if (sourceOnly && version is not null) throw new CommandLineException("Option '--package-version' requires '--packages'.");
+        return new(root, ResolveWithinRoot(root, graph, "--graph"), mode, packages is null ? null : ResolveWithinRoot(root, packages, "--packages"), sourceOnly, version);
+    }
+
+    private static string ParseArtifactVersion(string value)
+    {
+        try
+        {
+            return ReleaseVersionValidator.ParseTag($"v{value}");
+        }
+        catch (ReleaseVersionException)
+        {
+            throw new CommandLineException("Option '--package-version' must be canonical SemVer without build metadata.");
+        }
     }
 
     private static VerifyPackageProjectsOptions ParseVerifyPackageProjects(ReadOnlySpan<string> args)
