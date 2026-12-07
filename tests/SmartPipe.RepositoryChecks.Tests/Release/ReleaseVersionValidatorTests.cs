@@ -7,6 +7,20 @@ namespace SmartPipe.RepositoryChecks.Tests.Release;
 public sealed class ReleaseVersionValidatorTests
 {
     [Theory]
+    [InlineData(null, "2.3.0")]
+    [InlineData("2.3.0", "2.3.0")]
+    [InlineData("2.3.0-rc.1", "2.3.0-rc.1")]
+    public void ArtifactVersionPreservesExactPackageVersion(string? selected, string expected) =>
+        Assert.Equal(expected, ReleaseVersionValidator.ResolveArtifactVersion("2.3.0", selected));
+
+    [Fact]
+    public void ArtifactVersionRejectsPrereleaseFromAnotherTrain()
+    {
+        var exception = Assert.Throws<PackageGraphException>(() => ReleaseVersionValidator.ResolveArtifactVersion("2.3.0", "2.2.1-rc.1"));
+        Assert.Equal("SPVER002", exception.Code);
+    }
+
+    [Theory]
     [InlineData("v2.2.0", "2.2.0")]
     [InlineData("v2.2.0-ci.1", "2.2.0-ci.1")]
     public void ParseTagAcceptsCanonicalSemVer(string tag, string expected) => Assert.Equal(expected, ReleaseVersionValidator.ParseTag(tag));
@@ -67,7 +81,7 @@ public sealed class ReleaseVersionValidatorTests
         Directory.CreateDirectory(Path.Combine(fixture.Path, "packages"));
         var artifacts = new[] { ("Core.nupkg", "SmartPipe.Core", "2.2.0-ci.1"), ("Facade.nupkg", "SmartPipe.Extensions", "2.2.0-ci.1") };
         foreach (var item in artifacts) File.WriteAllBytes(Path.Combine(fixture.Path, "packages", item.Item1), []);
-        var result = await new ReleaseVersionValidator(new FakeProjects("2.2.0", "2.2.0-ci.1"), new FakePackages(artifacts))
+        var result = await new ReleaseVersionValidator(new FakeProjects("2.2.0"), new FakePackages(artifacts))
             .ValidateAsync(Graph(), "v2.2.0-ci.1", PackageGraphMode.Current, fixture.Path, Path.Combine(fixture.Path, "packages"), TestContext.Current.CancellationToken);
         Assert.True(result.Success, string.Join(Environment.NewLine, result.Violations));
     }
@@ -79,9 +93,9 @@ public sealed class ReleaseVersionValidatorTests
         return new() { SchemaVersion = 1, ReleaseVersion = "2.2.0", Packages = [Node("SmartPipe.Core", PackageLifecycle.Active, 1), Node("SmartPipe.Planned", PackageLifecycle.Planned, 2), Node("SmartPipe.Extensions", PackageLifecycle.CompatibilityFacade, 3)] };
     }
 
-    private sealed class FakeProjects(string version, string? packageVersion = null) : IEvaluatedProjectReader
+    private sealed class FakeProjects(string version) : IEvaluatedProjectReader
     {
-        public Task<EvaluatedProject> ReadAsync(string path, CancellationToken ct) => Task.FromResult(new EvaluatedProject(path, Path.GetFileNameWithoutExtension(path), version, packageVersion ?? version, ["net10.0"], true, true, [], [], "2.1.2", true, "README.md", "README.md", "icon.png"));
+        public Task<EvaluatedProject> ReadAsync(string path, CancellationToken ct, string? packageVersion = null) => Task.FromResult(new EvaluatedProject(path, Path.GetFileNameWithoutExtension(path), version, packageVersion ?? version, ["net10.0"], true, true, [], [], "2.1.2", true, "README.md", "README.md", "icon.png"));
     }
     private sealed class FakePackages(IEnumerable<(string File, string Id, string Version)> packages) : IPackedNuspecReader
     {

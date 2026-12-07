@@ -8,6 +8,11 @@ on:
         required: false
         type: boolean
         default: false
+      release-version:
+        description: Optional package version for release validation (for example 2.3.0-rc.1)
+        required: false
+        type: string
+        default: ''
       diagnostic-sha:
         description: Exact 40-character commit SHA for a single-consumer diagnostic
         required: false
@@ -42,6 +47,7 @@ jobs:
       contents: read
     with:
       validation-mode: ${{ inputs.release-validation && 'release' || 'current' }}
+      package-version: ${{ inputs.release-validation && inputs.release-version || '' }}
       runner-labels: ${{ github.event_name == 'pull_request' && '["windows-latest"]' || '["ubuntu-latest"]' }}
 
   release-windows-validation:

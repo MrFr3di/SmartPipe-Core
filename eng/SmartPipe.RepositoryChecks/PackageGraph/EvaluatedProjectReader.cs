@@ -12,7 +12,7 @@ internal sealed record EvaluatedProject(
 
 internal interface IEvaluatedProjectReader
 {
-    Task<EvaluatedProject> ReadAsync(string projectPath, CancellationToken ct);
+    Task<EvaluatedProject> ReadAsync(string projectPath, CancellationToken ct, string? packageVersion = null);
 }
 
 internal sealed class EvaluatedProjectReader(IProcessRunner? runner = null, string dotnet = "dotnet") : IEvaluatedProjectReader
@@ -20,14 +20,16 @@ internal sealed class EvaluatedProjectReader(IProcessRunner? runner = null, stri
     private readonly IProcessRunner _runner = runner ?? new ProcessRunner();
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(2);
 
-    public async Task<EvaluatedProject> ReadAsync(string projectPath, CancellationToken ct)
+    public async Task<EvaluatedProject> ReadAsync(string projectPath, CancellationToken ct, string? packageVersion = null)
     {
         var fullPath = Path.GetFullPath(projectPath);
+        string[] versionOverride = packageVersion is null ? [] : [$"-p:PackageVersion={packageVersion}"];
         var result = await _runner.RunAsync(new ProcessRequest(dotnet,
         [
             "msbuild", fullPath, "-nologo",
             "-getProperty:PackageId,Version,PackageVersion,TargetFramework,TargetFrameworks,SmartPipePackage,IsPackable,PackageValidationBaselineVersion,IsAotCompatible,PackageReadmeFile,SmartPipePackageReadmeSource,PackageIcon",
             "-getItem:PackageReference,ProjectReference",
+            .. versionOverride,
         ], Timeout), ct).ConfigureAwait(false);
         if (result.ExitCode != 0)
             throw new PackageGraphException("SPGRAPH030", $"MSBuild evaluation failed for {Path.GetFileName(fullPath)}: {result.StandardError}");
