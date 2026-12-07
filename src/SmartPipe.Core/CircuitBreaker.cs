@@ -123,7 +123,7 @@ public class CircuitBreaker
     private readonly ICircuitBreakerTimeSource _time;
 
     private BreakerStateSnapshot _snapshot = new(CircuitState.Closed, OpenedAtTimestamp: 0, HalfOpenGeneration: 0);
-    private readonly object _halfOpenTransitionGate = new();
+    private readonly Lock _halfOpenTransitionGate = new();
 
     // Hybrid: EWMA for early warning + Sliding window for decisions
     private double _ewmaFailureRate;
@@ -730,6 +730,7 @@ public readonly struct CircuitBreakerPermit : IDisposable
     private sealed class LeaseState
     {
         private readonly HalfOpenProbeState _probes;
+        private readonly Lock _gate = new();
         private bool _released;
         private bool _reported;
 
@@ -740,7 +741,7 @@ public readonly struct CircuitBreakerPermit : IDisposable
 
         internal bool Report(CircuitBreaker owner, int generation, bool isSuccess)
         {
-            lock (this) // Only copies of this private lease share the monitor.
+            lock (_gate)
             {
                 if (_released || _reported)
                     return false;
@@ -752,7 +753,7 @@ public readonly struct CircuitBreakerPermit : IDisposable
 
         internal void Release()
         {
-            lock (this)
+            lock (_gate)
             {
                 if (_released)
                     return;
