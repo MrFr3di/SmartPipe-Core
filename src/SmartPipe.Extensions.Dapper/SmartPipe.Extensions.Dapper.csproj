@@ -5,7 +5,6 @@
   <Import Project="$(SmartPipeRepositoryRoot)eng/SmartPipe.Package.props" />
   <PropertyGroup>
     <PackageId>SmartPipe.Extensions.Dapper</PackageId>
-    <PackageReleaseNotes>SmartPipe $(SmartPipeVersionPrefix) servicing release. Preserves the public API validated against $(SmartPipePreviousStableVersion) and prevents the legacy source completion log from emitting raw SQL text.</PackageReleaseNotes>
     <Description>Explicit-SQL Dapper sources and sinks for SmartPipe.Core.</Description>
     <PackageTags>smartpipe;pipeline;dapper;sql;streaming</PackageTags>
     <SmartPipePackageReadmeSource>$(MSBuildProjectDirectory)\README.md</SmartPipePackageReadmeSource>

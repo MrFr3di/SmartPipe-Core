@@ -21,6 +21,10 @@ idempotency to the caller.
 
 ## Highlights
 
+**Upgrading to 2.3.0.** This MINOR version includes intentional breaking API,
+configuration, and logging changes. Review the migration guide before deploying
+and upgrade related SmartPipe packages together. [2.3.0 migration guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.0-integration-packages.md)
+
 - **Typed runtime model.** Sources produce `ProcessingEnvelope<T>`, transforms
   return `StageResult<T>`, sinks consume typed envelopes, and
   `PipelineRun<T>` exposes completion, state, metrics, controls, and outputs.

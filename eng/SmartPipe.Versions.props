@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <SmartPipeVersionPrefix>2.2.1</SmartPipeVersionPrefix>
-    <SmartPipePreviousStableVersion>2.2.0</SmartPipePreviousStableVersion>
+    <SmartPipeVersionPrefix>2.3.0</SmartPipeVersionPrefix>
+    <SmartPipePreviousStableVersion>2.2.1</SmartPipePreviousStableVersion>
   </PropertyGroup>
 </Project>
