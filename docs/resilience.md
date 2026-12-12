@@ -45,6 +45,16 @@ whole stage including retries and retry delays.
 The runtime checks the breaker before a stage attempt and records success or
 failure after attempts.
 
+In `FailureRatio` mode, `MinimumThroughput` counts real attempt outcomes
+in the sampling window. The ratio is evaluated after each outcome in the
+closed state. For example, with a minimum of 10 and a ratio of 0.9, nine
+failures followed by a success open the breaker on the tenth attempt.
+The caller still receives that success. EWMA remains a diagnostic metric.
+
+In `CompatibilityThreshold` mode, `FailureThreshold` sets the minimum attempt
+count. The ratio is 50%, the window is `BreakDuration`, and the concurrent
+probe limit is three. See [sampling and recovery](runtime-contracts.md#circuit-breaker-sampling).
+
 If the breaker is open, the item is rejected quickly and deterministically. The
 runtime does not retry an item into an already-open breaker.
 
@@ -52,16 +62,42 @@ Half-open probes are limited by concurrent active probes. A completed probe
 releases its slot. A half-open failure reopens the breaker; enough half-open
 successes close it and emit `CircuitBreakerClosedEvent`.
 
-The runtime uses `CircuitBreaker.TryAcquireHalfOpenProbe(out probe)` as the
-authoritative half-open API. Callers that use `CircuitBreaker` directly should
-dispose the returned `CircuitBreakerProbe` after the attempted operation
-completes so the active half-open slot is released.
+Use `CircuitBreaker.AcquirePermit()` to check admission and report an attempt.
+Dispose the permit so the half-open slot can be reused. Report exactly one
+outcome from the permitted attempt.
 
-`CircuitBreaker.AllowRequest()` remains a compatibility/simple gate. It allows
-closed breakers, rejects isolated breakers, rejects open breakers until the
-break duration expires, and then counts admitted half-open requests up to
-`maxHalfOpenRequests`. It does not return a lease and does not release an
-active half-open slot after operation completion.
+```csharp
+using var permit = breaker.AcquirePermit();
+if (!permit.IsAllowed)
+    return;
+
+try
+{
+    await ExecuteRequestAsync(cancellationToken);
+}
+catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+{
+    throw;
+}
+catch
+{
+    permit.RecordFailure();
+    throw;
+}
+
+permit.RecordSuccess();
+```
+
+Half-open permit copies share one outcome and one probe slot. Disposal closes
+that permit to further reports, and a report from a completed generation is
+ignored. An outcome from a request admitted while closed can arrive later and
+contribute to the sampling window without voting on the half-open generation.
+Callers must report closed outcomes once because those permits carry no shared
+lease state.
+
+SmartPipe 2.3.0 removes `AllowRequest`, breaker-level `RecordSuccess` and
+`RecordFailure`, and the separate `TryAcquireHalfOpenProbe` API. Existing probe
+callers should check `IsAllowed` and dispose the returned permit.
 
 Default `CircuitBreaker` constructors use `TimeProvider.System` monotonic
 timestamps for sampling and break durations. New code that needs configurable

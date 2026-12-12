@@ -7,6 +7,40 @@ namespace SmartPipe.Core.Tests.Math;
 public class DeduplicationFilterTests
 {
     [Fact]
+    public void TtlStorage_UsesOneCounterArrayAndThreeWordsPerEntry()
+    {
+        const int count = 10_000;
+        var ttl = TimeSpan.FromMinutes(1);
+        _ = new DeduplicationFilter(10, 0.001, ttl);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var filter = new DeduplicationFilter(count, 0.001, ttl);
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Allow 4 KiB for the filter, lock, object headers and array alignment.
+        var counters = GetTtlCounters(filter);
+        Assert.True(bytes <= counters.LongLength * sizeof(int) + count * 3L * sizeof(long) + 4096,
+            $"Unexpected TTL storage allocation: {bytes} bytes");
+    }
+
+    [Fact]
+    [Trait("Category", "ConcurrencyRegression")]
+    public async Task TtlConcurrentWriters_AdmitEachIdOnceIncludingZero()
+    {
+        var filter = new DeduplicationFilter(10_000, 0.001, TimeSpan.FromHours(1));
+        var admitted = new int[256];
+        await Parallel.ForAsync(0, 8, TestContext.Current.CancellationToken, (_, _) =>
+        {
+            for (var i = 0; i < admitted.Length; i++)
+                if (!filter.ContainsAndAdd((ulong)i))
+                    Interlocked.Increment(ref admitted[i]);
+            return ValueTask.CompletedTask;
+        });
+
+        Assert.All(admitted, count => Assert.Equal(1, count));
+        Assert.Equal(8 * admitted.Length, filter.ItemsSeen);
+    }
+
+    [Fact]
     public void ContainsAndAdd_FirstTime_ShouldReturnFalse()
     {
         var filter = new DeduplicationFilter();
@@ -119,13 +153,13 @@ public class DeduplicationFilterTests
             expectedItems: 10,
             falsePositiveRate: 0.01,
             ttl: ttl,
-            clock: clock);
+            timeProvider: clock);
 
         filter.ContainsAndAdd(first).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddMilliseconds(70);
+        clock.Advance(TimeSpan.FromMilliseconds(70));
         filter.ContainsAndAdd(second).Should().BeFalse();
 
-        clock.UtcNow = clock.UtcNow.AddMilliseconds(70);
+        clock.Advance(TimeSpan.FromMilliseconds(70));
 
         filter.ContainsAndAdd(second).Should().BeTrue();
     }
@@ -138,10 +172,10 @@ public class DeduplicationFilterTests
             expectedItems: 100,
             falsePositiveRate: 0.01,
             ttl: TimeSpan.FromMinutes(1),
-            clock: clock);
+            timeProvider: clock);
 
         filter.ContainsAndAdd(42UL).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddSeconds(30);
+        clock.Advance(TimeSpan.FromSeconds(30));
 
         filter.ContainsAndAdd(42UL).Should().BeTrue();
     }
@@ -154,10 +188,10 @@ public class DeduplicationFilterTests
             expectedItems: 100,
             falsePositiveRate: 0.01,
             ttl: TimeSpan.FromMinutes(1),
-            clock: clock);
+            timeProvider: clock);
 
         filter.ContainsAndAdd(42UL).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddMinutes(2);
+        clock.Advance(TimeSpan.FromMinutes(2));
 
         filter.ContainsAndAdd(42UL).Should().BeFalse();
     }
@@ -170,10 +204,10 @@ public class DeduplicationFilterTests
             expectedItems: 100,
             falsePositiveRate: 0.01,
             ttl: TimeSpan.FromMinutes(1),
-            clock: clock);
+            timeProvider: clock);
 
         filter.ContainsAndAdd(0UL).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddMinutes(2);
+        clock.Advance(TimeSpan.FromMinutes(2));
 
         filter.ContainsAndAdd(0UL).Should().BeFalse();
     }
@@ -186,11 +220,31 @@ public class DeduplicationFilterTests
             expectedItems: 100,
             falsePositiveRate: 0.01,
             ttl: TimeSpan.FromSeconds(10),
-            clock: clock);
+            timeProvider: clock);
 
         filter.ContainsAndAdd(42UL).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddSeconds(11);
+        clock.Advance(TimeSpan.FromSeconds(11));
 
+        filter.ContainsAndAdd(42UL).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void TtlBoundary_UsesElapsedTimeAcrossWallClockSteps(int wallClockHours)
+    {
+        var clock = new MutableClock(new DateTime(2026, 6, 5, 12, 0, 0, DateTimeKind.Utc));
+        var ttl = TimeSpan.FromSeconds(10);
+        var filter = new DeduplicationFilter(100, 0.01, ttl, clock);
+
+        filter.ContainsAndAdd(42UL).Should().BeFalse();
+        clock.UtcNow = clock.UtcNow.AddHours(wallClockHours);
+        filter.ContainsAndAdd(42UL).Should().BeTrue();
+
+        clock.Advance(ttl);
+        filter.ContainsAndAdd(42UL).Should().BeTrue();
+        clock.Advance(TimeSpan.FromTicks(1));
         filter.ContainsAndAdd(42UL).Should().BeFalse();
     }
 
@@ -202,7 +256,7 @@ public class DeduplicationFilterTests
             expectedItems: 1,
             falsePositiveRate: 0.01,
             ttl: TimeSpan.FromHours(1),
-            clock: clock);
+            timeProvider: clock);
 
         filter.ContainsAndAdd(1UL).Should().BeFalse();
         var firstOnlyIndexes = GetFilterIndexes(filter, 1UL)
@@ -224,7 +278,7 @@ public class DeduplicationFilterTests
             expectedItems: 1,
             falsePositiveRate: 0.01,
             ttl: TimeSpan.FromHours(1),
-            clock: clock);
+            timeProvider: clock);
         var first = 1UL;
         var second = FindValueSharingSomeButNotAllFilterBits(filter, first);
 
@@ -242,10 +296,10 @@ public class DeduplicationFilterTests
             expectedItems: 1,
             falsePositiveRate: 0.01,
             ttl: TimeSpan.FromMinutes(1),
-            clock: clock);
+            timeProvider: clock);
 
         filter.ContainsAndAdd(1UL).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddMinutes(2);
+        clock.Advance(TimeSpan.FromMinutes(2));
         filter.ContainsAndAdd(2UL).Should().BeFalse();
 
         filter.ContainsAndAdd(2UL).Should().BeTrue();
@@ -259,11 +313,11 @@ public class DeduplicationFilterTests
             expectedItems: 1,
             falsePositiveRate: 0.01,
             ttl: TimeSpan.FromMinutes(1),
-            clock: clock);
+            timeProvider: clock);
 
         filter.ContainsAndAdd(1UL).Should().BeFalse();
         filter.ContainsAndAdd(2UL).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddMinutes(2);
+        clock.Advance(TimeSpan.FromMinutes(2));
         filter.ContainsAndAdd(3UL).Should().BeFalse();
 
         GetTtlCounters(filter).Should().OnlyContain(count => count >= 0);
@@ -277,10 +331,10 @@ public class DeduplicationFilterTests
             expectedItems: 1,
             falsePositiveRate: 0.01,
             ttl: TimeSpan.FromMinutes(1),
-            clock: clock);
+            timeProvider: clock);
 
         filter.ContainsAndAdd(0UL).Should().BeFalse();
-        clock.UtcNow = clock.UtcNow.AddMinutes(2);
+        clock.Advance(TimeSpan.FromMinutes(2));
 
         filter.ContainsAndAdd(0UL).Should().BeFalse();
     }
@@ -293,7 +347,7 @@ public class DeduplicationFilterTests
             expectedItems: 10,
             falsePositiveRate: 0.01,
             ttl: TimeSpan.FromMinutes(1),
-            clock: clock);
+            timeProvider: clock);
 
         filter.ContainsAndAdd(42UL).Should().BeFalse();
         var afterFirstAdd = GetTtlCounters(filter).Sum();
@@ -312,12 +366,12 @@ public class DeduplicationFilterTests
             expectedItems: 1_000,
             falsePositiveRate: 0.01,
             ttl: TimeSpan.FromMinutes(1),
-            clock: clock);
+            timeProvider: clock);
 
         for (ulong i = 1; i <= 600; i++)
             filter.ContainsAndAdd(i).Should().BeFalse();
 
-        clock.UtcNow = clock.UtcNow.AddMinutes(2);
+        clock.Advance(TimeSpan.FromMinutes(2));
 
         filter.ContainsAndAdd(10_000UL).Should().BeFalse();
 
@@ -332,7 +386,7 @@ public class DeduplicationFilterTests
             expectedItems: 1,
             falsePositiveRate: 0.01,
             ttl: TimeSpan.FromHours(1),
-            clock: clock);
+            timeProvider: clock);
 
         filter.ContainsAndAdd(1UL).Should().BeFalse();
         var firstOnlyIndexes = GetFilterIndexes(filter, 1UL)
@@ -450,8 +504,20 @@ public class DeduplicationFilterTests
         return (int)x;
     }
 
-    private sealed class MutableClock(DateTime utcNow) : IClock
+    private sealed class MutableClock(DateTime utcNow) : TimeProvider
     {
+        private long _timestamp;
+
         public DateTime UtcNow { get; set; } = utcNow;
+        public override DateTimeOffset GetUtcNow() => new(UtcNow);
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _timestamp;
+
+        public void Advance(TimeSpan duration)
+        {
+            _timestamp += duration.Ticks;
+            UtcNow += duration;
+        }
     }
 }

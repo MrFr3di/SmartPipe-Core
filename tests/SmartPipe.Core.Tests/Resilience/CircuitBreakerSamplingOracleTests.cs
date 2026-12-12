@@ -59,21 +59,21 @@ public sealed class CircuitBreakerSamplingOracleTests
             SamplingDuration = TimeSpan.FromTicks(50),
             MinimumThroughput = 100_000,
         }, time);
-        breaker.RecordFailure();
+        breaker.RecordClosedFailure();
         time.Advance(TimeSpan.FromTicks(elapsedTicks));
         Assert.Equal(expectedRatio, breaker.GetCurrentFailureRatio());
     }
 
     [Fact]
-    public void HybridEarlyWarning_ContributesSyntheticFailureSample()
+    public void HighEwma_DoesNotInflateMeasuredFailures()
     {
         var breaker = new CircuitBreaker(new CircuitBreakerOptions
         {
             FailureRatio = 0.1,
             MinimumThroughput = 100_000,
         }, new FakeTimeProvider());
-        breaker.RecordSuccess();
-        breaker.RecordFailure();
-        Assert.Equal(2d / 3, breaker.GetCurrentFailureRatio(), precision: 12);
+        breaker.RecordClosedSuccess();
+        breaker.RecordClosedFailure();
+        Assert.Equal(1d / 2, breaker.GetCurrentFailureRatio(), precision: 12);
     }
 }

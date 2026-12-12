@@ -10,15 +10,12 @@ public partial class LoggerSink<T> : IPipelineSink<T>
     private const int MaximumAllowedFormattedPayloadLength = 64 * 1024;
 
     private readonly ILogger<LoggerSink<T>> _logger;
-    private readonly LoggerSinkOptions<T>? _options;
+    private readonly LoggerSinkOptions<T> _options;
 
-    /// <summary>Creates the legacy raw-payload logger sink.</summary>
+    /// <summary>Creates a logger sink that logs the trace identifier without the payload.</summary>
     /// <param name="logger">Logger instance.</param>
-    /// <remarks>This constructor preserves the shipped raw-payload compatibility behavior.</remarks>
     public LoggerSink(ILogger<LoggerSink<T>> logger)
-    {
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    }
+        : this(logger, new LoggerSinkOptions<T>()) { }
 
     /// <summary>Creates a logger sink with an explicit payload exposure policy.</summary>
     /// <param name="logger">Logger instance.</param>
@@ -35,35 +32,19 @@ public partial class LoggerSink<T> : IPipelineSink<T>
     /// <inheritdoc />
     public ValueTask WriteAsync(ProcessingEnvelope<T> envelope, CancellationToken ct = default)
     {
-        if (_options is null)
-        {
-            _logger.LogInformation(
-                "Processed item [TraceId: {TraceId}] successfully. Value: {@Value}",
-                envelope.TraceId,
-                envelope.Payload);
-
-            return ValueTask.CompletedTask;
-        }
-
-        if (_options.PayloadMode is LoggerSinkPayloadMode.UnsafeRaw)
-        {
-            _logger.LogInformation(
-                "Processed item [TraceId: {TraceId}] successfully. Value: {@Value}",
-                envelope.TraceId,
-                envelope.Payload);
-
-            return ValueTask.CompletedTask;
-        }
-
         if (!_logger.IsEnabled(LogLevel.Information))
             return ValueTask.CompletedTask;
 
         if (_options.PayloadMode is LoggerSinkPayloadMode.Formatted)
         {
             var formattedPayload = _options.Formatter!(envelope.Payload);
-            formattedPayload = formattedPayload is null || formattedPayload.Length <= _options.MaximumFormattedPayloadLength
-                ? formattedPayload
-                : formattedPayload[.._options.MaximumFormattedPayloadLength];
+            var limit = _options.MaximumFormattedPayloadLength;
+            if (formattedPayload is not null && formattedPayload.Length > limit)
+            {
+                if (char.IsSurrogatePair(formattedPayload, limit - 1))
+                    limit--;
+                formattedPayload = formattedPayload[..limit];
+            }
 
             if (_options.IncludeTraceId)
                 LogFormatted(_logger, envelope.TraceId, formattedPayload);

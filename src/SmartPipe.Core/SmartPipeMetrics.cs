@@ -724,8 +724,4 @@ public class SmartPipeMetrics
             sb.AppendLine($"smartpipe_{key} {value}");
         return sb.ToString();
     }
-
-    /// <summary>Exports a diagnostic text snapshot.</summary>
-    [Obsolete("Use ToDiagnosticText(). Prometheus export should be provided by OpenTelemetry exporters.")]
-    public string ExportPrometheus() => ToDiagnosticText();
 }

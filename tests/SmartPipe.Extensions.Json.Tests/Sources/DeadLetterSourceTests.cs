@@ -150,7 +150,7 @@ public class DeadLetterSourceTests
             await using (var output = File.Create(path))
             {
                 await serializer.WriteAsync(CreateDeadLetter("one", 11UL), output);
-                await serializer.WriteAsync(CreateDeadLetter("two", 12UL), output);
+                await serializer.WriteAsync(CreateDeadLetter("two", 11UL), output);
             }
 
             var source = new DeadLetterSource<string>(
@@ -160,7 +160,12 @@ public class DeadLetterSourceTests
             var items = await ReadAllAsync(source);
 
             Assert.Equal(["one", "two"], items.Select(static item => item.Payload));
-            Assert.Equal([11UL, 12UL], items.Select(static item => item.TraceId));
+            Assert.All(items, item =>
+            {
+                Assert.Equal("pipe", item.PipelineId);
+                Assert.Equal("run", item.RunId);
+                Assert.Equal(11UL, item.TraceId);
+            });
         }
         finally
         {

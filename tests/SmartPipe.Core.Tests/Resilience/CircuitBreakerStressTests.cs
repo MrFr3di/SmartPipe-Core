@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
+using Microsoft.Extensions.Time.Testing;
 using SmartPipe.Core;
 using Xunit;
 
@@ -11,7 +12,6 @@ namespace SmartPipe.Core.Tests.Resilience;
 
 /// <summary>
 /// Stress tests for CircuitBreaker — race conditions, HalfOpen flapping, adaptive alpha.
-/// DO NOT modify production code. Report CODE BUG findings with evidence.
 /// </summary>
 public class CircuitBreakerStressTests
 {
@@ -51,9 +51,9 @@ public class CircuitBreakerStressTests
                     try
                     {
                         if (rnd.NextDouble() < 0.5)
-                            cb.RecordSuccess();
+                            cb.RecordClosedSuccess();
                         else
-                            cb.RecordFailure();
+                            cb.RecordClosedFailure();
 
                         // Occasionally check state
                         if (i % 100 == 0)
@@ -110,9 +110,9 @@ public class CircuitBreakerStressTests
                     cts.Token.ThrowIfCancellationRequested();
 
                     if (rnd.NextDouble() < 0.5)
-                        cb.RecordSuccess();
+                        cb.RecordClosedSuccess();
                     else
-                        cb.RecordFailure();
+                        cb.RecordClosedFailure();
 
                     // Small delay to prevent tight loop
                     if (i % 100 == 0)
@@ -168,12 +168,12 @@ public class CircuitBreakerStressTests
 
                     if (recordFailure)
                     {
-                        cb.RecordFailure();
+                        cb.RecordClosedFailure();
                         Interlocked.Increment(ref failureCount);
                     }
                     else
                     {
-                        cb.RecordSuccess();
+                        cb.RecordClosedSuccess();
                         Interlocked.Increment(ref successCount);
                     }
 
@@ -212,91 +212,79 @@ public class CircuitBreakerStressTests
     [Trait("Category", "Stress")]
     public void HalfOpen_FlappingSuccessFailure_ShouldTransitionCorrectly()
     {
-        var cb = new CircuitBreaker(
-            failureRatio: 0.5,
-            minimumThroughput: 5,
-            breakDuration: TimeSpan.FromMilliseconds(100),
-            maxHalfOpenRequests: 3);
+        var time = new FakeTimeProvider();
+        var cb = CreateProbeBreaker(time);
 
         // Force Open state: 5 failures (>= minimumThroughput) with 100% failure ratio (> 0.5)
         for (int i = 0; i < 5; i++)
-            cb.RecordFailure();
+            cb.RecordClosedFailure();
 
         cb.State.Should().Be(CircuitState.Open, "should be Open after failures");
 
-        // Wait for breakDuration
-        Thread.Sleep(150);
-
-        // Enter HalfOpen
-        cb.AllowRequest().Should().BeTrue("first request in HalfOpen should succeed");
-        cb.State.Should().Be(CircuitState.HalfOpen, "should be HalfOpen");
-
-        // Rapidly alternate Success/Failure
         for (int cycle = 0; cycle < 10; cycle++)
         {
-            cb.RecordFailure();
-            cb.RecordSuccess();
-        }
+            time.Advance(TimeSpan.FromMilliseconds(100));
+            using var successful = cb.AcquirePermit();
+            successful.IsAllowed.Should().BeTrue();
+            successful.RecordSuccess();
+            cb.State.Should().Be(CircuitState.HalfOpen);
 
-        // State should be valid
-        cb.State.Should().BeOneOf(CircuitState.Closed, CircuitState.Open, CircuitState.HalfOpen, CircuitState.Isolated);
+            using var failing = cb.AcquirePermit();
+            failing.IsAllowed.Should().BeTrue();
+            failing.RecordFailure();
+            cb.State.Should().Be(CircuitState.Open);
+        }
     }
 
     [Fact]
     [Trait("Category", "Stress")]
     public void HalfOpen_MaxRequestsEnforced()
     {
-        var cb = new CircuitBreaker(
-            failureRatio: 0.5,
-            minimumThroughput: 5,
-            breakDuration: TimeSpan.FromMilliseconds(100),
-            maxHalfOpenRequests: 3);
+        var time = new FakeTimeProvider();
+        var cb = CreateProbeBreaker(time);
 
         // Force Open
         for (int i = 0; i < 5; i++)
-            cb.RecordFailure();
+            cb.RecordClosedFailure();
 
-        // Wait for breakDuration
-        Thread.Sleep(150);
-
-        // Enter HalfOpen and check max requests
-        int allowedCount = 0;
-        for (int i = 0; i < 8; i++)
-        {
-            if (cb.AllowRequest())
-                allowedCount++;
-        }
-
-        allowedCount.Should().Be(3, "only maxHalfOpenRequests should be allowed");
+        time.Advance(TimeSpan.FromMilliseconds(100));
+        var permits = Enumerable.Range(0, 8).Select(_ => cb.AcquirePermit()).ToArray();
+        permits.Count(permit => permit.IsAllowed).Should().Be(3);
+        foreach (var permit in permits)
+            permit.Dispose();
     }
 
     [Fact]
     [Trait("Category", "Stress")]
     public void HalfOpen_Successes_ShouldTransitionToClosed()
     {
-        var cb = new CircuitBreaker(
-            failureRatio: 0.5,
-            minimumThroughput: 5,
-            breakDuration: TimeSpan.FromMilliseconds(100),
-            maxHalfOpenRequests: 3);
+        var time = new FakeTimeProvider();
+        var cb = CreateProbeBreaker(time);
 
         // Force Open
         for (int i = 0; i < 5; i++)
-            cb.RecordFailure();
+            cb.RecordClosedFailure();
 
-        Thread.Sleep(150);
-
-        // Enter HalfOpen
-        cb.AllowRequest().Should().BeTrue();
+        time.Advance(TimeSpan.FromMilliseconds(100));
+        using var first = cb.AcquirePermit();
+        first.IsAllowed.Should().BeTrue();
+        first.RecordSuccess();
         cb.State.Should().Be(CircuitState.HalfOpen);
 
-        // Record enough successes to close (maxHalfOpenRequests/2 + 1 = 2 + 1 = 3)
-        cb.RecordSuccess();
-        cb.RecordSuccess();
-        cb.RecordSuccess();
-
+        using var second = cb.AcquirePermit();
+        second.IsAllowed.Should().BeTrue();
+        second.RecordSuccess();
         cb.State.Should().Be(CircuitState.Closed, "enough successes in HalfOpen should close circuit");
     }
+
+    private static CircuitBreaker CreateProbeBreaker(TimeProvider time) =>
+        new(new CircuitBreakerOptions
+        {
+            FailureRatio = 0.5,
+            MinimumThroughput = 5,
+            BreakDuration = TimeSpan.FromMilliseconds(100),
+            MaxHalfOpenRequests = 3,
+        }, time);
 
     // ============================================
     // Task 3: Adaptive Alpha Verification Test
@@ -313,7 +301,7 @@ public class CircuitBreakerStressTests
 
         // Record mostly successes to keep EWMA low
         for (int i = 0; i < 100; i++)
-            cb.RecordSuccess();
+            cb.RecordClosedSuccess();
 
         double ewma = (double)EwmaField.GetValue(cb)!;
         ewma.Should().BeLessThanOrEqualTo(0.1, "EWMA should be <= 0.1 after mostly successes");
@@ -322,7 +310,7 @@ public class CircuitBreakerStressTests
         // With alpha=0.2: new = 0.2 * 1.0 + 0.8 * old
         // With alpha=0.5: new = 0.5 * 1.0 + 0.5 * old
         double ewmaBefore = (double)EwmaField.GetValue(cb)!;
-        cb.RecordFailure();
+        cb.RecordClosedFailure();
         double ewmaAfter = (double)EwmaField.GetValue(cb)!;
 
         // If alpha=0.2: ewmaAfter = 0.2 + 0.8 * ewmaBefore
@@ -346,14 +334,14 @@ public class CircuitBreakerStressTests
 
         // Record failures to drive EWMA above 0.1
         for (int i = 0; i < 50; i++)
-            cb.RecordFailure();
+            cb.RecordClosedFailure();
 
         double ewma = (double)EwmaField.GetValue(cb)!;
         ewma.Should().BeGreaterThan(0.1, "EWMA should be > 0.1 after failures");
 
         // Record another failure and check alpha=0.5 is used
         double ewmaBefore = (double)EwmaField.GetValue(cb)!;
-        cb.RecordFailure();
+        cb.RecordClosedFailure();
         double ewmaAfter = (double)EwmaField.GetValue(cb)!;
 
         double expectedWith05 = 0.5 * 1.0 + 0.5 * ewmaBefore;
@@ -375,7 +363,7 @@ public class CircuitBreakerStressTests
 
         // Start with successes (alpha should be 0.2)
         for (int i = 0; i < 50; i++)
-            cb.RecordSuccess();
+            cb.RecordClosedSuccess();
 
         double ewmaLow = (double)EwmaField.GetValue(cb)!;
         ewmaLow.Should().BeLessThanOrEqualTo(0.1, "EWMA should be low after successes");
@@ -385,7 +373,7 @@ public class CircuitBreakerStressTests
         bool thresholdCrossed = false;
         for (int i = 0; i < 100; i++)
         {
-            cb.RecordFailure();
+            cb.RecordClosedFailure();
             double currentEwma = (double)EwmaField.GetValue(cb)!;
 
             if (!thresholdCrossed && currentEwma > 0.1)

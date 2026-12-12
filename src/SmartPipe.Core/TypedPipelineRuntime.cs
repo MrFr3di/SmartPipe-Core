@@ -205,7 +205,7 @@ internal sealed class TypedPipelineStage<TInput, TOutput> : ITypedPipelineStage
         }
         catch (Exception ex)
         {
-            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            activity?.SetStatus(ActivityStatusCode.Error);
             var failedAt = clock.GetUtcNow();
             var failedLineage = AppendLineage(
                 input.Lineage,
@@ -232,7 +232,7 @@ internal sealed class TypedPipelineStage<TInput, TOutput> : ITypedPipelineStage
         if (!result.IsSuccess)
         {
             if (result.IsFailure)
-                activity?.SetStatus(ActivityStatusCode.Error, result.Error?.Message ?? result.Kind.ToString());
+                activity?.SetStatus(ActivityStatusCode.Error);
 
             var failedLineage = AppendLineage(
                 input.Lineage,
@@ -1100,7 +1100,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         using var activity = SmartPipeActivitySource.Source.StartActivity("Pipeline.Run", ActivityKind.Internal);
         activity?.SetTag("smartpipe.pipeline_id", _spec.PipelineId);
         activity?.SetTag("smartpipe.run_id", _runtime.RunId);
-        activity?.SetTag("smartpipe.parallelism", _options.EffectiveMaxConcurrency);
+        activity?.SetTag("smartpipe.parallelism", _options.MaxConcurrency);
         activity?.SetTag("smartpipe.input_capacity", _options.InputCapacity);
         activity?.SetTag("smartpipe.output_capacity", _options.OutputCapacity);
 
@@ -1120,27 +1120,22 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
                     .ConfigureAwait(false);
             _startupSignal?.TrySetResult();
 
-            if (_options.EffectiveMaxConcurrency == 1)
+            if (_options.MaxConcurrency == 1)
                 await RunSequentialProcessingAsync(_sourceCts.Token, _processingCts.Token).ConfigureAwait(false);
             else
                 await RunParallelProcessingAsync(_sourceCts.Token, _processingCts.Token).ConfigureAwait(false);
-
-            activity?.SetStatus(ActivityStatusCode.Ok);
         }
         catch (OperationCanceledException ex)
         {
-            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             primary = ExceptionDispatchInfo.Capture(ex);
         }
         catch (ChannelClosedException ex) when (_cts.IsCancellationRequested)
         {
             var cancellation = new OperationCanceledException("Pipeline run cancelled.", ex);
-            activity?.SetStatus(ActivityStatusCode.Error, cancellation.Message);
             primary = ExceptionDispatchInfo.Capture(cancellation);
         }
         catch (Exception ex)
         {
-            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             primary = ExceptionDispatchInfo.Capture(ex);
         }
 
@@ -1159,6 +1154,9 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
             observerFlushErrors.Concat(componentCleanup.DisposeErrors).ToArray());
         var outcome = DetermineTerminalOutcome(primary, finalizationErrors);
 
+        activity?.SetStatus(outcome.State == PipelineRunState.Completed
+            ? ActivityStatusCode.Ok
+            : ActivityStatusCode.Error);
         _lifecycle.MarkTerminal(outcome.State);
         CompleteOutputs(outcome);
 
@@ -1417,7 +1415,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
     }
 
     private static bool ShouldUseAdaptiveAdmission(PipelineRuntimeOptions options) =>
-        options.AdaptiveParallelism.Enabled && options.EffectiveMaxConcurrency > 1;
+        options.AdaptiveParallelism.Enabled && options.MaxConcurrency > 1;
 
     private async ValueTask RunSequentialProcessingAsync(
         CancellationToken sourceToken,
@@ -1479,7 +1477,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         });
 
         var workers = Enumerable
-            .Range(0, _options.EffectiveMaxConcurrency)
+            .Range(0, _options.MaxConcurrency)
             .Select(_ => Task.Run(
                 () => _worker.RunAsync(input.Reader, input.Writer, supervisor.ReportWorkerFailure, supervisor.WorkerToken),
                 CancellationToken.None
@@ -2312,7 +2310,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
     }
 }
 
-internal sealed class PipelineClockAdapter : IClock, ICircuitBreakerTimeSource
+internal sealed class PipelineClockAdapter : ICircuitBreakerTimeSource
 {
     private readonly IPipelineClock _clock;
 

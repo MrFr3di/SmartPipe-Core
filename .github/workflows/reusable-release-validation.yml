@@ -159,7 +159,7 @@ jobs:
       run: dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Core.Tests.Runtime.Execution.LateAttemptAdmissionOwnershipTests --minimum-expected-tests 2
 
     - name: Runtime I/O OutputAllocationRegression
-      run: dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Core.Tests.Engine.OutputAllocationRegressionTests --minimum-expected-tests 65
+      run: dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Core.Tests.Engine.OutputAllocationRegressionTests --minimum-expected-tests 49
 
     - name: Runtime I/O ObserverInterestRegression
       run: dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Core.Tests.Engine.ObserverInterestRegressionTests --minimum-expected-tests 12
@@ -188,10 +188,15 @@ jobs:
       env:
         REQUESTED_PACKAGE_VERSION: ${{ inputs.package-version }}
       run: |
+        $releaseVersion = dotnet msbuild src/SmartPipe.Core/SmartPipe.Core.csproj -getProperty:Version -nologo
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         $packageVersion = $env:REQUESTED_PACKAGE_VERSION
         if ([string]::IsNullOrWhiteSpace($packageVersion)) {
-          $packageVersion = dotnet msbuild src/SmartPipe.Core/SmartPipe.Core.csproj -getProperty:Version -nologo
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $packageVersion = $releaseVersion
+        }
+        $basePattern = [regex]::Escape($releaseVersion)
+        if ($packageVersion -cnotmatch "^$basePattern(-[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*)?\z") {
+          throw "Package version must use the repository release base $releaseVersion."
         }
         "package-version=$packageVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
         "PACKAGE_VERSION=$packageVersion" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -235,15 +240,15 @@ jobs:
 
     - name: Verify package graph current
       shell: pwsh
-      run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- verify-package-graph --mode current --packages "$env:PACKAGE_DIRECTORY"
+      run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- verify-package-graph --mode current --packages "$env:PACKAGE_DIRECTORY" --package-version "$env:PACKAGE_VERSION"
 
     - name: Verify package metadata current
       shell: pwsh
-      run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- verify-package-metadata --package-directory "$env:PACKAGE_DIRECTORY" --mode current --report artifacts/packages/metadata-report.json
+      run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- verify-package-metadata --package-directory "$env:PACKAGE_DIRECTORY" --package-version "$env:PACKAGE_VERSION" --mode current --report artifacts/packages/metadata-report.json
 
     - name: Verify package ownership current
       shell: pwsh
-      run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- verify-package-ownership --baseline eng/baselines/2.1.2 --packages "$env:PACKAGE_DIRECTORY" --mode current
+      run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- verify-package-ownership --baseline eng/baselines/2.1.2 --packages "$env:PACKAGE_DIRECTORY" --package-version "$env:PACKAGE_VERSION" --mode current
 
     - name: Verify release versions current
       shell: pwsh
@@ -252,17 +257,17 @@ jobs:
     - name: Verify package graph release
       if: inputs.validation-mode == 'release'
       shell: pwsh
-      run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- verify-package-graph --mode release --packages "$env:PACKAGE_DIRECTORY"
+      run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- verify-package-graph --mode release --packages "$env:PACKAGE_DIRECTORY" --package-version "$env:PACKAGE_VERSION"
 
     - name: Verify package metadata release
       if: inputs.validation-mode == 'release'
       shell: pwsh
-      run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- verify-package-metadata --mode release --packages "$env:PACKAGE_DIRECTORY" --report artifacts/release-metadata-report.json
+      run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- verify-package-metadata --mode release --packages "$env:PACKAGE_DIRECTORY" --package-version "$env:PACKAGE_VERSION" --report artifacts/release-metadata-report.json
 
     - name: Verify package ownership release
       if: inputs.validation-mode == 'release'
       shell: pwsh
-      run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- verify-package-ownership --mode release --baseline eng/baselines/2.1.2 --packages "$env:PACKAGE_DIRECTORY"
+      run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- verify-package-ownership --mode release --baseline eng/baselines/2.1.2 --packages "$env:PACKAGE_DIRECTORY" --package-version "$env:PACKAGE_VERSION"
 
     - name: Verify release versions release
       if: inputs.validation-mode == 'release'

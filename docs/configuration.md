@@ -20,7 +20,6 @@ Use `EmitAll` only when the caller actively consumes `PipelineRun<T>.Outputs`.
 | `OutputCapacity` | `null` | Automatic bounded default when null. |
 | `OutputFullMode` | `Wait` | Output queue full-mode behavior. |
 | `OutputPolicy` | `SuppressSuccessWhenSinkAttached` | Typed output policy. |
-| `OrderingMode` | `Unordered` | Cross-item output ordering is not guaranteed. |
 | `ObserverDispatch` | `Inline` | Inline or bounded buffered observer dispatch. |
 | `AdaptiveParallelism` | `disabled` | Opt-in adaptive admission control for parallel envelope processing; requires `InputFullMode = Wait`. |
 | `Clock` | `SystemPipelineClock.Instance` | Timestamps, monotonic durations, and timeout budgets. `TimeProviderPipelineClock` also drives runtime retry delay and timeout waits through its provider. |
@@ -53,7 +52,7 @@ The controller reacts to per-envelope completion latency, interval failure
 ratio, target latency, dead zone, adjustment cooldown, and configured min/max
 concurrency bounds. `EvaluationInterval` controls how often completion samples
 are evaluated. `AdjustmentCooldown` is the minimum elapsed time between
-adaptive limit changes; `Cooldown` remains as a compatibility alias. The current
+adaptive limit changes. The current
 model is completion-based: the runtime records each envelope completion and
 does not run a background sampling loop or periodic timer.
 Retry attempts remain observable through retry metrics and events, but retry
@@ -75,7 +74,6 @@ several windows of latency or failure signal between concurrency changes.
 | `DeadZone` | `5 ms` | Latency band around target where no limit change is made. |
 | `EvaluationInterval` | `1 second` | Completion-sample interval used for adaptive decisions. |
 | `AdjustmentCooldown` | `1 second` | Minimum elapsed time between adaptive limit changes. |
-| `Cooldown` | `1 second` | Obsolete compatibility alias for `AdjustmentCooldown`. |
 | `MaxAdjustmentStep` | `1` | Maximum limit change per controller decision. |
 | `FailurePressureThreshold` | `0.10` | Interval failure ratio threshold that prevents growth and reduces concurrency. |
 | `MinimumFailureSamples` | `10` | Minimum processed samples before interval failure ratio can reduce concurrency. |
@@ -112,6 +110,8 @@ var options = new PipelineRuntimeOptions
 - `EmitFailuresOnly`
 - `SuppressSuccessWhenSinkAttached`
 - `SuppressAllWhenSinkAttached`
+- `EmitFailuresOnlyWhenSinkAttached`
+- `SuppressAll`
 
 The default `SuppressSuccessWhenSinkAttached` prevents sink-backed runs from
 blocking on unconsumed success outputs. Set `EmitAll` explicitly when a
@@ -123,41 +123,64 @@ retry, circuit breaker, and dead-letter behavior are independent.
 For sink-backed pipelines, success output is emitted only after the sink write
 succeeds. If the sink throws, no success output is published for that item.
 
-### Output Filtering API Deprecation
+### Output policy and migration
 
-`PipelineOutputPolicy` is the canonical output filtering API for new code.
+| `OutputPolicy` | Without a sink | With a sink |
+| --- | --- | --- |
+| `EmitAll` (0) | All results | All results |
+| `EmitFailuresOnly` (1) | Failures | Failures |
+| `SuppressSuccessWhenSinkAttached` (2) | All results | Failures, filtered and skipped |
+| `SuppressAllWhenSinkAttached` (3) | All results | No results |
+| `EmitFailuresOnlyWhenSinkAttached` (4) | All results | Failures |
+| `SuppressAll` (5) | No results | No results |
 
-`PipelineOutputMode` and `PipelineRuntimeOptions.OutputMode` are compatibility
-APIs retained for existing callers. They remain supported in the current major
-version, but new code should use `PipelineRuntimeOptions.OutputPolicy`.
+SmartPipe 2.3.0 removes `PipelineOutputMode` and `PipelineRuntimeOptions.OutputMode`.
+Migrate initializers and configuration keys to `OutputPolicy` and translate the
+previous enum names or numbers using this table.
 
-#### Migration Map
+| Former `OutputMode` | Equivalent `OutputPolicy` |
+| --- | --- |
+| `EmitAll` (0) | `EmitAll` (0) |
+| `FailuresOnlyWhenSinkAttached` (1) | `EmitFailuresOnlyWhenSinkAttached` (4) |
+| `SuppressWhenSinkAttached` (2) | `SuppressAllWhenSinkAttached` (3) |
+| `SuppressAll` (3) | `SuppressAll` (5) |
 
-| Old `PipelineOutputMode` | New `PipelineOutputPolicy` | Notes |
-|---|---|---|
-| `EmitAll` | `EmitAll` | Emits all processing results to the output channel. |
-| `FailuresOnlyWhenSinkAttached` | `EmitFailuresOnly` when failures-only behavior is desired | The old value had sink-aware fallback semantics. Verify behavior before migrating. |
-| `SuppressWhenSinkAttached` | `SuppressAllWhenSinkAttached` | Suppresses output channel results when a sink is attached. |
-| `SuppressAll` | No exact `OutputPolicy` equivalent | Keep compatibility mode until a canonical replacement is introduced. |
+When 2.2.x accepted a configuration containing both settings, `OutputPolicy`
+controlled emission. Keep that value and remove the old `OutputMode` key to
+preserve the effective behavior.
 
-#### Conflict Rule
+### Runtime option migration
 
-If both `OutputMode` and `OutputPolicy` are configured, they must describe
-equivalent output behavior. Non-equivalent combinations are rejected by runtime
-option validation. Today, only `EmitAll`/`EmitAll` and
-`SuppressWhenSinkAttached`/`SuppressAllWhenSinkAttached` are treated as exact
-equivalents.
+| Former setting | SmartPipe 2.3.0 setting |
+| --- | --- |
+| `MaxDegreeOfParallelism` | `MaxConcurrency` |
+| `AdaptiveParallelism.SampleInterval` | `AdaptiveParallelism.EvaluationInterval` |
+| `AdaptiveParallelism.Cooldown` | `AdaptiveParallelism.AdjustmentCooldown` |
+| `OrderingMode = Unordered` | Remove the key. |
+| `OrderingMode = PreserveInputOrder` | Use `MaxConcurrency = 1` for sequential processing of items in the order the source supplies them. |
 
-#### Deprecation Timeline
+When migrating a configuration with both a former key and its replacement,
+preserve the effective value. In 2.2.1, `MaxConcurrency = 1` with
+`MaxDegreeOfParallelism = 4` used four workers. Set `MaxConcurrency = 4`
+before deleting the old key. Two distinct non-default limits were invalid.
 
-- Current minor/stabilization releases: `OutputMode` remains available as an
-  obsolete compatibility API.
-- Next major release candidate: the project may consider promoting obsolete
-  usage to an error after a documented migration window.
-- Future major release only: the project may remove `OutputMode` and the
-  compatibility runtime branch.
+In applications that use `Microsoft.Extensions.Configuration`, strict binding detects retired
+or misspelled keys in the SmartPipe section.
 
-No removal is planned in a patch or minor stabilization release.
+```csharp
+var options = configuration.GetSection("SmartPipe")
+    .Get<PipelineRuntimeOptions>(binding => binding.ErrorOnUnknownConfiguration = true)
+    ?? new PipelineRuntimeOptions();
+```
+
+The same property names apply to JSON and environment variables. For example,
+`SmartPipe__AdaptiveParallelism__AdjustmentCooldown=00:00:03` sets a three-second
+adjustment cooldown when the application enables its environment provider.
+
+With permissive binding, an ignored `OutputMode = SuppressAll` leaves the
+default policy in effect. A run without a sink then emits every result and
+can stall when its bounded output channel fills. Set `OutputPolicy = SuppressAll`
+to keep output disabled.
 
 ## Stage Failure Options
 

@@ -150,7 +150,7 @@ public class TypedPipelineConcurrencyTests
             {
                 MaxConcurrency = 2,
                 InputCapacity = 8,
-                OutputMode = PipelineOutputMode.SuppressAll,
+                OutputPolicy = PipelineOutputPolicy.SuppressAll,
             })
             .Run();
 
@@ -178,7 +178,7 @@ public class TypedPipelineConcurrencyTests
             .WithRuntimeOptions(new PipelineRuntimeOptions
             {
                 MaxConcurrency = 4,
-                OutputMode = PipelineOutputMode.SuppressAll,
+                OutputPolicy = PipelineOutputPolicy.SuppressAll,
             })
             .Run();
 
@@ -201,7 +201,7 @@ public class TypedPipelineConcurrencyTests
             {
                 MaxConcurrency = 4,
                 InputCapacity = 4,
-                OutputMode = PipelineOutputMode.SuppressAll,
+                OutputPolicy = PipelineOutputPolicy.SuppressAll,
             })
             .Run();
 

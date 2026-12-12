@@ -29,9 +29,15 @@ public class CoreBenchmarks
     [Benchmark] public async ValueTask<StageResult<int>> ValueTask_Transform() => await _transformer.TransformAsync(_envelope);
     [Benchmark] public bool SecretScanner_Found() => SecretScanner.HasSecrets("api_key: 'sk-secret'");
 
-    [Benchmark] public bool CircuitBreaker_AllowRequest() => _cb.AllowRequest();
-    [Benchmark] public void CircuitBreaker_RecordSuccess() => _cb.RecordSuccess();
-    [Benchmark] public void CircuitBreaker_RecordFailure() => _cb.RecordFailure();
+    [Benchmark]
+    public bool CircuitBreaker_AcquirePermit()
+    {
+        using var permit = _cb.AcquirePermit();
+        return permit.IsAllowed;
+    }
+
+    [Benchmark] public void CircuitBreaker_RecordSuccess() => _cb.RecordClosedSuccess();
+    [Benchmark] public void CircuitBreaker_RecordFailure() => _cb.RecordClosedFailure();
 }
 
 // SAFETY: Benchmark helper — no secrets, just passes int values through

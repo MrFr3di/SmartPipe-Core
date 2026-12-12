@@ -20,21 +20,21 @@ public sealed class CircuitBreakerWindowStatisticsTests
             },
             time);
 
-        breaker.RecordFailure();
-        breaker.RecordFailure();
-        breaker.RecordSuccess();
+        breaker.RecordClosedFailure();
+        breaker.RecordClosedFailure();
+        breaker.RecordClosedSuccess();
         breaker.GetCurrentFailureRatio().Should().BeApproximately(2d / 3d, 1e-9);
 
         time.Advance(TimeSpan.FromSeconds(11));
-        breaker.RecordSuccess();
+        breaker.RecordClosedSuccess();
         breaker.GetCurrentFailureRatio().Should().Be(0);
 
-        breaker.RecordFailure();
+        breaker.RecordClosedFailure();
         breaker.GetCurrentFailureRatio().Should().Be(0.5);
 
         breaker.Reset();
         breaker.GetCurrentFailureRatio().Should().Be(0);
-        breaker.RecordFailure();
+        breaker.RecordClosedFailure();
         breaker.GetCurrentFailureRatio().Should().Be(1);
     }
 
@@ -51,18 +51,20 @@ public sealed class CircuitBreakerWindowStatisticsTests
             },
             time);
 
-        breaker.RecordFailure();
-        breaker.RecordFailure();
+        breaker.RecordClosedFailure();
+        breaker.RecordClosedFailure();
         time.Advance(TimeSpan.FromSeconds(11));
         for (var index = 0; index < 4; index++)
-            breaker.RecordSuccess();
+            breaker.RecordClosedSuccess();
 
-        breaker.RecordFailure();
-        breaker.RecordFailure();
+        breaker.RecordClosedFailure();
+        breaker.RecordClosedFailure();
         breaker.State.Should().Be(CircuitState.Closed, "expired failures must no longer count");
 
-        breaker.RecordFailure();
-        breaker.State.Should().Be(CircuitState.Open);
+        breaker.RecordClosedFailure();
+        breaker.State.Should().Be(CircuitState.Closed, "three failures out of seven are below 50%");
+        breaker.RecordClosedFailure();
+        breaker.State.Should().Be(CircuitState.Open, "four failures out of eight reach 50%");
     }
 
     [Fact]
@@ -78,9 +80,9 @@ public sealed class CircuitBreakerWindowStatisticsTests
             maxHalfOpenRequests: 1,
             time);
 
-        var first = Task.Run(breaker.RecordFailure);
+        var first = Task.Run(breaker.RecordClosedFailure);
         await time.FirstReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        var second = Task.Run(breaker.RecordSuccess);
+        var second = Task.Run(breaker.RecordClosedSuccess);
 
         // The later sample cannot be stamped and enqueued ahead of the earlier, still-pending one.
         await Task.Delay(50);
@@ -104,12 +106,12 @@ public sealed class CircuitBreakerWindowStatisticsTests
             SamplingDuration = TimeSpan.FromSeconds(30),
             MinimumThroughput = int.MaxValue,
         }, time);
-        for (var i = 0; i < 100_000; i++) breaker.RecordSuccess();
+        for (var i = 0; i < 100_000; i++) breaker.RecordClosedSuccess();
         time.Advance(TimeSpan.FromSeconds(30));
         Assert.Equal(0, breaker.GetCurrentFailureRatio());
         time.Advance(TimeSpan.FromTicks(1));
-        for (var i = 0; i < 11; i++) breaker.RecordFailure();
-        for (var i = 0; i < 26; i++) breaker.RecordSuccess();
+        for (var i = 0; i < 11; i++) breaker.RecordClosedFailure();
+        for (var i = 0; i < 26; i++) breaker.RecordClosedSuccess();
         Assert.Equal(11d / 37, breaker.GetCurrentFailureRatio(), precision: 12);
         time.Advance(TimeSpan.FromSeconds(30));
         Assert.Equal(11d / 37, breaker.GetCurrentFailureRatio(), precision: 12);

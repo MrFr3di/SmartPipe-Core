@@ -23,30 +23,14 @@ The typed-only release removes the legacy channel runtime model, including
 legacy `ISink<T>`, legacy adapters, middleware transformer APIs, retry queue
 types, channel pool types, and legacy pipeline cancellation helpers.
 
-## Transitional 2.0 Compatibility Aliases
+## Runtime configuration migration
 
-The primary 2.0 runtime settings are `MaxConcurrency` and `OutputPolicy`.
-Existing typed consumers may still see these obsolete compatibility names in
-the 2.0 public API:
+Starting with 2.3.0, use `MaxConcurrency` and `OutputPolicy` for typed runtime
+configuration. Migrate transitional aliases in source initializers, JSON and
+environment variables before updating packages. [Runtime option migration](../configuration.md#runtime-option-migration)
 
-- `PipelineRuntimeOptions.MaxDegreeOfParallelism`
-- `PipelineRuntimeOptions.OutputMode`
-- `PipelineOutputMode`
-
-Use `MaxConcurrency` and `OutputPolicy` in new code. `MaxDegreeOfParallelism`
-is honored only when `MaxConcurrency` keeps its default value. Conflicting
-non-default `MaxConcurrency` and `MaxDegreeOfParallelism` values fail
-validation.
-
-`OutputMode` is honored only when explicitly set without `OutputPolicy`.
-Incompatible explicit `OutputMode` and `OutputPolicy` combinations fail
-validation.
-
-`PipelineOrderingMode.PreserveInputOrder` remains public only as an obsolete
-compatibility value. Parallel order preservation is not implemented; combining
-`PreserveInputOrder` with `MaxConcurrency > 1` fails validation. Keep
-`OrderingMode` at `Unordered` unless a future release documents order
-preservation support.
+Translate old output enum names and integers with the exact policy mapping.
+For sequential processing, set `MaxConcurrency = 1`. [Output policy and migration](../configuration.md#output-policy-and-migration)
 
 ## Simple Delegate Pipelines
 

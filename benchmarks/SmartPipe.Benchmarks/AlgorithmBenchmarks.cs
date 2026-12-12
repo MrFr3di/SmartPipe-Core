@@ -17,13 +17,17 @@ public class AlgorithmBenchmarks
     }
 
     [Benchmark]
-    public bool CircuitBreaker_AllowRequest() => _cb.AllowRequest();
+    public bool CircuitBreaker_AcquirePermit()
+    {
+        using var permit = _cb.AcquirePermit();
+        return permit.IsAllowed;
+    }
 
     [Benchmark]
-    public void CircuitBreaker_RecordSuccess() => _cb.RecordSuccess();
+    public void CircuitBreaker_RecordSuccess() => _cb.RecordClosedSuccess();
 
     [Benchmark]
-    public void CircuitBreaker_RecordFailure() => _cb.RecordFailure();
+    public void CircuitBreaker_RecordFailure() => _cb.RecordClosedFailure();
 
     [Benchmark]
     public void Backpressure_Throttle()

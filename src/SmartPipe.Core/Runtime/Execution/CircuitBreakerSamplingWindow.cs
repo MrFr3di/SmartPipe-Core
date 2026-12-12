@@ -6,7 +6,9 @@ internal readonly record struct CircuitWindowStatistics(long Total, long Failure
 
 internal interface ICircuitBreakerSamplingWindow
 {
-    void AddSample(bool isSuccess);
+    // Share the transition lock so a clock callback never inverts the lock order.
+    Lock Gate { get; }
+    CircuitWindowStatistics AddSample(bool isSuccess);
     CircuitWindowStatistics ExpireAndGetStatistics();
     CircuitWindowStatistics GetStatistics();
     void Reset();
@@ -16,48 +18,66 @@ internal sealed class ExactCircuitBreakerSamplingWindow(TimeSpan samplingDuratio
     : ICircuitBreakerSamplingWindow
 {
     private readonly Queue<(long Timestamp, bool IsSuccess)> _samples = new();
-    private readonly object _gate = new();
+    public Lock Gate { get; } = new();
+    private int _resetVersion;
     private long _failures;
 
-    public void AddSample(bool isSuccess)
+    public CircuitWindowStatistics AddSample(bool isSuccess)
     {
-        lock (_gate)
+        lock (Gate)
         {
-            _samples.Enqueue((timeSource.GetTimestamp(), isSuccess));
+            var version = _resetVersion;
+            var now = timeSource.GetTimestamp();
+            Expire(now);
+            // Reset can be called reentrantly by either clock operation.
+            if (version != _resetVersion)
+                return default;
+
+            _samples.Enqueue((now, isSuccess));
             if (!isSuccess) _failures++;
+            return new CircuitWindowStatistics(_samples.Count, _failures);
         }
     }
 
     public CircuitWindowStatistics ExpireAndGetStatistics()
     {
-        var now = timeSource.GetTimestamp();
-        lock (_gate)
+        lock (Gate)
         {
-            while (_samples.TryPeek(out var sample)
-                && timeSource.GetElapsedTime(sample.Timestamp, now) > samplingDuration)
-            {
-                // Custom clocks can reenter even while a monitor is held.
-                if (!_samples.TryPeek(out var current) || current != sample) continue;
-                _samples.Dequeue();
-                if (!sample.IsSuccess) _failures--;
-            }
+            Expire(timeSource.GetTimestamp());
             return new CircuitWindowStatistics(_samples.Count, _failures);
+        }
+    }
+
+    private void Expire(long now)
+    {
+        while (_samples.TryPeek(out var sample)
+            && timeSource.GetElapsedTime(sample.Timestamp, now) > samplingDuration)
+        {
+            // Custom clocks can reenter even while the lock is held.
+            if (!_samples.TryPeek(out var current) || current != sample) continue;
+            _samples.Dequeue();
+            if (!sample.IsSuccess) _failures--;
         }
     }
 
     public CircuitWindowStatistics GetStatistics()
     {
-        lock (_gate) return new CircuitWindowStatistics(_samples.Count, _failures);
+        lock (Gate) return new CircuitWindowStatistics(_samples.Count, _failures);
     }
 
     internal long RetainedStorageBytes
     {
-        get { lock (_gate) return (long)_samples.EnsureCapacity(0) * System.Runtime.CompilerServices.Unsafe.SizeOf<(long, bool)>(); }
+        get { lock (Gate) return (long)_samples.EnsureCapacity(0) * System.Runtime.CompilerServices.Unsafe.SizeOf<(long, bool)>(); }
     }
 
     public void Reset()
     {
-        lock (_gate) { _samples.Clear(); _failures = 0; }
+        lock (Gate)
+        {
+            _resetVersion++;
+            _samples.Clear();
+            _failures = 0;
+        }
     }
 }
 
@@ -69,7 +89,8 @@ internal sealed class BucketedCircuitBreakerSamplingWindow : ICircuitBreakerSamp
     }
 
     private readonly Bucket[] _buckets;
-    private readonly object _gate = new();
+    public Lock Gate { get; } = new();
+    private int _resetVersion;
     private readonly long _durationTicks, _widthTicks;
     private readonly ICircuitBreakerTimeSource _time;
     private bool _initialized;
@@ -89,11 +110,14 @@ internal sealed class BucketedCircuitBreakerSamplingWindow : ICircuitBreakerSamp
     internal int StorageSlotCount => _buckets.Length;
     internal long RetainedStorageBytes => (long)_buckets.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Bucket>();
 
-    public void AddSample(bool isSuccess)
+    public CircuitWindowStatistics AddSample(bool isSuccess)
     {
-        lock (_gate)
+        lock (Gate)
         {
+            var version = _resetVersion;
             var elapsed = ReadElapsed();
+            if (version != _resetVersion)
+                return default;
             Expire(elapsed);
             var sequence = elapsed / _widthTicks;
             ref var bucket = ref _buckets[(int)(sequence % _buckets.Length)];
@@ -111,12 +135,13 @@ internal sealed class BucketedCircuitBreakerSamplingWindow : ICircuitBreakerSamp
             _failures = failures;
             bucket.Total = bucketTotal;
             bucket.Failures = bucketFailures;
+            return new CircuitWindowStatistics(_total, _failures);
         }
     }
 
     public CircuitWindowStatistics ExpireAndGetStatistics()
     {
-        lock (_gate)
+        lock (Gate)
         {
             Expire(ReadElapsed());
             return new CircuitWindowStatistics(_total, _failures);
@@ -125,7 +150,7 @@ internal sealed class BucketedCircuitBreakerSamplingWindow : ICircuitBreakerSamp
 
     public CircuitWindowStatistics GetStatistics()
     {
-        lock (_gate) return new CircuitWindowStatistics(_total, _failures);
+        lock (Gate) return new CircuitWindowStatistics(_total, _failures);
     }
 
     private long ReadElapsed()
@@ -168,9 +193,10 @@ internal sealed class BucketedCircuitBreakerSamplingWindow : ICircuitBreakerSamp
 
     public void Reset()
     {
-        lock (_gate)
+        lock (Gate)
         {
             Array.Clear(_buckets);
+            _resetVersion++;
             _initialized = false;
             _origin = _lastElapsed = _nextToExpire = _total = _failures = 0;
         }

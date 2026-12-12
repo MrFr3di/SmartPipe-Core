@@ -46,9 +46,10 @@ Compatibility export fields such as `duplicates_filtered`, `retries`,
 `pool_hit_rate` remain available through `Export()`, `ExportJson()`, and
 `ToDiagnosticText()`.
 
-`ToDiagnosticText()` is a diagnostic snapshot for logs and support dumps. It is
-not a Prometheus exporter. Prometheus scraping should be wired through .NET
-OpenTelemetry metrics exporters at the host boundary.
+`ToDiagnosticText()` produces a diagnostic snapshot for logs and support dumps.
+Use it to replace `ExportPrometheus()` when migrating to 2.3.0. To configure
+Prometheus scraping, register an OpenTelemetry exporter in the application
+host. [OpenTelemetry exporter setup](opentelemetry.md#prometheus-scraping)
 
 Snapshots are point-in-time samples. Under concurrent updates, individual values
 may come from adjacent moments, so snapshots are suitable for reporting and
@@ -85,6 +86,17 @@ SmartPipe.Core
 External tooling that needs the exact source names (for example an
 OpenTelemetry `AddMeter`/`AddSource` registration) must use these constants
 instead of hard-coded strings.
+
+Starting with 2.3.0, Core sets `ActivityStatusCode.Error` without a status
+description on failed or cancelled run activities and failed transform
+activities. The original exception and structured failure details are available
+through the caller-facing run, output and dead-letter contracts. Activity tags
+still carry the documented pipeline and item identifiers.
+
+The `Pipeline.Run` status follows the terminal run state after observer flush
+and component cleanup. A cleanup exception that faults the run produces
+`Error` even if all transforms succeeded. A handled item failure may still
+leave the run `Completed` with status `Ok`.
 
 Current instruments:
 

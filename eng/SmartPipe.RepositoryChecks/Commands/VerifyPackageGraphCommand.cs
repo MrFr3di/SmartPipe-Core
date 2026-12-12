@@ -1,5 +1,6 @@
 using SmartPipe.RepositoryChecks.PackageGraph;
 using SmartPipe.RepositoryChecks.Consumers;
+using SmartPipe.RepositoryChecks.Release;
 
 namespace SmartPipe.RepositoryChecks.Commands;
 
@@ -11,6 +12,7 @@ internal sealed class VerifyPackageGraphCommand
     public async Task<PackageGraphValidationResult> ExecuteAsync(VerifyPackageGraphOptions options, CancellationToken ct)
     {
         var graph = await new PackageGraphLoader().LoadAsync(options.RepositoryRoot, options.GraphPath, ct).ConfigureAwait(false);
+        var packageVersion = ReleaseVersionValidator.ResolveArtifactVersion(graph.ReleaseVersion, options.PackageVersion);
         var violations = new List<PackageGraphViolation>();
         var validator = new PackageGraphValidator();
         var assetsReader = new AssetsGraphReader();
@@ -52,7 +54,7 @@ internal sealed class VerifyPackageGraphCommand
                 }
             }
 
-            var expectedName = $"{node.Id}.{graph.ReleaseVersion}.nupkg";
+            var expectedName = $"{node.Id}.{packageVersion}.nupkg";
             var matches = Directory.EnumerateFiles(options.PackagesDirectory, "*.nupkg", SearchOption.TopDirectoryOnly)
                 .Where(path => Path.GetFileName(path).Equals(expectedName, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (matches.Length != 1)
@@ -61,8 +63,17 @@ internal sealed class VerifyPackageGraphCommand
                 continue;
             }
             var packed = await nuspecReader.ReadAsync(matches[0], ct).ConfigureAwait(false);
+            if (packed.Version != packageVersion)
+                violations.Add(new("SPGRAPH064", node.Id, "nuspec", null, $"packed version must equal {packageVersion}"));
             var packedDependencies = packed.Groups.SelectMany(x => x.Dependencies).Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             violations.AddRange(PackageGraphValidator.ValidatePackedDependencies(node.Id, expectedPacked, packedDependencies));
+            foreach (var dependency in packed.Groups.SelectMany(group => group.Dependencies)
+                         .Where(dependency => directInternal.Contains(dependency.Id, StringComparer.OrdinalIgnoreCase)))
+            {
+                if (dependency.VersionRange != packageVersion && dependency.VersionRange.Replace(" ", "", StringComparison.Ordinal) != $"[{packageVersion},)")
+                    violations.Add(new("SPGRAPH065", node.Id, "nuspec", dependency.Id,
+                        $"packed SmartPipe dependency must match {packageVersion}, found {dependency.VersionRange}"));
+            }
         }
         return new(violations.OrderBy(x => x.PackageId, StringComparer.Ordinal).ThenBy(x => x.Code, StringComparer.Ordinal).ThenBy(x => x.Dependency, StringComparer.Ordinal).ToArray());
     }

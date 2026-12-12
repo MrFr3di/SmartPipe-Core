@@ -165,8 +165,8 @@ internal sealed class StageExecutor
         (DateTimeOffset StartedAtUtc, long StartedTimestamp, TypedStageCorrelation Correlation) context, CancellationToken ct)
     {
         if (outcome.IsTerminalNonFailure)
-            return await CompleteSuccessfulAttemptAsync(stage, current, outcome, null, default, context.Correlation, ct).ConfigureAwait(false);
-        var failure = await HandleFailureAsync(stage, current, outcome, null, default, context.StartedTimestamp, ct).ConfigureAwait(false);
+            return await CompleteSuccessfulAttemptAsync(stage, current, outcome, CircuitBreakerTransition.None, context.Correlation, ct).ConfigureAwait(false);
+        var failure = await HandleFailureAsync(stage, current, outcome, justOpened: false, context.StartedTimestamp, ct).ConfigureAwait(false);
         if (!failure.ShouldRetry)
             return failure.Result;
         return await ExecuteDefaultLoopAsync(stage, failure.Envelope!, ct, null,
@@ -185,20 +185,24 @@ internal sealed class StageExecutor
                 return await CompleteBreakerRejectionAsync(stage, current, stageStartedAtUtc, correlation, ct).ConfigureAwait(false);
 
             TypedStageExecutionResult outcome;
+            bool succeeded;
+            CircuitBreakerTransition transition;
             try
             {
                 outcome = await ExecuteAttemptWithNotificationsAsync(stage, current, stageStartedTimestamp,
                     correlation, ct, null).ConfigureAwait(false);
+                succeeded = outcome.IsSuccess || outcome.IsTerminalNonFailure;
+                transition = breakerPermit.RecordOutcome(succeeded);
             }
             finally
             {
                 breakerPermit.Dispose();
             }
 
-            if (outcome.IsSuccess || outcome.IsTerminalNonFailure)
-                return await CompleteSuccessfulAttemptAsync(stage, current, outcome, breaker, breakerPermit, correlation, ct).ConfigureAwait(false);
+            if (succeeded)
+                return await CompleteSuccessfulAttemptAsync(stage, current, outcome, transition, correlation, ct).ConfigureAwait(false);
 
-            var failure = await HandleFailureAsync(stage, current, outcome, breaker, breakerPermit,
+            var failure = await HandleFailureAsync(stage, current, outcome, transition == CircuitBreakerTransition.Opened,
                 stageStartedTimestamp, ct).ConfigureAwait(false);
             if (failure.ShouldRetry)
             {
@@ -207,141 +211,6 @@ internal sealed class StageExecutor
             }
 
             return failure.Result;
-        }
-    }
-
-    private async ValueTask<StageFailureHandlingResult> HandleFailureAsync(
-        ITypedPipelineStage stage,
-        object current,
-        TypedStageExecutionResult outcome,
-        CircuitBreaker? breaker,
-        CircuitBreakerPermit breakerPermit,
-        long stageStartedTimestamp,
-        CancellationToken ct)
-    {
-        var justOpened = RecordBreakerFailure(breaker, breakerPermit);
-        var error = GetOutcomeError(outcome);
-        var decision = await GetFailureDecisionAsync(stage, outcome, error, justOpened, stageStartedTimestamp, ct).ConfigureAwait(false);
-
-        var action = decision.Kind == RetryDecisionKind.Exhausted
-            ? stage.FailureOptions.OnRetryExhausted
-            : stage.FailureOptions.OnPermanentFailure;
-        await PublishStageFailureAsync(stage, outcome, error, decision, action, justOpened, ct).ConfigureAwait(false);
-
-        if (justOpened)
-        {
-            if (stage.FailureOptions.Retry is not null)
-                await _emitRetryExhaustedAsync(stage, outcome, error, ct).ConfigureAwait(false);
-
-            return StageFailureHandlingResult.Complete(
-                await CompleteTerminalFailureAsync(
-                        stage,
-                        current,
-                        outcome,
-                        error,
-                        stage.FailureOptions.Retry is not null
-                            ? stage.FailureOptions.OnRetryExhausted
-                            : stage.FailureOptions.OnPermanentFailure,
-                        ct)
-                    .ConfigureAwait(false));
-        }
-
-        var retry = await TryRetryAsync(
-                stage,
-                current,
-                outcome,
-                error,
-                decision,
-                ct
-            )
-            .ConfigureAwait(false);
-        if (retry.ShouldRetry)
-            return StageFailureHandlingResult.Retry(retry.Envelope!);
-
-        if (retry.Exhausted)
-            await _emitRetryExhaustedAsync(stage, outcome, error, ct).ConfigureAwait(false);
-
-        var result = await CompleteTerminalFailureAsync(
-                stage,
-                current,
-                outcome,
-                error,
-                action,
-                ct)
-            .ConfigureAwait(false);
-
-        return StageFailureHandlingResult.Complete(result);
-    }
-
-    private async ValueTask<RetryStageResult> TryRetryAsync(
-        ITypedPipelineStage stage,
-        object current,
-        TypedStageExecutionResult outcome,
-        SmartPipeError error,
-        RetryDecision decision,
-        CancellationToken ct)
-    {
-        if (decision.Kind == RetryDecisionKind.Retry)
-        {
-            await _emitRetryScheduledAsync(
-                    stage,
-                    outcome,
-                    decision.NextAttempt,
-                    decision.Delay,
-                    error,
-                    ct
-            )
-                .ConfigureAwait(false);
-            if (decision.Delay > TimeSpan.Zero)
-                await _time.DelayAsync(decision.Delay, ct).ConfigureAwait(false);
-
-            ct.ThrowIfCancellationRequested();
-
-            try
-            {
-                stage.FailureOptions.Retry?.OnRetry?.Invoke(
-                    stage.BoxEnvelope(current),
-                    error,
-                    decision.NextAttempt);
-            }
-            catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
-            {
-                throw new InvalidOperationException("Retry callback failed.", ex);
-            }
-
-            var next = stage.WithAttempt(current, decision.NextAttempt);
-            if (_hasObservers)
-                await _emitAsync(
-                        new RetryAttemptedEvent(
-                            _pipelineId,
-                            _runId,
-                            outcome.TraceId,
-                            stage.StageId,
-                            decision.NextAttempt,
-                            _clock.GetUtcNow()
-                        ),
-                        ct
-                    )
-                    .ConfigureAwait(false);
-            return new RetryStageResult(true, false, next);
-        }
-
-        return new RetryStageResult(false, decision.Kind == RetryDecisionKind.Exhausted, null);
-    }
-
-    private readonly record struct StageFailureHandlingResult(
-        bool ShouldRetry,
-        object? Envelope,
-        StageExecutionResult Result)
-    {
-        public static StageFailureHandlingResult Retry(object envelope)
-        {
-            return new StageFailureHandlingResult(true, envelope, default);
-        }
-
-        public static StageFailureHandlingResult Complete(StageExecutionResult result)
-        {
-            return new StageFailureHandlingResult(false, null, result);
         }
     }
 
@@ -376,6 +245,8 @@ internal sealed class StageExecutor
                     return await CompleteBreakerRejectionAsync(stage, current, stageStartedAtUtc, correlation, ct).ConfigureAwait(false);
 
                 TypedStageExecutionResult outcome;
+                bool succeeded;
+                CircuitBreakerTransition transition;
                 try
                 {
                     if (retryInfo is { } retry)
@@ -383,6 +254,8 @@ internal sealed class StageExecutor
                             stage.GetCorrelation(current).Attempt, ct).ConfigureAwait(false);
                     outcome = await ExecuteAttemptWithNotificationsAsync(stage, current, stageStartedTimestamp,
                         correlation, ct, admission).ConfigureAwait(false);
+                    succeeded = outcome.IsSuccess || outcome.IsTerminalNonFailure;
+                    transition = breakerPermit.RecordOutcome(succeeded);
                 }
                 finally
                 {
@@ -393,10 +266,10 @@ internal sealed class StageExecutor
                     breakerPermit.Dispose();
                 }
 
-                if (outcome.IsSuccess || outcome.IsTerminalNonFailure)
-                    return await CompleteSuccessfulAttemptAsync(stage, current, outcome, breaker, breakerPermit, correlation, ct).ConfigureAwait(false);
+                if (succeeded)
+                    return await CompleteSuccessfulAttemptAsync(stage, current, outcome, transition, correlation, ct).ConfigureAwait(false);
 
-                var failure = await HandleAdmittedFailureAsync(stage, current, outcome, breaker, breakerPermit,
+                var failure = await HandleFailureAsync(stage, current, outcome, transition == CircuitBreakerTransition.Opened,
                     stageStartedTimestamp, ct).ConfigureAwait(false);
                 if (failure.ShouldRetry)
                 {
@@ -545,13 +418,6 @@ internal sealed class StageExecutor
         return await ValueTask.FromException<TypedStageExecutionResult>(error).ConfigureAwait(false);
     }
 
-    private static bool RecordBreakerFailure(CircuitBreaker? breaker, CircuitBreakerPermit permit)
-    {
-        var wasOpen = breaker?.State == CircuitState.Open;
-        permit.RecordFailure();
-        return breaker is not null && breaker.State == CircuitState.Open && !wasOpen;
-    }
-
     private static SmartPipeError GetOutcomeError(TypedStageExecutionResult outcome) =>
         outcome.Error ?? new SmartPipeError(outcome.Kind.ToString(), ErrorType.Permanent, outcome.Kind.ToString());
 
@@ -626,7 +492,7 @@ internal sealed class StageExecutor
             }
             var expired = stage.CreateTimedOutResult(current, _lineageMode, _clock,
                 stageStartedAtUtc, TimeSpan.Zero, null, false);
-            var failure = await HandleAdmittedFailureAsync(stage, current, expired, null, default,
+            var failure = await HandleFailureAsync(stage, current, expired, justOpened: false,
                 stageStartedTimestamp, ct).ConfigureAwait(false);
             return failure.Result;
         }
@@ -634,17 +500,23 @@ internal sealed class StageExecutor
     }
 
     private ValueTask<StageExecutionResult> CompleteSuccessfulAttemptAsync(ITypedPipelineStage stage,
-        object current, TypedStageExecutionResult outcome, CircuitBreaker? breaker,
-        CircuitBreakerPermit permit, TypedStageCorrelation correlation, CancellationToken ct) =>
-        breaker is null && outcome.IsSuccess
+        object current, TypedStageExecutionResult outcome, CircuitBreakerTransition transition,
+        TypedStageCorrelation correlation, CancellationToken ct) =>
+        transition == CircuitBreakerTransition.None && outcome.IsSuccess
             ? CompleteStageSuccessAsync(stage, outcome, correlation, ct)
-            : CompleteSuccessfulAttemptSlowAsync(stage, current, outcome, breaker, permit, correlation, ct);
+            : CompleteSuccessfulAttemptSlowAsync(stage, current, outcome, transition, correlation, ct);
 
     private async ValueTask<StageExecutionResult> CompleteSuccessfulAttemptSlowAsync(ITypedPipelineStage stage,
-        object current, TypedStageExecutionResult outcome, CircuitBreaker? breaker,
-        CircuitBreakerPermit permit, TypedStageCorrelation correlation, CancellationToken ct)
+        object current, TypedStageExecutionResult outcome, CircuitBreakerTransition transition,
+        TypedStageCorrelation correlation, CancellationToken ct)
     {
-        await RecordBreakerSuccessAsync(breaker, permit, stage, ct).ConfigureAwait(false);
+        if (transition != CircuitBreakerTransition.None && _hasObservers)
+        {
+            await _emitAsync(transition == CircuitBreakerTransition.Opened
+                ? new CircuitBreakerOpenedEvent(_pipelineId, _runId, stage.StageId, _clock.GetUtcNow())
+                : new CircuitBreakerClosedEvent(_pipelineId, _runId, stage.StageId, _clock.GetUtcNow()), ct)
+                .ConfigureAwait(false);
+        }
         if (outcome.IsTerminalNonFailure)
         {
             await CompleteTerminalNonFailureAsync(stage, outcome, ct).ConfigureAwait(false);
@@ -672,42 +544,14 @@ internal sealed class StageExecutor
         return result;
     }
 
-    private async ValueTask RecordBreakerSuccessAsync(
-        CircuitBreaker? breaker,
-        CircuitBreakerPermit breakerPermit,
-        ITypedPipelineStage stage,
-        CancellationToken ct)
-    {
-        if (breaker is null)
-            return;
-
-        var wasHalfOpen = breaker.State == CircuitState.HalfOpen;
-        breakerPermit.RecordSuccess();
-        if (wasHalfOpen && breaker.State == CircuitState.Closed && _hasObservers)
-        {
-            await _emitAsync(
-                    new CircuitBreakerClosedEvent(
-                        _pipelineId,
-                        _runId,
-                        stage.StageId,
-                        _clock.GetUtcNow()
-                    ),
-                    ct
-                )
-                .ConfigureAwait(false);
-        }
-    }
-
-    private async ValueTask<AdmittedStageFailureHandlingResult> HandleAdmittedFailureAsync(
+    private async ValueTask<StageFailureHandlingResult> HandleFailureAsync(
         ITypedPipelineStage stage,
         object current,
         TypedStageExecutionResult outcome,
-        CircuitBreaker? breaker,
-        CircuitBreakerPermit breakerPermit,
+        bool justOpened,
         long stageStartedTimestamp,
         CancellationToken ct)
     {
-        var justOpened = RecordBreakerFailure(breaker, breakerPermit);
         var error = GetOutcomeError(outcome);
         var decision = await GetFailureDecisionAsync(stage, outcome, error, justOpened, stageStartedTimestamp, ct).ConfigureAwait(false);
 
@@ -722,42 +566,28 @@ internal sealed class StageExecutor
                 : stage.FailureOptions.OnPermanentFailure;
             await PublishStageFailureAsync(stage, outcome, error, decision, action, justOpened, ct).ConfigureAwait(false);
 
-            if (justOpened)
+            if (decision.Kind == RetryDecisionKind.Retry)
             {
-                if (stage.FailureOptions.Retry is not null)
-                    await _emitRetryExhaustedAsync(stage, outcome, error, ct).ConfigureAwait(false);
+                await _emitRetryScheduledAsync(stage, outcome, decision.NextAttempt, decision.Delay, error, ct)
+                    .ConfigureAwait(false);
+                if (decision.Delay > TimeSpan.Zero)
+                    await _time.DelayAsync(decision.Delay, ct).ConfigureAwait(false);
 
-                return AdmittedStageFailureHandlingResult.Complete(
-                    await CompleteTerminalFailureAsync(
-                            stage,
-                            current,
-                            outcome,
-                            error,
-                            stage.FailureOptions.Retry is not null
-                                ? stage.FailureOptions.OnRetryExhausted
-                                : stage.FailureOptions.OnPermanentFailure,
-                            ct)
-                        .ConfigureAwait(false));
-            }
+                ct.ThrowIfCancellationRequested();
+                // Admitted retries publish only after reclaiming capacity and passing the breaker.
+                PendingRetry? pending = null;
+                if (UsesAdmission)
+                    pending = new PendingRetry(current, outcome, error);
+                else
+                    await PublishRetryAttemptAsync(stage, current, outcome, error, decision.NextAttempt, ct).ConfigureAwait(false);
 
-            var retry = await TryAdmittedRetryAsync(
-                    stage,
-                    current,
-                    outcome,
-                    error,
-                    decision,
-                    ct
-                )
-                .ConfigureAwait(false);
-            if (retry.ShouldRetry)
-            {
-                var transferred = reservation;
+                var next = stage.WithAttempt(current, decision.NextAttempt);
+                var retry = StageFailureHandlingResult.Retry(next, reservation, pending);
                 reservation = null;
-                return AdmittedStageFailureHandlingResult.Retry(retry.Envelope!, transferred,
-                    UsesAdmission ? new PendingRetry(current, outcome, error) : null);
+                return retry;
             }
 
-            if (retry.Exhausted)
+            if (decision.Kind == RetryDecisionKind.Exhausted)
                 await _emitRetryExhaustedAsync(stage, outcome, error, ct).ConfigureAwait(false);
 
             var result = await CompleteTerminalFailureAsync(
@@ -769,7 +599,7 @@ internal sealed class StageExecutor
                     ct)
                 .ConfigureAwait(false);
 
-            return AdmittedStageFailureHandlingResult.Complete(result);
+            return StageFailureHandlingResult.Complete(result);
         }
         finally { reservation?.Dispose(); }
     }
@@ -828,39 +658,6 @@ internal sealed class StageExecutor
         await _writeTerminalAsync(outcome, ct).ConfigureAwait(false);
     }
 
-    private async ValueTask<RetryStageResult> TryAdmittedRetryAsync(
-        ITypedPipelineStage stage,
-        object current,
-        TypedStageExecutionResult outcome,
-        SmartPipeError error,
-        RetryDecision decision,
-        CancellationToken ct)
-    {
-        if (decision.Kind == RetryDecisionKind.Retry)
-        {
-            await _emitRetryScheduledAsync(
-                    stage,
-                    outcome,
-                    decision.NextAttempt,
-                    decision.Delay,
-                    error,
-                    ct
-            )
-                .ConfigureAwait(false);
-            if (decision.Delay > TimeSpan.Zero)
-                await _time.DelayAsync(decision.Delay, ct).ConfigureAwait(false);
-
-            ct.ThrowIfCancellationRequested();
-
-            var next = stage.WithAttempt(current, decision.NextAttempt);
-            if (!UsesAdmission)
-                await PublishRetryAttemptAsync(stage, current, outcome, error, decision.NextAttempt, ct).ConfigureAwait(false);
-            return new RetryStageResult(true, false, next);
-        }
-
-        return new RetryStageResult(false, decision.Kind == RetryDecisionKind.Exhausted, null);
-    }
-
     private async ValueTask PublishRetryAttemptAsync(ITypedPipelineStage stage, object current,
         TypedStageExecutionResult outcome, SmartPipeError error, int nextAttempt, CancellationToken ct)
     {
@@ -893,26 +690,21 @@ internal sealed class StageExecutor
 
     private readonly record struct PendingRetry(object Current, TypedStageExecutionResult Outcome, SmartPipeError Error);
 
-    private readonly record struct RetryStageResult(
-        bool ShouldRetry,
-        bool Exhausted,
-        object? Envelope);
-
-    private readonly record struct AdmittedStageFailureHandlingResult(
+    private readonly record struct StageFailureHandlingResult(
         bool ShouldRetry,
         object? Envelope,
         StageExecutionResult Result,
         RetryBudgetLease? RetryLease = null,
         PendingRetry? Pending = null)
     {
-        public static AdmittedStageFailureHandlingResult Retry(object envelope, RetryBudgetLease? lease, PendingRetry? pending)
+        public static StageFailureHandlingResult Retry(object envelope, RetryBudgetLease? lease, PendingRetry? pending)
         {
-            return new AdmittedStageFailureHandlingResult(true, envelope, default, lease, pending);
+            return new StageFailureHandlingResult(true, envelope, default, lease, pending);
         }
 
-        public static AdmittedStageFailureHandlingResult Complete(StageExecutionResult result)
+        public static StageFailureHandlingResult Complete(StageExecutionResult result)
         {
-            return new AdmittedStageFailureHandlingResult(false, null, result);
+            return new StageFailureHandlingResult(false, null, result);
         }
     }
 }

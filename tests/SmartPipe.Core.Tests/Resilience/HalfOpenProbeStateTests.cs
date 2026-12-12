@@ -54,13 +54,15 @@ public sealed class HalfOpenProbeStateTests
                 MaxHalfOpenRequests = 1,
             },
             time);
-        breaker.RecordFailure();
+        using (var trigger = breaker.AcquirePermit())
+            trigger.RecordFailure();
         time.Advance(TimeSpan.FromSeconds(11));
         var stale = breaker.AcquirePermit();
         stale.IsAllowed.Should().BeTrue();
 
         breaker.Reset();
-        breaker.RecordFailure();
+        using (var trigger = breaker.AcquirePermit())
+            trigger.RecordFailure();
         time.Advance(TimeSpan.FromSeconds(11));
         using var current = breaker.AcquirePermit();
         current.IsAllowed.Should().BeTrue("a new half-open generation starts with its own probe slots");

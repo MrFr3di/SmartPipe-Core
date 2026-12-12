@@ -4,17 +4,21 @@ SmartPipe.Core has one runtime model: typed envelopes.
 
 ## Choose the integration package
 
+The commands below install the latest stable packages. To use the 2.3.0
+release specifically, add `--version 2.3.0` to each command. Keep all
+SmartPipe references on the same version.
+
 Install `SmartPipe.Core` for the runtime:
 
 ```bash
-dotnet package add SmartPipe.Core --version 2.2.0
+dotnet package add SmartPipe.Core
 ```
 
 Use `SmartPipe.Extensions.Json` for JSON files, JSON transforms, and JSON
 dead-letter persistence:
 
 ```bash
-dotnet package add SmartPipe.Extensions.Json --version 2.2.0
+dotnet package add SmartPipe.Extensions.Json
 ```
 
 For integrations, prefer the narrow package that owns the capability. This table is
@@ -46,14 +50,14 @@ Use the broad compatibility bundle only when its complete integration dependency
 set is intentional:
 
 ```bash
-dotnet package add SmartPipe.Extensions --version 2.2.0
+dotnet package add SmartPipe.Extensions
 ```
 
 `SmartPipe.Extensions` preserves retained 2.x facade identities and forwards
 moved types where compatibility is supported. It does not include the optional
 PostgreSQL package or the test-only Testing package. New applications should
-prefer leaf references. See the [2.2.0 release notes](releases/2.2.0.md) and
-[2.1.2 → 2.2.0 migration guide](migration/2.2.0-integration-packages.md).
+prefer leaf references. See the [2.3.0 release notes](releases/2.3.0.md) and
+[2.2.1 → 2.3.0 migration guide](migration/2.3.0-integration-packages.md).
 
 ```text
 IPipelineSource<TInput>

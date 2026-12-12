@@ -26,6 +26,36 @@ public class SmartPipeTracingSdkIntegrationTests
     ];
 
     [Fact]
+    public async Task CleanupFailure_ExportsErrorWithoutExceptionText()
+    {
+        var exported = new List<Activity>();
+        using var tracer = Sdk.CreateTracerProviderBuilder()
+            .AddSource(SmartPipeDiagnostics.ActivitySourceName)
+            .AddInMemoryExporter(exported)
+            .Build();
+        var source = PipelineComponent.RuntimeOwned<IPipelineSource<int>>((_, _) =>
+            ValueTask.FromResult<IPipelineSource<int>>(new CleanupFailureSource()));
+        var definition = PipelineDefinitionBuilder.From(new PipelineKey("cleanup"), source).Build();
+        var run = await definition.StartAsync(TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => run.Completion);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => run.DisposeAsync().AsTask());
+        Assert.Equal(PipelineRunState.Faulted, run.State);
+        tracer.ForceFlush();
+        var span = Assert.Single(exported, activity => activity.OperationName == "Pipeline.Run");
+        Assert.Equal(ActivityStatusCode.Error, span.Status);
+        Assert.Null(span.StatusDescription);
+        AssertAbsentFromExport(exported, "SP230_CLEANUP_CANARY");
+    }
+
+    private sealed class CleanupFailureSource : IPipelineSource<int>
+    {
+        public ValueTask InitializeAsync(CancellationToken ct = default) => ValueTask.CompletedTask;
+        public IAsyncEnumerable<ProcessingEnvelope<int>> ReadEnvelopesAsync(CancellationToken ct = default) =>
+            AsyncEnumerable.Empty<ProcessingEnvelope<int>>();
+        public ValueTask DisposeAsync() => throw new InvalidOperationException("SP230_CLEANUP_CANARY");
+    }
+
+    [Fact]
     public async Task RegisteredSource_ExportsPipelineActivitiesWithPreservedOperationNames()
     {
         var exported = new List<Activity>();
@@ -132,6 +162,72 @@ public class SmartPipeTracingSdkIntegrationTests
             .Should().Contain(activity => activity.Status == ActivityStatusCode.Error);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StageFailure_KeepsCallerErrorAndOmitsItFromSdkExport(bool throwException)
+    {
+        const string message = "SP230_TRACE_STAGE_CANARY";
+        const string innerMessage = "SP230_TRACE_INNER_CANARY";
+        var exception = new InvalidOperationException(message, new InvalidOperationException(innerMessage));
+        var exported = new List<Activity>();
+        using var tracerProvider = Sdk.CreateTracerProviderBuilder()
+            .AddSource(SmartPipeDiagnostics.ActivitySourceName)
+            .AddInMemoryExporter(exported)
+            .Build();
+        var cancellation = TestContext.Current.CancellationToken;
+
+        await using (var run = PipelineBuilder
+            .FromFactory<int>(_ => new ItemSource(1))
+            .TransformFactory<int>(_ => new PrivacyTestTransformer(exception, throwException))
+            .ToFactory(_ => new CountingSink(), cancellation))
+        {
+            var output = await run.Outputs.ReadAsync(cancellation);
+            Assert.Equal(message, output.Result.Error?.Message);
+            Assert.Same(exception, output.Result.Error?.InnerException);
+            await run.Completion;
+        }
+
+        tracerProvider.ForceFlush();
+        var stage = Assert.Single(exported, activity => activity.OperationName == "Transform");
+        Assert.Equal(ActivityStatusCode.Error, stage.Status);
+        Assert.Null(stage.StatusDescription);
+        AssertAbsentFromExport(exported, message);
+        AssertAbsentFromExport(exported, innerMessage);
+    }
+
+    [Fact]
+    public async Task SourceFault_KeepsCallerExceptionAndOmitsItFromSdkExport()
+    {
+        const string message = "SP230_TRACE_RUN_CANARY";
+        var exception = new InvalidOperationException(message);
+        var exported = new List<Activity>();
+        using var tracerProvider = Sdk.CreateTracerProviderBuilder()
+            .AddSource(SmartPipeDiagnostics.ActivitySourceName)
+            .AddInMemoryExporter(exported)
+            .Build();
+
+        var source = PipelineComponent.RuntimeOwned<IPipelineSource<int>>((_, _) =>
+            ValueTask.FromResult(PipelineSource.FromAsyncEnumerable(FaultedRecords(exception))));
+        var definition = PipelineDefinitionBuilder.From(new PipelineKey("otel-faulted-source"), source).Build();
+        await using (var run = await definition.StartAsync(TestContext.Current.CancellationToken))
+        {
+            var observed = await Assert.ThrowsAsync<InvalidOperationException>(() => run.Completion);
+            Assert.Same(exception, observed);
+        }
+
+        tracerProvider.ForceFlush();
+        var pipeline = Assert.Single(exported, activity => activity.OperationName == "Pipeline.Run");
+        Assert.Equal(ActivityStatusCode.Error, pipeline.Status);
+        Assert.Null(pipeline.StatusDescription);
+        AssertAbsentFromExport(exported, message);
+
+        static async IAsyncEnumerable<int> FaultedRecords(Exception failure)
+        {
+            yield return await Task.FromException<int>(failure);
+        }
+    }
+
     [Fact]
     public async Task RepeatedSuccessfulRegistration_DoesNotDuplicateSpans()
     {
@@ -215,5 +311,38 @@ public class SmartPipeTracingSdkIntegrationTests
 
         var pipelineRunActivity = exported.Single(activity => activity.OperationName == "Pipeline.Run");
         pipelineRunActivity.Status.Should().Be(ActivityStatusCode.Error);
+        pipelineRunActivity.StatusDescription.Should().BeNull();
+    }
+
+    private static void AssertAbsentFromExport(IEnumerable<Activity> exported, string canary)
+    {
+        foreach (var activity in exported)
+        {
+            Assert.DoesNotContain(canary, activity.StatusDescription ?? string.Empty, StringComparison.Ordinal);
+            Assert.DoesNotContain(activity.TagObjects, pair => ContainsCanary(pair.Value));
+            foreach (var activityEvent in activity.Events)
+            {
+                Assert.DoesNotContain(canary, activityEvent.Name, StringComparison.Ordinal);
+                Assert.DoesNotContain(activityEvent.Tags, pair => ContainsCanary(pair.Value));
+            }
+        }
+
+        bool ContainsCanary(object? value) => value is string text && text.Contains(canary, StringComparison.Ordinal);
+    }
+
+    private sealed class PrivacyTestTransformer(Exception failure, bool throwException) : IPipelineTransformer<int, int>
+    {
+        public ValueTask InitializeAsync(CancellationToken ct = default) => ValueTask.CompletedTask;
+
+        public ValueTask<StageResult<int>> TransformAsync(ProcessingEnvelope<int> envelope, CancellationToken ct = default)
+        {
+            if (throwException)
+                throw failure;
+
+            var error = new SmartPipeError(failure.Message, ErrorType.Permanent, "StageFailure", failure);
+            return ValueTask.FromResult(StageResult<int>.Failure(error));
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }
