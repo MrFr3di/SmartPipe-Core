@@ -1,0 +1,323 @@
+# Experimental branch only. Reuse current-mode validation; never publish.
+name: SPX experimental CI
+
+on:
+  push:
+    branches:
+      - experiment/runtime-resource-adaptive-2026
+
+permissions:
+  contents: read
+
+env:
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+
+jobs:
+  scope:
+    name: Exact experimental head and stable release boundary
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify experimental checkout and unchanged stable gates
+        shell: bash
+        run: |
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/experiment/runtime-resource-adaptive-2026
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          base=10f86e3b79479b96e381ab29b8ec10346ac64fbd
+          git merge-base --is-ancestor "$base" HEAD
+          git diff --exit-code "$base" HEAD -- \
+            .github/workflows/ci.yml \
+            .github/workflows/codeql.yml \
+            .github/workflows/dependency-review.yml \
+            .github/workflows/docs.yml \
+            .github/workflows/publish-nuget.yml \
+            .github/workflows/reusable-release-validation.yml \
+            .github/workflows/reusable-postgresql-validation.yml \
+            eng/tests/workflow_contract_tests.py \
+            eng/SmartPipe.Versions.props eng/package-graph.json global.json
+          printf 'Experimental HEAD: %s\nStable base: %s\n' "$GITHUB_SHA" "$base"
+
+  validation:
+    needs: scope
+    uses: ./.github/workflows/reusable-release-validation.yml
+    permissions:
+      contents: read
+    with:
+      validation-mode: current
+      package-version: 2.3.0-spx.${{ github.run_id }}.${{ github.run_attempt }}
+      runner-labels: '["ubuntu-latest"]'
+      artifact-name: packages
+
+  windows-validation:
+    needs: validation
+    uses: ./.github/workflows/reusable-release-validation.yml
+    permissions:
+      contents: read
+    with:
+      validation-mode: current
+      runner-labels: '["windows-latest"]'
+      package-version: ${{ needs.validation.outputs.package-version }}
+      package-artifact-id: ${{ needs.validation.outputs.artifact-id }}
+      artifact-name: spx-windows-validation-reports
+
+  hosting-integration:
+    needs: scope
+    name: Hosting integration (${{ matrix.os == 'windows-latest' && 'Windows' || matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(github.event_name == 'pull_request' && '{"os":["windows-latest"]}' || '{"os":["ubuntu-latest","windows-latest"]}') }}
+
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore Hosting integration tests
+        run: dotnet restore tests/SmartPipe.Extensions.Hosting.Tests/SmartPipe.Extensions.Hosting.Tests.csproj --locked-mode -p:DisableImplicitLibraryPacksFolder=true
+
+      - name: Build Hosting integration tests
+        run: dotnet build tests/SmartPipe.Extensions.Hosting.Tests/SmartPipe.Extensions.Hosting.Tests.csproj --configuration Release --no-restore -warnaserror
+
+      - name: Generic Host ordering and cancellation tests
+        run: dotnet test --project tests/SmartPipe.Extensions.Hosting.Tests/SmartPipe.Extensions.Hosting.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Hosting.Tests.Integration.GenericHostIntegrationTests --minimum-expected-tests 1
+
+  csv-file-integration:
+    needs: scope
+    name: CSV file integration (${{ matrix.os == 'windows-latest' && 'Windows' || matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore locked
+        run: dotnet restore tests/SmartPipe.Extensions.Csv.Tests/SmartPipe.Extensions.Csv.Tests.csproj --locked-mode -p:DisableImplicitLibraryPacksFolder=true
+
+      - name: Build CSV test project
+        run: dotnet build tests/SmartPipe.Extensions.Csv.Tests/SmartPipe.Extensions.Csv.Tests.csproj --configuration Release --no-restore -warnaserror
+
+      - name: CSV strict source tests
+        run: dotnet test --project tests/SmartPipe.Extensions.Csv.Tests/SmartPipe.Extensions.Csv.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Csv.Tests.CsvStrictSourceTests --minimum-expected-tests 1
+
+      - name: CSV strict sink tests
+        run: dotnet test --project tests/SmartPipe.Extensions.Csv.Tests/SmartPipe.Extensions.Csv.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Csv.Tests.CsvStrictSinkTests --minimum-expected-tests 1
+
+  postgresql-integration:
+    needs: scope
+    name: PostgreSQL integration (${{ matrix.postgres-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres-version: ['18.6', '17.11']
+
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres-version }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: "${{ format('smartpipe-{0}-{1}', github.run_id, github.run_attempt) }}"
+          POSTGRES_DB: smartpipe
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd "pg_isready -U postgres -d smartpipe"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore locked
+        run: dotnet restore tests/SmartPipe.Extensions.PostgreSql.Tests/SmartPipe.Extensions.PostgreSql.Tests.csproj --locked-mode -p:DisableImplicitLibraryPacksFolder=true
+
+      - name: Build PostgreSQL test project
+        run: dotnet build tests/SmartPipe.Extensions.PostgreSql.Tests/SmartPipe.Extensions.PostgreSql.Tests.csproj --configuration Release --no-restore -warnaserror
+
+      - name: PostgreSQL integration tests
+        env:
+          SMARTPIPE_POSTGRES_CONNECTION_STRING: >-
+            Host=127.0.0.1;Port=5432;Username=postgres;Password=${{ format('smartpipe-{0}-{1}', github.run_id, github.run_attempt) }};Database=smartpipe
+          SMARTPIPE_POSTGRES_OPTIONAL: '0'
+        run: dotnet test --project tests/SmartPipe.Extensions.PostgreSql.Tests/SmartPipe.Extensions.PostgreSql.Tests.csproj --configuration Release --no-build --minimum-expected-tests 1
+
+  postgresql-consumers:
+    needs: validation
+    uses: ./.github/workflows/reusable-postgresql-validation.yml
+    permissions:
+      contents: read
+    with:
+      package-version: ${{ needs.validation.outputs.package-version }}
+      artifact-id: ${{ needs.validation.outputs.artifact-id }}
+      validation-mode: current
+      run-integration: false
+
+  json-file-windows:
+    needs: scope
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore locked
+        run: dotnet restore tests/SmartPipe.Extensions.Json.Tests/SmartPipe.Extensions.Json.Tests.csproj --locked-mode -p:DisableImplicitLibraryPacksFolder=true
+
+      - name: Build JSON test project
+        run: dotnet build tests/SmartPipe.Extensions.Json.Tests/SmartPipe.Extensions.Json.Tests.csproj --configuration Release --no-restore -warnaserror
+
+      - name: JSON file source, path, open, and share tests
+        shell: pwsh
+        run: |
+          dotnet test --project tests/SmartPipe.Extensions.Json.Tests/SmartPipe.Extensions.Json.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Tests.Sources.JsonFileSourceTests --minimum-expected-tests 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test --project tests/SmartPipe.Extensions.Json.Tests/SmartPipe.Extensions.Json.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Tests.Sources.JsonFileSourceRecoveryTests --minimum-expected-tests 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test --project tests/SmartPipe.Extensions.Json.Tests/SmartPipe.Extensions.Json.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Tests.Sources.JsonFileSourceMetadataTests --minimum-expected-tests 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: JSON file sink and dispose tests
+        shell: pwsh
+        run: |
+          dotnet test --project tests/SmartPipe.Extensions.Json.Tests/SmartPipe.Extensions.Json.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Tests.Sinks.JsonFileSinkTests --minimum-expected-tests 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test --project tests/SmartPipe.Extensions.Json.Tests/SmartPipe.Extensions.Json.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Tests.Sinks.JsonFileSinkAppendTests --minimum-expected-tests 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test --project tests/SmartPipe.Extensions.Json.Tests/SmartPipe.Extensions.Json.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Json.Tests.Sinks.JsonFileSinkLifecycleTests --minimum-expected-tests 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Dead-letter source and sink tests
+        shell: pwsh
+        run: |
+          dotnet test --project tests/SmartPipe.Extensions.Json.Tests/SmartPipe.Extensions.Json.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Tests.Sources.DeadLetterSourceTests --minimum-expected-tests 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test --project tests/SmartPipe.Extensions.Json.Tests/SmartPipe.Extensions.Json.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Tests.Sources.DeadLetterSourceRecoveryTests --minimum-expected-tests 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test --project tests/SmartPipe.Extensions.Json.Tests/SmartPipe.Extensions.Json.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Tests.DeadLetterSinkTests --minimum-expected-tests 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test --project tests/SmartPipe.Extensions.Json.Tests/SmartPipe.Extensions.Json.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Tests.DeadLetterSinkAppendTests --minimum-expected-tests 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test --project tests/SmartPipe.Extensions.Json.Tests/SmartPipe.Extensions.Json.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Json.Tests.DeadLetterSinkLifecycleTests --minimum-expected-tests 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  baseline-contract-windows:
+    needs: scope
+    name: Baseline contract (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore locked
+        run: dotnet restore SmartPipe.Core.slnx --locked-mode -p:DisableImplicitLibraryPacksFolder=true
+
+      - name: Build repository checks
+        run: dotnet build tests/SmartPipe.RepositoryChecks.Tests/SmartPipe.RepositoryChecks.Tests.csproj --configuration Release --no-restore -warnaserror
+
+      - name: Repository baseline contract tests
+        run: dotnet test --project tests/SmartPipe.RepositoryChecks.Tests/SmartPipe.RepositoryChecks.Tests.csproj --configuration Release --no-build --minimum-expected-tests 1
+
+      - name: Provision 2.1.2 baseline packages
+        run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- provision-baseline --repo-root . --manifest eng/baselines/2.1.2/manifest.json --packages-dir artifacts/baselines/2.1.2
+
+      - name: Verify 2.1.2 baseline offline
+        run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- verify-baseline --repo-root . --manifest eng/baselines/2.1.2/manifest.json --packages-dir artifacts/baselines/2.1.2 --offline --mode integrity
+
+  documentation:
+    needs: scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore locked
+        run: dotnet restore SmartPipe.Core.slnx --locked-mode -p:DisableImplicitLibraryPacksFolder=true
+
+      - name: Build
+        run: dotnet build SmartPipe.Core.slnx --configuration Release --no-restore --warnaserror
+
+      - name: Verify documentation contracts
+        run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- verify-docs --repo-root .
+
+      - name: Restore documentation tool
+        run: dotnet tool restore
+
+      - name: Build documentation
+        run: dotnet tool run docfx -- docs/docfx.json --warningsAsErrors
+
+      - name: Upload documentation preview
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: smartpipe-docs-preview
+          path: docs/_site
+          if-no-files-found: error
+          retention-days: 7
