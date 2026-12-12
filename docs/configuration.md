@@ -160,8 +160,11 @@ preserve the effective behavior.
 | `OrderingMode = PreserveInputOrder` | Use `MaxConcurrency = 1` for sequential processing of items in the order the source supplies them. |
 
 When migrating a configuration with both a former key and its replacement,
-resolve the values explicitly and keep the replacement key. In applications
-that use `Microsoft.Extensions.Configuration`, strict binding detects retired
+preserve the effective value. In 2.2.1, `MaxConcurrency = 1` with
+`MaxDegreeOfParallelism = 4` used four workers. Set `MaxConcurrency = 4`
+before deleting the old key. Two distinct non-default limits were invalid.
+
+In applications that use `Microsoft.Extensions.Configuration`, strict binding detects retired
 or misspelled keys in the SmartPipe section.
 
 ```csharp
@@ -174,7 +177,10 @@ The same property names apply to JSON and environment variables. For example,
 `SmartPipe__AdaptiveParallelism__AdjustmentCooldown=00:00:03` sets a three-second
 adjustment cooldown when the application enables its environment provider.
 
-No removal is planned in a patch or minor stabilization release.
+With permissive binding, an ignored `OutputMode = SuppressAll` leaves the
+default policy in effect. A run without a sink then emits every result and
+can stall when its bounded output channel fills. Set `OutputPolicy = SuppressAll`
+to keep output disabled.
 
 ## Stage Failure Options
 

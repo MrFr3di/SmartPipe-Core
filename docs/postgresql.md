@@ -7,7 +7,7 @@ Ordinary SQL stays with `SmartPipe.Extensions.Dapper`; ORM and `IQueryable` beha
 with `SmartPipe.Extensions.EntityFrameworkCore`.
 
 ```bash
-dotnet package add SmartPipe.Extensions.PostgreSql --version 2.2.0
+dotnet package add SmartPipe.Extensions.PostgreSql
 ```
 
 ```text
@@ -392,7 +392,7 @@ data loss, and never acknowledging grows the replication slot.
 ## Requirements and baselines
 
 - .NET 10 (`net10.0`).
-- `SmartPipe.Core` 2.2.0.
+- `SmartPipe.Core` at the same version as `SmartPipe.Extensions.PostgreSql`.
 - `Npgsql` 10.0.3, the repository-pinned provider version for this release
   candidate; the provider behaviour above was checked against the released
   v10.0.3 sources. This pin is not a claim about future or prerelease Npgsql
@@ -403,7 +403,7 @@ data loss, and never acknowledging grows the replication slot.
 
 ## Related
 
-- [SmartPipe 2.2 integration package migration](migration/2.2.0-integration-packages.md)
+- [SmartPipe 2.3.0 migration](migration/2.3.0-integration-packages.md)
 - [Package ownership](package-ownership.md)
 - [AOT and trimming compatibility](aot-compatibility.md)
 - [Architecture](architecture.md)

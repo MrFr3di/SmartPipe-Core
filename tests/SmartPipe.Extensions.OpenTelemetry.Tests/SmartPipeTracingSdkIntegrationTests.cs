@@ -26,6 +26,36 @@ public class SmartPipeTracingSdkIntegrationTests
     ];
 
     [Fact]
+    public async Task CleanupFailure_ExportsErrorWithoutExceptionText()
+    {
+        var exported = new List<Activity>();
+        using var tracer = Sdk.CreateTracerProviderBuilder()
+            .AddSource(SmartPipeDiagnostics.ActivitySourceName)
+            .AddInMemoryExporter(exported)
+            .Build();
+        var source = PipelineComponent.RuntimeOwned<IPipelineSource<int>>((_, _) =>
+            ValueTask.FromResult<IPipelineSource<int>>(new CleanupFailureSource()));
+        var definition = PipelineDefinitionBuilder.From(new PipelineKey("cleanup"), source).Build();
+        var run = await definition.StartAsync(TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => run.Completion);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => run.DisposeAsync().AsTask());
+        Assert.Equal(PipelineRunState.Faulted, run.State);
+        tracer.ForceFlush();
+        var span = Assert.Single(exported, activity => activity.OperationName == "Pipeline.Run");
+        Assert.Equal(ActivityStatusCode.Error, span.Status);
+        Assert.Null(span.StatusDescription);
+        AssertAbsentFromExport(exported, "SP230_CLEANUP_CANARY");
+    }
+
+    private sealed class CleanupFailureSource : IPipelineSource<int>
+    {
+        public ValueTask InitializeAsync(CancellationToken ct = default) => ValueTask.CompletedTask;
+        public IAsyncEnumerable<ProcessingEnvelope<int>> ReadEnvelopesAsync(CancellationToken ct = default) =>
+            AsyncEnumerable.Empty<ProcessingEnvelope<int>>();
+        public ValueTask DisposeAsync() => throw new InvalidOperationException("SP230_CLEANUP_CANARY");
+    }
+
+    [Fact]
     public async Task RegisteredSource_ExportsPipelineActivitiesWithPreservedOperationNames()
     {
         var exported = new List<Activity>();

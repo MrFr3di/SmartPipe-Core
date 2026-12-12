@@ -7,6 +7,40 @@ namespace SmartPipe.Core.Tests.Math;
 public class DeduplicationFilterTests
 {
     [Fact]
+    public void TtlStorage_UsesOneCounterArrayAndThreeWordsPerEntry()
+    {
+        const int count = 10_000;
+        var ttl = TimeSpan.FromMinutes(1);
+        _ = new DeduplicationFilter(10, 0.001, ttl);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var filter = new DeduplicationFilter(count, 0.001, ttl);
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Allow 4 KiB for the filter, lock, object headers and array alignment.
+        var counters = GetTtlCounters(filter);
+        Assert.True(bytes <= counters.LongLength * sizeof(int) + count * 3L * sizeof(long) + 4096,
+            $"Unexpected TTL storage allocation: {bytes} bytes");
+    }
+
+    [Fact]
+    [Trait("Category", "ConcurrencyRegression")]
+    public async Task TtlConcurrentWriters_AdmitEachIdOnceIncludingZero()
+    {
+        var filter = new DeduplicationFilter(10_000, 0.001, TimeSpan.FromHours(1));
+        var admitted = new int[256];
+        await Parallel.ForAsync(0, 8, TestContext.Current.CancellationToken, (_, _) =>
+        {
+            for (var i = 0; i < admitted.Length; i++)
+                if (!filter.ContainsAndAdd((ulong)i))
+                    Interlocked.Increment(ref admitted[i]);
+            return ValueTask.CompletedTask;
+        });
+
+        Assert.All(admitted, count => Assert.Equal(1, count));
+        Assert.Equal(8 * admitted.Length, filter.ItemsSeen);
+    }
+
+    [Fact]
     public void ContainsAndAdd_FirstTime_ShouldReturnFalse()
     {
         var filter = new DeduplicationFilter();

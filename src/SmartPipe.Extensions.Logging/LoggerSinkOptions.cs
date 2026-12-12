@@ -14,7 +14,7 @@ public sealed record LoggerSinkOptions<T>
     /// <summary>Gets the formatter used when <see cref="PayloadMode"/> is formatted.</summary>
     public Func<T, string?>? Formatter { get; init; }
 
-    /// <summary>Gets the maximum number of characters emitted by <see cref="Formatter"/>.</summary>
+    /// <summary>Gets the maximum UTF-16 length of the logged projection. Truncation preserves surrogate pairs.</summary>
     public int MaximumFormattedPayloadLength { get; init; } = 1024;
 }
 

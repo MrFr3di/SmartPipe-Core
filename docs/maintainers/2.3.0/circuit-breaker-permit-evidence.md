@@ -7,13 +7,15 @@ The result from a closed attempt still belongs to the sampling window, including
 when it finishes after `Reset()`. Only an admitted probe can vote in half-open.
 
 A half-open permit shares its terminal outcome and slot with its copies. The
-lease serializes reporting and disposal, and the breaker validates the generation
-and records the sample under the state transition lock. Reset and isolation use
+lease uses atomic state changes to select one reporter and release each slot
+once. The sampling lock covers both window updates and transitions. Clock
+callbacks can reenter the breaker, so probe completion rechecks the snapshot
+before publishing a transition. Reset and isolation use
 the same transition lock. Closed admission keeps the existing value-type path
 with no shared lease. Callers must report a closed permit's outcome once.
 
 Both stage execution paths record the outcome before releasing the slot.
-Outcome recording returns whether it caused a transition, so the responsible
+Outcome recording identifies the transition as opened, closed or unchanged, so the responsible
 attempt emits the corresponding event after releasing the permit. The
 runtime regression waits for the opening event before advancing simulated time
 and verifies half-open recovery with and without attempt admission.

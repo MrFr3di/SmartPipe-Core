@@ -24,7 +24,8 @@ var sink = new LoggerSink<Order>(
     });
 ```
 
-`Formatted` truncates the projection to `MaximumFormattedPayloadLength` and
+`Formatted` truncates the projection to `MaximumFormattedPayloadLength`
+UTF-16 code units, preserves complete surrogate pairs at the boundary, and
 calls the formatter only when Information logging is enabled. Choose values
 that the application can safely disclose. Set `IncludeTraceId` to `false` to
 omit the trace identifier.

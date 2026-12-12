@@ -45,6 +45,16 @@ whole stage including retries and retry delays.
 The runtime checks the breaker before a stage attempt and records success or
 failure after attempts.
 
+In `FailureRatio` mode, `MinimumThroughput` counts real attempt outcomes
+in the sampling window. The ratio is evaluated after each outcome in the
+closed state. For example, with a minimum of 10 and a ratio of 0.9, nine
+failures followed by a success open the breaker on the tenth attempt.
+The caller still receives that success. EWMA remains a diagnostic metric.
+
+In `CompatibilityThreshold` mode, `FailureThreshold` sets the minimum attempt
+count. The ratio is 50%, the window is `BreakDuration`, and the concurrent
+probe limit is three. See [sampling and recovery](runtime-contracts.md#circuit-breaker-sampling).
+
 If the breaker is open, the item is rejected quickly and deterministically. The
 runtime does not retry an item into an already-open breaker.
 

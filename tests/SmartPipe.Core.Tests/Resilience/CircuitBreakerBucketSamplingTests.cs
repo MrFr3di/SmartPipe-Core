@@ -140,18 +140,24 @@ public sealed class CircuitBreakerBucketSamplingTests
         }, time);
         var exact = Make(CircuitBreakerSamplingMode.Exact);
         var bucket = Make(CircuitBreakerSamplingMode.Bucketed);
-        for (var i = 0; i < 49; i++) { exact.RecordClosedFailure(); bucket.RecordClosedFailure(); }
+        for (var i = 0; i < 39; i++) { exact.RecordClosedFailure(); bucket.RecordClosedFailure(); }
         Assert.Equal(CircuitState.Closed, exact.State);
         Assert.Equal(CircuitState.Closed, bucket.State);
         time.Advance(100);
-        for (var i = 0; i < 100; i++) { exact.RecordClosedSuccess(); bucket.RecordClosedSuccess(); }
+        for (var i = 0; i < 61; i++) { exact.RecordClosedSuccess(); bucket.RecordClosedSuccess(); }
+        // 39/100 is below the threshold when the initial burst is still live.
+        Assert.Equal(CircuitState.Closed, exact.State);
+        Assert.Equal(CircuitState.Closed, bucket.State);
         time.Advance(1);
-        exact.RecordClosedFailure();
-        bucket.RecordClosedFailure();
+        for (var i = 0; i < 2; i++)
+        {
+            exact.RecordClosedFailure();
+            bucket.RecordClosedFailure();
+        }
         Assert.Equal(CircuitState.Closed, exact.State);
         Assert.Equal(CircuitState.Open, bucket.State);
-        Assert.Equal(1d / 101, exact.GetCurrentFailureRatio(), precision: 12);
-        Assert.True(bucket.GetCurrentFailureRatio() >= 0.4);
+        Assert.Equal(2d / 63, exact.GetCurrentFailureRatio(), precision: 12);
+        Assert.Equal(41d / 102, bucket.GetCurrentFailureRatio(), precision: 12);
         time.Advance(49);
         Assert.Equal(exact.GetCurrentFailureRatio(), bucket.GetCurrentFailureRatio(), precision: 12);
         // State does not automatically close when history expires; the usual probe protocol still applies.
@@ -161,7 +167,7 @@ public sealed class CircuitBreakerBucketSamplingTests
     [Theory]
     [InlineData(CircuitBreakerSamplingMode.Exact)]
     [InlineData(CircuitBreakerSamplingMode.Bucketed)]
-    public void EwmaSyntheticSamplesAndReset_PreserveHybridDetection(CircuitBreakerSamplingMode mode)
+    public void EwmaAndReset_KeepDiagnosticTrendSeparateFromActualOutcomes(CircuitBreakerSamplingMode mode)
     {
         var breaker = new CircuitBreaker(new CircuitBreakerOptions
         {
@@ -171,7 +177,7 @@ public sealed class CircuitBreakerBucketSamplingTests
         }, new SamplingTime());
         for (var i = 0; i < 5; i++) breaker.RecordClosedFailure();
         breaker.RecordClosedSuccess();
-        Assert.Equal(8d / 9, breaker.GetCurrentFailureRatio(), precision: 12);
+        Assert.Equal(5d / 6, breaker.GetCurrentFailureRatio(), precision: 12);
         Assert.Equal(0.475, (double)breaker.GetMetrics()["cb_ewma_failure_rate"], precision: 12);
         breaker.Reset();
         Assert.Equal(0, breaker.GetCurrentFailureRatio());

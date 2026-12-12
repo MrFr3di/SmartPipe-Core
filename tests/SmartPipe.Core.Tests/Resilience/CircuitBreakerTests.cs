@@ -526,9 +526,11 @@ public class CircuitBreakerTests
             result.Dispose();
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
     [Trait("Category", "ConcurrencyRegression")]
-    public async Task AcquirePermit_RacingExpiredOpenTransition_DoesNotResetActiveProbeCount()
+    public async Task AcquirePermit_RacingExpiredOpenTransition_FillsAvailableSlotsExactly(int capacity)
     {
         var clock = new GatedManualClock(new DateTime(2026, 6, 22, 10, 0, 0, DateTimeKind.Utc));
         var cb = new CircuitBreaker(
@@ -536,7 +538,7 @@ public class CircuitBreakerTests
             samplingDuration: TimeSpan.FromMinutes(1),
             minimumThroughput: 1,
             breakDuration: TimeSpan.FromSeconds(10),
-            maxHalfOpenRequests: 1,
+            maxHalfOpenRequests: capacity,
             clock: clock);
 
         cb.RecordClosedFailure();
@@ -566,7 +568,7 @@ public class CircuitBreakerTests
 
         var results = await Task.WhenAll(firstAttempt, secondAttempt).WaitAsync(TimeSpan.FromSeconds(5));
 
-        results.Count(result => result.IsAllowed).Should().Be(1);
+        results.Count(result => result.IsAllowed).Should().Be(capacity);
 
         foreach (var result in results.Where(result => result.IsAllowed))
             result.Dispose();

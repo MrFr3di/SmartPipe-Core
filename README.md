@@ -21,10 +21,6 @@ idempotency to the caller.
 
 ## Highlights
 
-**Upgrading to 2.3.0.** This MINOR version includes intentional breaking API,
-configuration, and logging changes. Review the migration guide before deploying
-and upgrade related SmartPipe packages together. [2.3.0 migration guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.0-integration-packages.md)
-
 - **Typed runtime model.** Sources produce `ProcessingEnvelope<T>`, transforms
   return `StageResult<T>`, sinks consume typed envelopes, and
   `PipelineRun<T>` exposes completion, state, metrics, controls, and outputs.
@@ -44,7 +40,7 @@ and upgrade related SmartPipe packages together. [2.3.0 migration guide](https:/
 - **Modular integrations.** JSON, CSV, Dapper, EF Core, Mapster, HTTP, Polly,
   DI, Hosting, HealthChecks, OpenTelemetry, PostgreSQL, and other capabilities
   live in narrow packages.
-- **Compatibility is explicit.** The 2.2 compatibility facade uses documented
+- **Compatibility is explicit.** The compatibility facade uses documented
   type forwarding/wrappers for retained 2.1.2 identities and documented
   removals where migration and recompilation are required.
 - **AOT claims are scoped.** Core and several leaves have positive trim/AOT
@@ -67,7 +63,7 @@ dotnet package add SmartPipe.Extensions.DependencyInjection
 dotnet package add SmartPipe.Extensions.Hosting
 ```
 
-Existing applications that intentionally want the broad 2.2 compatibility
+Existing applications that intentionally want the broad compatibility
 bundle can reference:
 
 ```bash
@@ -241,7 +237,13 @@ and test-only `SmartPipe.Testing` stay outside the bundle.
 
 Leaf packages must not depend back on the broad facade.
 
-## Compatibility with 2.1.2
+## Version compatibility
+
+The [2.3.0 compatibility matrix](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/2.2.1-to-2.3.0.md) covers API, configuration, logging, and tracing changes since 2.2.1.
+It also lists [tested package combinations](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/2.2.1-to-2.3.0.md#package-combinations).
+Circuit breakers now count actual outcomes and check thresholds on success as well as failure.
+
+### Compatibility with 2.1.2
 
 The immutable 2.1.2 facade baseline contains 42 relevant public identities.
 
@@ -304,7 +306,7 @@ caller-owned.
 | DI / Hosting | optional leaf packages |
 | Persistence | application/integration responsibility; Core is not a durable queue |
 | Distributed coordination | out of scope |
-| Compatibility baseline | immutable 2.1.2 package assets plus source/binary consumer validation |
+| Compatibility baseline | published 2.2.1 packages for 2.3.0 validation, immutable 2.1.2 assets for historical facade checks |
 
 ## Repository map
 
@@ -337,6 +339,7 @@ Start with:
 
 - [Architecture](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/architecture.md)
 - [Runtime contracts](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/runtime-contracts.md)
+- [2.3.0 candidate validation](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.3.0/release-acceptance.md)
 - [2.2 architecture plan](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.2.0/plans/architecture-plan.md)
 - [2.2 branch and review policy](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/governance/2.2.0-branch-and-review-policy.md)
 - [Package authoring](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/contributing/package-authoring.md)
@@ -371,8 +374,8 @@ Start with the [documentation index](https://github.com/MrFr3di/SmartPipe-Core/b
 - [Architecture](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/architecture.md)
 - [Package reference](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/packages.md)
 - [AOT and trimming](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/aot-compatibility.md)
-- [2.2.0 release notes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.2.0.md)
-- [2.1.2 → 2.2.0 migration](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.2.0-integration-packages.md)
+- [2.3.0 release notes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.3.0.md)
+- [2.2.1 → 2.3.0 migration](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.0-integration-packages.md)
 - [Versioning and compatibility](https://github.com/MrFr3di/SmartPipe-Core/blob/main/VERSIONING.md)
 - [Support](https://github.com/MrFr3di/SmartPipe-Core/blob/main/SUPPORT.md)
 - [Contributing](https://github.com/MrFr3di/SmartPipe-Core/blob/main/CONTRIBUTING.md)

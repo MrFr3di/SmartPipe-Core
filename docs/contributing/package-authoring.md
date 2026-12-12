@@ -96,17 +96,18 @@ From a clean Release build, run the repository checks in this order:
 ```powershell
 dotnet restore SmartPipe.Core.slnx --locked-mode
 dotnet build SmartPipe.Core.slnx -c Release --no-restore
-dotnet test tests\SmartPipe.RepositoryChecks.Tests\SmartPipe.RepositoryChecks.Tests.csproj -c Release --no-build -- --filter-trait Category=PackageInfrastructure
-dotnet test tests\SmartPipe.RepositoryChecks.Tests\SmartPipe.RepositoryChecks.Tests.csproj -c Release --no-build -- --filter-trait Category=Mutation
+dotnet test --project tests\SmartPipe.RepositoryChecks.Tests\SmartPipe.RepositoryChecks.Tests.csproj -c Release --no-build -- --filter-trait Category=PackageInfrastructure
+dotnet test --project tests\SmartPipe.RepositoryChecks.Tests\SmartPipe.RepositoryChecks.Tests.csproj -c Release --no-build -- --filter-trait Category=Mutation
 dotnet run --project eng\SmartPipe.RepositoryChecks\SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-lock-files --repository-root .
 dotnet run --project eng\SmartPipe.RepositoryChecks\SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-central-packages --repository-root . --mode current
 dotnet run --project eng\SmartPipe.RepositoryChecks\SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-projects --repository-root .
 dotnet run --project eng\SmartPipe.RepositoryChecks\SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify --profile sp220-05 --format github --failures-only
-dotnet run --project eng\SmartPipe.RepositoryChecks\SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-graph --repository-root . --mode current --packages artifacts\packages
-dotnet run --project eng\SmartPipe.RepositoryChecks\SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-metadata --repository-root . --mode current --packages artifacts\packages
-dotnet run --project eng\SmartPipe.RepositoryChecks\SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-ownership --mode current --baseline eng\baselines\2.1.2 --packages artifacts\packages
-dotnet run --project eng\SmartPipe.RepositoryChecks\SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-release-version --mode current --tag v2.2.1 --packages artifacts\packages
-dotnet run --project eng\SmartPipe.RepositoryChecks\SmartPipe.RepositoryChecks.csproj -c Release --no-build -- run-consumers --repository-root . --set current --package-directory artifacts\packages --package-version 2.2.1
+dotnet run --project eng\SmartPipe.RepositoryChecks\SmartPipe.RepositoryChecks.csproj -c Release --no-build -- pack-packages --mode current --configuration Release --package-version 2.3.0-rc.1 --output artifacts\packages --manifest artifacts\packages\manifest.json
+dotnet run --project eng\SmartPipe.RepositoryChecks\SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-graph --repository-root . --mode current --package-version 2.3.0-rc.1 --packages artifacts\packages
+dotnet run --project eng\SmartPipe.RepositoryChecks\SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-metadata --repository-root . --mode current --package-version 2.3.0-rc.1 --packages artifacts\packages
+dotnet run --project eng\SmartPipe.RepositoryChecks\SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-ownership --mode current --baseline eng\baselines\2.1.2 --package-version 2.3.0-rc.1 --packages artifacts\packages
+dotnet run --project eng\SmartPipe.RepositoryChecks\SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-release-version --mode current --tag v2.3.0-rc.1 --packages artifacts\packages
+dotnet run --project eng\SmartPipe.RepositoryChecks\SmartPipe.RepositoryChecks.csproj -c Release --no-build -- run-consumers --repository-root . --set current --package-directory artifacts\packages --package-version 2.3.0-rc.1
 ```
 
 `run-consumers` runs at most two scenarios concurrently by default, with at most

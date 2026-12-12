@@ -62,7 +62,9 @@ public sealed class CircuitBreakerWindowStatisticsTests
         breaker.State.Should().Be(CircuitState.Closed, "expired failures must no longer count");
 
         breaker.RecordClosedFailure();
-        breaker.State.Should().Be(CircuitState.Open);
+        breaker.State.Should().Be(CircuitState.Closed, "three failures out of seven are below 50%");
+        breaker.RecordClosedFailure();
+        breaker.State.Should().Be(CircuitState.Open, "four failures out of eight reach 50%");
     }
 
     [Fact]

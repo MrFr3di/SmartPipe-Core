@@ -122,9 +122,8 @@ breaking change. Do not regenerate a baseline to make the candidate pass.
 
 The 2.1.2 baseline under `eng/baselines/2.1.2/` remains immutable comparison
 material for the 2.2 migration and does not by itself define support status.
-For 2.2.1 servicing, `SmartPipePreviousStableVersion` resolves to the published
-2.2.0 package set and is the immediate Package Validation baseline for every
-package shipped in 2.2.0.
+For 2.3.0, `SmartPipePreviousStableVersion` selects the published 2.2.1
+packages for Package Validation across all 20 packages.
 
 ## Changelog and release notes
 

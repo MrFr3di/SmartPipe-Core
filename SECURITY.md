@@ -5,9 +5,9 @@
 Support status is defined in [SUPPORT.md](https://github.com/MrFr3di/SmartPipe-Core/blob/main/SUPPORT.md). Do not infer security
 support from package availability or the compatibility baseline.
 
-`2.2.x` is the current stable release line. `2.2.0` was published on
-2026-10-07, and security fixes for this line are handled as PATCH servicing
-changes unless an incompatible contract change requires a different release.
+Security fixes for the 2.3 release line follow the PATCH policy unless
+they require an incompatible contract change. See the
+[version policy](https://github.com/MrFr3di/SmartPipe-Core/blob/main/VERSIONING.md).
 
 ## Reporting a vulnerability
 
