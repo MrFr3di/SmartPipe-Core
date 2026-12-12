@@ -23,12 +23,12 @@ public class DeduplicationFilter
     private const long MaxTtlEntryCount = 10_000_000;
     private const int MaxCleanupEntriesPerAdd = 512;
 
-    private readonly BitArray _bits;
+    private readonly BitArray? _bits;
     private readonly int[]? _ttlBitCounts;
     private readonly int _hashCount,
         _size;
     private long _itemsSeen;
-    private readonly Lock _bitsLock = new(); // Protects BitArray from concurrent access
+    private readonly Lock _bitsLock = new(); // Serializes membership, ring eviction and cleanup.
 
     // TTL support: tracks when items were added, cleaned up on ContainsAndAdd
     private readonly TtlEntry[]? _ttlEntries;
@@ -85,11 +85,14 @@ public class DeduplicationFilter
 
         _size = Math.Max(1024, (int)Math.Ceiling(bitSize));
         _hashCount = Math.Max(1, (int)(_size / (double)expectedItems * Math.Log(2)));
-        _bits = new BitArray(_size);
         _ttl = ttl.GetValueOrDefault();
         _timeProvider = timeProvider;
 
-        if (ttl.HasValue)
+        if (!ttl.HasValue)
+        {
+            _bits = new BitArray(_size);
+        }
+        else
         {
             _ttlBitCounts = new int[_size];
             // Allocate ring buffer for TTL tracking (1 entry per expected item)
@@ -133,13 +136,13 @@ public class DeduplicationFilter
             // Track new entry for TTL
             if (_ttlEntries != null && !allSet)
             {
-                long idx = Interlocked.Increment(ref _ttlIndex);
+                long idx = ++_ttlIndex;
                 var slot = GetTtlSlot(idx);
                 var existing = _ttlEntries[slot];
-                if (existing.Occupied)
+                if (existing.Sequence != 0)
                     RemoveTtlEntry(slot, existing);
 
-                _ttlEntries[slot] = new TtlEntry(traceId, timestamp, idx, Occupied: true);
+                _ttlEntries[slot] = new TtlEntry(traceId, timestamp, idx);
             }
 
             return allSet;
@@ -149,19 +152,13 @@ public class DeduplicationFilter
     /// <summary>Removes expired entries from the filter.</summary>
     private void CleanupExpired(TtlEntry[] entries, long timestamp)
     {
-        long currentIndex = Interlocked.Read(ref _ttlIndex);
+        long currentIndex = _ttlIndex;
 
         var cleanupEnd = Math.Min(currentIndex, _ttlCleanupSequence + MaxCleanupEntriesPerAdd - 1);
         for (long sequence = _ttlCleanupSequence; sequence <= cleanupEnd; sequence++)
         {
             var slot = GetTtlSlot(sequence);
             var entry = entries[slot];
-            if (!entry.Occupied)
-            {
-                _ttlCleanupSequence = sequence + 1;
-                continue;
-            }
-
             if (entry.Sequence != sequence)
             {
                 _ttlCleanupSequence = sequence + 1;
@@ -176,11 +173,12 @@ public class DeduplicationFilter
         }
     }
 
-    private readonly record struct TtlEntry(ulong TraceId, long AddedAtTimestamp, long Sequence, bool Occupied);
+    // Sequences start at one. Zero marks an empty slot even for trace ID or timestamp zero.
+    private readonly record struct TtlEntry(ulong TraceId, long AddedAtTimestamp, long Sequence);
 
     private bool IsSet(int index)
     {
-        return _ttlBitCounts is null ? _bits[index] : _ttlBitCounts[index] > 0;
+        return _ttlBitCounts is null ? _bits![index] : _ttlBitCounts[index] > 0;
     }
 
     private void AddBits(int h1, int h2)
@@ -193,29 +191,13 @@ public class DeduplicationFilter
 
             if (_ttlBitCounts is null)
             {
-                _bits[index] = true;
+                _bits![index] = true;
             }
             else
             {
                 _ttlBitCounts[index]++;
-                _bits[index] = true;
             }
         }
-    }
-
-    private void RemoveBit(int index)
-    {
-        if (_ttlBitCounts is null)
-        {
-            _bits[index] = false;
-            return;
-        }
-
-        if (_ttlBitCounts[index] > 0)
-            _ttlBitCounts[index]--;
-
-        if (_ttlBitCounts[index] == 0)
-            _bits[index] = false;
     }
 
     private int GetTtlSlot(long sequence) => (int)(sequence % _ttlEntries!.Length);
@@ -232,7 +214,7 @@ public class DeduplicationFilter
             int index = (int)((h1 + (long)j * h2) % _size);
             if (index < 0)
                 index += _size;
-            RemoveBit(index);
+            _ttlBitCounts![index]--;
         }
 
         _ttlEntries[slot] = default;

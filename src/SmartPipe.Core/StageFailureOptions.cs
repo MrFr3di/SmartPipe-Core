@@ -88,7 +88,7 @@ public sealed class TimeoutPolicy
 /// <summary>Configures circuit-breaker behavior for a pipeline stage.</summary>
 public sealed class CircuitBreakerPolicy
 {
-    /// <summary>Gets the number of failures allowed before the breaker can open.</summary>
+    /// <summary>Gets the minimum attempt count for the compatibility policy’s 50% failure ratio.</summary>
     public int FailureThreshold { get; init; } = 5;
 
     /// <summary>Gets the cooldown duration before probing recovery.</summary>

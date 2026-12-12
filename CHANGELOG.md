@@ -1,19 +1,34 @@
 # Changelog
 
-## [2.3.0] — Development
+## [2.3.0] - 2026-12-12
 
-SmartPipe 2.3.0 contains intentional breaking changes under a one-time MINOR
-versioning exception. Upgrade related packages together and review the
-[migration guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.0-integration-packages.md).
+SmartPipe 2.3.0 updates all 20 packages for .NET 10. **This MINOR release includes intentional breaking changes** under the [one-time versioning exception](https://github.com/MrFr3di/SmartPipe-Core/blob/main/VERSIONING.md). Upgrade related packages together, migrate stored configuration and rebuild consumers that reference removed members.
 
-- Default `LoggerSink<T>` to metadata-only logging. The `UnsafeRaw` payload mode is removed.
-- Keep error status and omit raw error descriptions from Core runtime activities.
-- Consolidate output filtering under `OutputPolicy` and remove retired runtime option aliases.
-- Use scoped permits for circuit-breaker admission, reporting, and release.
-- Measure deduplication TTL with monotonic time.
-- Remove `SmartPipeMetrics.ExportPrometheus()`. Diagnostic text and OpenTelemetry metrics remain available.
-- Reduce allocation in `MetadataBag.Set` and repeated HTTP source run ID formatting.
-- Verify cancellation, layered retry behavior, historical formats, and packed package compatibility.
+Read the [2.2.1 → 2.3.0 migration guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.0-integration-packages.md) and [compatibility matrix](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/2.2.1-to-2.3.0.md) for examples and tested package combinations.
+
+### Breaking API and configuration changes
+
+- Replace `PipelineRuntimeOptions.OutputMode` and `PipelineOutputMode` with `OutputPolicy` and `PipelineOutputPolicy`. For stored **OutputMode** integers, map `0 → 0`, `1 → 4`, `2 → 3` and `3 → 5`. Existing **OutputPolicy** values and the default remain unchanged. If both keys were present in a valid configuration, keep the explicit policy.
+- Replace `MaxDegreeOfParallelism` with the effective `MaxConcurrency`. Replace `AdaptiveParallelismOptions.SampleInterval` and `Cooldown` with `EvaluationInterval` and `AdjustmentCooldown`. Remove `OrderingMode` and `PipelineOrderingMode`. Use `MaxConcurrency = 1` for source order.
+- Replace `CircuitBreaker.AllowRequest()`, breaker-level `RecordSuccess()` and `RecordFailure()`, `TryAcquireHalfOpenProbe` and `CircuitBreakerProbe` with `AcquirePermit()`. Check `IsAllowed`, report the outcome once on the permit and dispose it even on cancellation.
+- Replace `SmartPipeMetrics.ExportPrometheus()` with `ToDiagnosticText()` for the same diagnostic snapshot. For scraping, configure a Prometheus exporter in the OpenTelemetry host.
+
+### Logging and tracing
+
+- The single-argument `LoggerSink<T>` constructor emits metadata-only event 1000 instead of event 0 with structured `@Value`. Update log queries. The removed `LoggerSinkPayloadMode.UnsafeRaw` value and its numeric equivalent `2` are rejected. Use `None` or `Formatted` with an explicit formatter. Truncation preserves UTF-16 surrogate pairs.
+- Core omits raw error descriptions from failed activities. `Pipeline.Run` now reflects the final run state, including failures during observer flush or component cleanup. Original exceptions and structured errors remain available through the runtime APIs.
+
+### Runtime fixes and performance
+
+- Circuit breakers count actual outcomes in both Exact and Bucketed windows. EWMA remains diagnostic. The breaker checks the ratio after every closed-state outcome, so a successful attempt can reach `MinimumThroughput` and open the circuit for subsequent calls while retaining its own result.
+- Concurrent callers can use all available half-open slots. Copies of a half-open permit share a single outcome and release. A stale probe cannot override a reset or manual isolation.
+- Deduplication TTL uses monotonic elapsed time and keeps entries at the exact TTL boundary. The bounded ring and incremental cleanup remain in effect. Compact ring entries and counter-only TTL storage reduce memory use.
+- Reduce allocations for breaker permits, `MetadataBag.Set` and HTTP source run ID formatting. Share retry and terminal failure handling across both stage execution paths.
+
+### Compatibility and tooling
+
+- The package set and target framework remain unchanged. The compatibility facade retains its existing forwarded and legacy identities. Package Validation uses the published 2.2.1 packages as its baseline.
+- Repository builds use .NET SDK 10.0.404. Added regression coverage for concurrent recovery, cancellation, layered retries, persisted formats, telemetry and packaged consumers.
 
 ## [2.2.1] - 2026-10-13
 

@@ -1124,23 +1124,18 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
                 await RunSequentialProcessingAsync(_sourceCts.Token, _processingCts.Token).ConfigureAwait(false);
             else
                 await RunParallelProcessingAsync(_sourceCts.Token, _processingCts.Token).ConfigureAwait(false);
-
-            activity?.SetStatus(ActivityStatusCode.Ok);
         }
         catch (OperationCanceledException ex)
         {
-            activity?.SetStatus(ActivityStatusCode.Error);
             primary = ExceptionDispatchInfo.Capture(ex);
         }
         catch (ChannelClosedException ex) when (_cts.IsCancellationRequested)
         {
             var cancellation = new OperationCanceledException("Pipeline run cancelled.", ex);
-            activity?.SetStatus(ActivityStatusCode.Error);
             primary = ExceptionDispatchInfo.Capture(cancellation);
         }
         catch (Exception ex)
         {
-            activity?.SetStatus(ActivityStatusCode.Error);
             primary = ExceptionDispatchInfo.Capture(ex);
         }
 
@@ -1159,6 +1154,9 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
             observerFlushErrors.Concat(componentCleanup.DisposeErrors).ToArray());
         var outcome = DetermineTerminalOutcome(primary, finalizationErrors);
 
+        activity?.SetStatus(outcome.State == PipelineRunState.Completed
+            ? ActivityStatusCode.Ok
+            : ActivityStatusCode.Error);
         _lifecycle.MarkTerminal(outcome.State);
         CompleteOutputs(outcome);
 

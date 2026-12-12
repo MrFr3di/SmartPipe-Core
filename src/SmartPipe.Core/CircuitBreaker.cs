@@ -100,13 +100,9 @@ public sealed record CircuitBreakerOptions
 }
 
 /// <summary>
-/// Thread-safe circuit breaker with hybrid failure detection:
-/// EWMA for fast reaction + Sliding window for accurate threshold decisions.
+/// Thread-safe circuit breaker that evaluates real attempt outcomes in a sliding window.
 /// </summary>
-/// <remarks>
-/// Uses atomic operations for state transitions.
-/// EWMA provides early warning, sliding window makes final decisions.
-/// </remarks>
+/// <remarks>EWMA is reported independently as a diagnostic trend.</remarks>
 public class CircuitBreaker
 {
     private sealed record BreakerStateSnapshot(
@@ -123,9 +119,8 @@ public class CircuitBreaker
     private readonly ICircuitBreakerTimeSource _time;
 
     private BreakerStateSnapshot _snapshot = new(CircuitState.Closed, OpenedAtTimestamp: 0, HalfOpenGeneration: 0);
-    private readonly Lock _halfOpenTransitionGate = new();
 
-    // Hybrid: EWMA for early warning + Sliding window for decisions
+    // The diagnostic EWMA never contributes extra samples.
     private double _ewmaFailureRate;
     private readonly ICircuitBreakerSamplingWindow _samplingWindow;
 
@@ -419,82 +414,68 @@ public class CircuitBreaker
     /// </remarks>
     public CircuitBreakerPermit AcquirePermit()
     {
-        var snapshot = Volatile.Read(ref _snapshot);
-        var currentState = snapshot.State;
-
-        if (currentState == CircuitState.Closed)
-            return CircuitBreakerPermit.Allowed(this, generation: 0, probes: null);
-
-        if (currentState == CircuitState.Open)
+        while (true)
         {
-            var nowTimestamp = _time.GetTimestamp();
-            if (!TryTransitionOpenToHalfOpen(nowTimestamp))
-                return default;
-
-            snapshot = Volatile.Read(ref _snapshot);
-            currentState = snapshot.State;
-        }
-
-        if (currentState == CircuitState.HalfOpen && snapshot.Probes is { } probes)
-        {
-            if (!probes.TryEnter(_maxHalfOpenRequests))
-                return default;
-
-            if (!ReferenceEquals(snapshot, Volatile.Read(ref _snapshot)))
+            var snapshot = Volatile.Read(ref _snapshot);
+            switch (snapshot.State)
             {
-                probes.Exit();
-                return default;
+                case CircuitState.Closed:
+                    return CircuitBreakerPermit.Allowed(this, generation: 0, probes: null);
+                case CircuitState.Open:
+                    if (_time.GetElapsedTime(snapshot.OpenedAtTimestamp, _time.GetTimestamp()) < _breakDuration)
+                        return default;
+
+                    // A competing caller may already have started recovery. Always
+                    // admit against the current generation, including its remaining slots.
+                    lock (_samplingWindow.Gate)
+                    {
+                        if (ReferenceEquals(snapshot, _snapshot))
+                        {
+                            Volatile.Write(ref _snapshot, snapshot with
+                            {
+                                State = CircuitState.HalfOpen,
+                                HalfOpenGeneration = snapshot.HalfOpenGeneration + 1,
+                                Probes = new HalfOpenProbeState(),
+                            });
+                        }
+                    }
+                    continue;
+                case CircuitState.HalfOpen when snapshot.Probes is { } probes:
+                    if (!probes.TryEnter(_maxHalfOpenRequests))
+                        return default;
+
+                    if (ReferenceEquals(snapshot, Volatile.Read(ref _snapshot)))
+                        return CircuitBreakerPermit.Allowed(this, snapshot.HalfOpenGeneration, probes);
+
+                    probes.Exit();
+                    continue;
+                default:
+                    return default;
             }
-
-            return CircuitBreakerPermit.Allowed(this, snapshot.HalfOpenGeneration, probes);
-        }
-
-        return default;
-    }
-
-    private bool TryTransitionOpenToHalfOpen(long nowTimestamp)
-    {
-        var snapshot = Volatile.Read(ref _snapshot);
-        if (snapshot.State != CircuitState.Open
-            || _time.GetElapsedTime(snapshot.OpenedAtTimestamp, nowTimestamp) < _breakDuration)
-        {
-            return false;
-        }
-
-        lock (_halfOpenTransitionGate)
-        {
-            snapshot = Volatile.Read(ref _snapshot);
-            if (snapshot.State == CircuitState.HalfOpen)
-                return true;
-
-            if (snapshot.State != CircuitState.Open)
-                return false;
-
-            if (_time.GetElapsedTime(snapshot.OpenedAtTimestamp, nowTimestamp) < _breakDuration)
-                return false;
-
-            var next = snapshot with
-            {
-                State = CircuitState.HalfOpen,
-                HalfOpenGeneration = snapshot.HalfOpenGeneration + 1,
-                Probes = new HalfOpenProbeState(),
-            };
-            return Interlocked.CompareExchange(ref _snapshot, next, snapshot) == snapshot;
         }
     }
 
-    internal void RecordClosedSuccess() => RecordSuccessfulSample();
+    internal bool RecordClosedSuccess() => RecordClosedOutcome(isSuccess: true);
 
-    internal bool RecordClosedFailure()
+    internal bool RecordClosedFailure() => RecordClosedOutcome(isSuccess: false);
+
+    internal bool RecordClosedOutcome(bool isSuccess)
     {
-        RecordFailedSample();
-        return EvaluateSlidingWindow();
+        lock (_samplingWindow.Gate)
+        {
+            var snapshot = _snapshot;
+            var statistics = RecordSample(isSuccess);
+            return snapshot.State == CircuitState.Closed
+                && statistics.Total >= _minimumThroughput
+                && (double)statistics.Failures / statistics.Total >= _failureRatio
+                && TryOpen(snapshot);
+        }
     }
 
     internal bool RecordHalfOpenOutcome(int generation, bool isSuccess)
     {
         // Validate the generation and commit its sample against the same transition boundary.
-        lock (_halfOpenTransitionGate)
+        lock (_samplingWindow.Gate)
         {
             var snapshot = Volatile.Read(ref _snapshot);
             if (snapshot.State != CircuitState.HalfOpen || snapshot.HalfOpenGeneration != generation
@@ -503,13 +484,14 @@ public class CircuitBreaker
                 return false;
             }
 
-            if (!isSuccess)
-            {
-                RecordFailedSample();
-                return TransitionToOpenIfNeeded(CircuitState.HalfOpen, generation);
-            }
+            RecordSample(isSuccess);
+            // Custom clocks can reenter Isolate/Reset while the lock is held.
+            if (!ReferenceEquals(snapshot, _snapshot))
+                return false;
 
-            RecordSuccessfulSample();
+            if (!isSuccess)
+                return TryOpen(snapshot);
+
             if (probes.RecordSuccess() < _maxHalfOpenRequests / 2 + 1)
                 return false;
 
@@ -525,90 +507,53 @@ public class CircuitBreaker
         }
     }
 
-    private void RecordSuccessfulSample()
+    private CircuitWindowStatistics RecordSample(bool isSuccess)
     {
-        EnqueueWindowSample(isSuccess: true);
-        CleanupWindow();
+        var statistics = _samplingWindow.AddSample(isSuccess);
+        if (statistics.Total == 0) // Reset during the clock read discarded this sample.
+            return statistics;
 
-        double alpha = _ewmaFailureRate > 0.1 ? 0.5 : 0.2;
-        AtomicHelper.CompareExchangeLoop(ref _ewmaFailureRate, current => (1.0 - alpha) * current);
+        var current = _ewmaFailureRate;
+        var alpha = current > 0.1 ? 0.5 : 0.2;
+        Volatile.Write(ref _ewmaFailureRate, (isSuccess ? 0 : alpha) + (1 - alpha) * current);
+        return statistics;
     }
 
-    private void RecordFailedSample()
+    // Called with the sampling gate held. The clock may reenter before publication.
+    private bool TryOpen(BreakerStateSnapshot expected)
     {
-        EnqueueWindowSample(isSuccess: false);
-        CleanupWindow();
-        UpdateEwmaFailureRate();
-        AddEarlyWarningToWindow();
-    }
-
-    private void UpdateEwmaFailureRate()
-    {
-        double alpha = _ewmaFailureRate > 0.1 ? 0.5 : 0.2;
-        AtomicHelper.CompareExchangeLoop(
-            ref _ewmaFailureRate,
-            current => alpha * 1.0 + (1.0 - alpha) * current
-        );
-    }
-
-    private void AddEarlyWarningToWindow()
-    {
-        // Early warning: EWMA spike → pre-emptively add to window
-        if (_ewmaFailureRate > _failureRatio * 1.5)
-            EnqueueWindowSample(isSuccess: false);
-    }
-
-    private bool EvaluateSlidingWindow()
-    {
-        var snapshot = Volatile.Read(ref _snapshot);
-        if (snapshot.State != CircuitState.Closed)
+        var timestamp = _time.GetTimestamp();
+        if (!ReferenceEquals(expected, _snapshot))
             return false;
 
-        var statistics = GetWindowStatistics();
-        if (statistics.Total < _minimumThroughput)
-            return false;
-
-        return (double)statistics.Failures / statistics.Total >= _failureRatio
-            && TransitionToOpenIfNeeded(CircuitState.Closed, snapshot.HalfOpenGeneration);
-    }
-
-    private bool TransitionToOpenIfNeeded(CircuitState expectedState, int expectedGeneration)
-    {
-        lock (_halfOpenTransitionGate)
+        Volatile.Write(ref _snapshot, expected with
         {
-            var snapshot = Volatile.Read(ref _snapshot);
-            if (snapshot.State != expectedState || snapshot.HalfOpenGeneration != expectedGeneration)
-                return false;
-
-            var next = snapshot with
-            {
-                State = CircuitState.Open,
-                OpenedAtTimestamp = _time.GetTimestamp(),
-                Probes = null,
-            };
-            return Interlocked.CompareExchange(ref _snapshot, next, snapshot) == snapshot;
-        }
+            State = CircuitState.Open,
+            OpenedAtTimestamp = timestamp,
+            Probes = null,
+        });
+        return true;
     }
 
     /// <summary>Manually isolates the circuit (blocks all requests).</summary>
     public void Isolate()
     {
-        lock (_halfOpenTransitionGate)
-            UpdateSnapshot(current => current with { State = CircuitState.Isolated, Probes = null });
+        lock (_samplingWindow.Gate)
+            Volatile.Write(ref _snapshot, _snapshot with { State = CircuitState.Isolated, Probes = null });
     }
 
     /// <summary>Resets the circuit to Closed state and clears history.</summary>
     public void Reset()
     {
-        lock (_halfOpenTransitionGate)
+        lock (_samplingWindow.Gate)
         {
             _samplingWindow.Reset();
             Interlocked.Exchange(ref _ewmaFailureRate, 0.0);
-            UpdateSnapshot(current => current with
+            Volatile.Write(ref _snapshot, _snapshot with
             {
                 State = CircuitState.Closed,
                 OpenedAtTimestamp = 0,
-                HalfOpenGeneration = current.HalfOpenGeneration + 1,
+                HalfOpenGeneration = _snapshot.HalfOpenGeneration + 1,
                 Probes = null,
             });
         }
@@ -618,8 +563,7 @@ public class CircuitBreaker
     /// <returns>Failure ratio in range [0.0, 1.0].</returns>
     public double GetCurrentFailureRatio()
     {
-        CleanupWindow();
-        var statistics = GetWindowStatistics();
+        var statistics = _samplingWindow.ExpireAndGetStatistics();
         if (statistics.Total == 0)
             return 0;
 
@@ -643,27 +587,17 @@ public class CircuitBreaker
         var dict = new Dictionary<string, object>(4); // Exact capacity
         dict[_metricKeys[0]] = State.ToString();
         dict[_metricKeys[1]] = GetCurrentFailureRatio();
-        dict[_metricKeys[2]] = _ewmaFailureRate;
+        dict[_metricKeys[2]] = Volatile.Read(ref _ewmaFailureRate);
         dict[_metricKeys[3]] = Volatile.Read(ref _snapshot).Probes?.Attempts ?? 0;
         return dict;
     }
+}
 
-    private void CleanupWindow() => _samplingWindow.ExpireAndGetStatistics();
-
-    private void EnqueueWindowSample(bool isSuccess) => _samplingWindow.AddSample(isSuccess);
-
-    private CircuitWindowStatistics GetWindowStatistics() => _samplingWindow.GetStatistics();
-
-    private void UpdateSnapshot(Func<BreakerStateSnapshot, BreakerStateSnapshot> update)
-    {
-        BreakerStateSnapshot current;
-        BreakerStateSnapshot next;
-        do
-        {
-            current = Volatile.Read(ref _snapshot);
-            next = update(current);
-        } while (Interlocked.CompareExchange(ref _snapshot, next, current) != current);
-    }
+internal enum CircuitBreakerTransition
+{
+    None,
+    Opened,
+    Closed,
 }
 
 /// <summary>Correlated permit for one circuit breaker request attempt.</summary>
@@ -705,20 +639,20 @@ public readonly struct CircuitBreakerPermit : IDisposable
     /// <summary>Records failed completion for this permit.</summary>
     public void RecordFailure() => RecordOutcome(isSuccess: false);
 
-    // Returns whether this outcome caused the breaker to open or close.
-    internal bool RecordOutcome(bool isSuccess)
+    internal CircuitBreakerTransition RecordOutcome(bool isSuccess)
     {
         if (_owner is null)
-            return false;
+            return CircuitBreakerTransition.None;
 
-        if (_lease is not null)
-            return _lease.Report(_owner, _generation, isSuccess);
+        if (_lease is null)
+            return _owner.RecordClosedOutcome(isSuccess)
+                ? CircuitBreakerTransition.Opened
+                : CircuitBreakerTransition.None;
 
-        if (!isSuccess)
-            return _owner.RecordClosedFailure();
+        if (!_lease.Report(_owner, _generation, isSuccess))
+            return CircuitBreakerTransition.None;
 
-        _owner.RecordClosedSuccess();
-        return false;
+        return isSuccess ? CircuitBreakerTransition.Closed : CircuitBreakerTransition.Opened;
     }
 
     /// <inheritdoc />
@@ -730,37 +664,32 @@ public readonly struct CircuitBreakerPermit : IDisposable
     private sealed class LeaseState
     {
         private readonly HalfOpenProbeState _probes;
-        private readonly Lock _gate = new();
-        private bool _released;
-        private bool _reported;
+        private const int Active = 0, Reporting = 1, Reported = 2, Released = 3;
+        private int _state;
 
-        internal LeaseState(HalfOpenProbeState probes)
-        {
-            _probes = probes;
-        }
+        internal LeaseState(HalfOpenProbeState probes) => _probes = probes;
 
         internal bool Report(CircuitBreaker owner, int generation, bool isSuccess)
         {
-            lock (_gate)
-            {
-                if (_released || _reported)
-                    return false;
+            if (Interlocked.CompareExchange(ref _state, Reporting, Active) != Active)
+                return false;
 
-                _reported = true;
+            try
+            {
                 return owner.RecordHalfOpenOutcome(generation, isSuccess);
+            }
+            finally
+            {
+                // A concurrent Dispose delegates release to the in-flight reporter.
+                if (Interlocked.CompareExchange(ref _state, Reported, Reporting) == Released)
+                    _probes.Exit();
             }
         }
 
         internal void Release()
         {
-            lock (_gate)
-            {
-                if (_released)
-                    return;
-
-                _released = true;
+            if (Interlocked.Exchange(ref _state, Released) is Active or Reported)
                 _probes.Exit();
-            }
         }
     }
 }

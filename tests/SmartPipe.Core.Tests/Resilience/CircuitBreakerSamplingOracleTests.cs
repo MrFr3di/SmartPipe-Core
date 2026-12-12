@@ -65,7 +65,7 @@ public sealed class CircuitBreakerSamplingOracleTests
     }
 
     [Fact]
-    public void HybridEarlyWarning_ContributesSyntheticFailureSample()
+    public void HighEwma_DoesNotInflateMeasuredFailures()
     {
         var breaker = new CircuitBreaker(new CircuitBreakerOptions
         {
@@ -74,6 +74,6 @@ public sealed class CircuitBreakerSamplingOracleTests
         }, new FakeTimeProvider());
         breaker.RecordClosedSuccess();
         breaker.RecordClosedFailure();
-        Assert.Equal(2d / 3, breaker.GetCurrentFailureRatio(), precision: 12);
+        Assert.Equal(1d / 2, breaker.GetCurrentFailureRatio(), precision: 12);
     }
 }

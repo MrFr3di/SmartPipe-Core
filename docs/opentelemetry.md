@@ -9,7 +9,7 @@ or activity names.
 ## Installation
 
 ```bash
-dotnet package add SmartPipe.Extensions.OpenTelemetry --version 2.2.0
+dotnet package add SmartPipe.Extensions.OpenTelemetry
 ```
 
 ## Registration

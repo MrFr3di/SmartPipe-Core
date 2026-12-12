@@ -93,6 +93,11 @@ activities. The original exception and structured failure details are available
 through the caller-facing run, output and dead-letter contracts. Activity tags
 still carry the documented pipeline and item identifiers.
 
+The `Pipeline.Run` status follows the terminal run state after observer flush
+and component cleanup. A cleanup exception that faults the run produces
+`Error` even if all transforms succeeded. A handled item failure may still
+leave the run `Completed` with status `Ok`.
+
 Current instruments:
 
 - `smartpipe.items.processed` counter, unit `items`

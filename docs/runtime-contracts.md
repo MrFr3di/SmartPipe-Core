@@ -465,7 +465,7 @@ still released. Adaptive-disabled and sequential behavior remains unchanged.
 default to `Exact`, including legacy constructors and compatibility-threshold
 stage policies. Exact sampling retains individual samples and includes samples
 whose age equals `SamplingDuration`. Expiry removes the expired prefix under one
-monitor; its retained queue capacity can remain large after an idle period.
+lock; its retained queue capacity can remain large after an idle period.
 
 Opt-in `Bucketed` sampling uses `SamplingBucketCount` (default 64, valid 2..4096)
 plus one boundary slot. Width is `ceil(window ticks / bucket count)`, at least one
@@ -478,9 +478,23 @@ The oldest partially overlapping bucket is retained. Samples can therefore stay
 for less than one additional bucket width. This is a **time** uncertainty, not a
 failure-ratio bound of `1 / bucket count`: a concentrated failure burst can change
 the ratio substantially and open the breaker earlier than Exact. Applications
-requiring exact threshold decisions should keep the default. EWMA updates and
-synthetic early-warning samples, half-open permits, generation checks and probe
-limits use the same rules in both modes. Reset clears sampling and EWMA history.
+requiring exact threshold decisions should keep the default. Both modes count each
+reported outcome once. The EWMA in `cb_ewma_failure_rate` is diagnostic only.
+Reset clears the window and EWMA. A probe that finishes after reset cannot
+vote in the new generation. A late outcome from a closed permit still
+contributes to the window.
+
+While closed, the breaker evaluates the ratio after every outcome once the
+window contains at least `MinimumThroughput` attempts. A successful attempt can
+therefore open the breaker and still produce a successful result. The attempt
+that changed the state emits `CircuitBreakerOpenedEvent`. Only a successful
+recovery transition emits `CircuitBreakerClosedEvent`. Both execution paths
+release the permit before notifying observers.
+
+A half-open permit and its copies share one outcome and one slot. If disposal
+wins the race, a later report is ignored. If reporting starts first, disposal
+defers release until the report finishes. The limit applies to active probes,
+including probes that are still reporting.
 
 ## Output and observer allocation gates
 

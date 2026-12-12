@@ -38,9 +38,13 @@ public partial class LoggerSink<T> : IPipelineSink<T>
         if (_options.PayloadMode is LoggerSinkPayloadMode.Formatted)
         {
             var formattedPayload = _options.Formatter!(envelope.Payload);
-            formattedPayload = formattedPayload is null || formattedPayload.Length <= _options.MaximumFormattedPayloadLength
-                ? formattedPayload
-                : formattedPayload[.._options.MaximumFormattedPayloadLength];
+            var limit = _options.MaximumFormattedPayloadLength;
+            if (formattedPayload is not null && formattedPayload.Length > limit)
+            {
+                if (char.IsSurrogatePair(formattedPayload, limit - 1))
+                    limit--;
+                formattedPayload = formattedPayload[..limit];
+            }
 
             if (_options.IncludeTraceId)
                 LogFormatted(_logger, envelope.TraceId, formattedPayload);

@@ -52,6 +52,7 @@ each package.
 
 - [SmartPipe 2.3.0 release notes](releases/2.3.0.md)
 - [2.2.1 → 2.3.0 migration](migration/2.3.0-integration-packages.md)
+- [2.2.1 → 2.3.0 compatibility](reference/compatibility/2.2.1-to-2.3.0.md)
 - [SmartPipe 2.2.1 servicing notes](releases/2.2.1.md)
 - [2.2.0 → 2.2.1 servicing migration](migration/2.2.1-integration-packages.md)
 - [2.2.0 → 2.2.1 compatibility](reference/compatibility/2.2.0-to-2.2.1.md)

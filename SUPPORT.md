@@ -6,13 +6,12 @@ package or compatibility baseline exists.
 
 ## Current release state
 
-- `2.2.x` is the current stable release line. `2.2.0` was published on
-  2026-10-07; subsequent `2.2.x` changes are backward-compatible servicing
-  work under the repository's PATCH policy.
-- `2.2.0` is the immediate Package Validation baseline for `2.2.1` servicing.
-  `2.1.2` remains immutable historical migration evidence for the 2.2
-  transition. Baseline status is compatibility evidence, not by itself a
-  maintenance or support promise.
+- The 2.3.0 release targets .NET 10. See the [release notes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.3.0.md)
+  for package selection and migration guidance.
+- Package Validation for 2.3.0 uses all 20 published 2.2.1 packages.
+  The immutable 2.1.2 assets cover the historical facade migration.
+  Neither baseline establishes a maintenance window.
+
 - Earlier 1.x support labels previously present in `SECURITY.md` are not
   repeated here because the current repository does not contain an accepted
   support-window policy that substantiates them.

@@ -1,20 +1,19 @@
 # SmartPipe 2.3.0 implementation status
 
-Checked 7 December 2026. `main` resolves to
-`693b04e5f2a7e63344eaa092b29c398478cf41e7`. The integration branch at
-`ff669154026028e20a54cb185fadf5245e9ee752` contains the SDK servicing,
-CI routing, baseline, logging, allocation, correlation, resilience, migration
-and historical format work. Publication and the eventual `main` merge remain
-separate decisions.
+Checked 12 December 2026. The integration branch at
+`dc00a87797c0dbb4e286e7086f37c9ce86ff5b81` includes PRs #192 through #210.
+The comparison commit on `main` is `693b04e5f2a7e63344eaa092b29c398478cf41e7`.
 
-| Slice | Pull request | Status at this check |
-| --- | --- | --- |
-| S03 MetadataBag, CI, S00 baseline | #192, #193, #194 | Integrated |
-| S11A HTTP allocations, DEP-01 SDK, S13 resilience | #195, #196, #197 | Integrated |
-| S11B correlation, S08 Dapper, S09 facade, S01 logging, S10 formats | #198 through #202 | Integrated |
-| S14 prerelease tooling, S02 tracing | #203, #204 | Hosted validation |
-| S04 output policy, S05 configuration, S06 breaker, S07 elapsed time, S12 metrics | #205 through #209 | Hosted validation with explicit merge order |
-| S14 final release candidate | Versioned candidate | Package graph, consumer and immutable artifact validation |
+CI, CodeQL and Documentation passed on that integration commit. The
+[manual CI run](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/47990024853)
+also passed Linux and Windows package validation and PostgreSQL integration
+on versions 17.11 and 18.6. See [candidate validation](release-acceptance.md).
+
+The final review added breaker, tracing, logging and TTL fixes after #210.
+The local Linux validation passed 3,745 tests with PostgreSQL 18.6. All
+20 local 2.3.0-rc.2 package pairs passed package checks. The dated changelog
+is the source for the stable release notes. The hosted release workflow
+validates the final main commit separately.
 
 The published NuGet packages and archived symbols are verified and accepted as
 the comparator. The original 2.2.1 producer artifact is unavailable. The

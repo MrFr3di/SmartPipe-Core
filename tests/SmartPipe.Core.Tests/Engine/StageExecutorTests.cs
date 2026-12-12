@@ -14,6 +14,39 @@ public sealed class StageExecutorTests
 {
     private static readonly TimeSpan MinimalRetryDelay = TimeSpan.FromTicks(1);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SuccessAtThreshold_EmitsOpenedAndPreservesSuccess(bool useAdmission)
+    {
+        var observer = new RecordingPipelineObserver();
+        await using var run = PipelineBuilder
+            .From(new EnumerablePipelineSource<int>([1, 2, 3]))
+            .Transform(new FailFirstItemTransformer(), new StageFailureOptions
+            {
+                CircuitBreaker = new CircuitBreakerPolicy
+                {
+                    EvaluationMode = CircuitBreakerEvaluationMode.FailureRatio,
+                    MinimumThroughput = 2,
+                    FailureRatio = 0.5,
+                },
+                OnPermanentFailure = FailureAction.EmitFailureResult,
+            })
+            .WithRuntimeOptions(new PipelineRuntimeOptions
+            {
+                RetryBudget = useAdmission ? new RetryBudgetOptions(2, 1) : null,
+            })
+            .WithObserver(observer)
+            .Run();
+
+        var outputs = await ReadOutputsAsync(run.Outputs).WaitAsync(TimeSpan.FromSeconds(5));
+        await run.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(2, outputs[1].Result.Value);
+        Assert.Single(observer.Events.OfType<CircuitBreakerOpenedEvent>());
+        Assert.Empty(observer.Events.OfType<CircuitBreakerClosedEvent>());
+        Assert.Equal(3UL, Assert.Single(observer.Events.OfType<CircuitBreakerRejectedEvent>()).TraceId);
+    }
+
     [Fact]
     public async Task StageExecutor_Retry_RetriesConfiguredAttempts()
     {

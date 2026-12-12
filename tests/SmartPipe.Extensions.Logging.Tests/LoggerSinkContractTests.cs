@@ -8,6 +8,23 @@ namespace SmartPipe.Extensions.Logging.Tests;
 
 public sealed class LoggerSinkContractTests
 {
+    [Theory]
+    [InlineData("🙂", 1, "")]
+    [InlineData("a🙂b", 2, "a")]
+    [InlineData("a🙂b", 3, "a🙂")]
+    public async Task TruncationPreservesSurrogatePairs(string value, int limit, string expected)
+    {
+        var logger = new CapturingLogger<LoggerSink<string>>();
+        var sink = new LoggerSink<string>(logger, new()
+        {
+            PayloadMode = LoggerSinkPayloadMode.Formatted,
+            MaximumFormattedPayloadLength = limit,
+            Formatter = static text => text,
+        });
+        await sink.WriteAsync(ProcessingEnvelope<string>.Create(value), TestContext.Current.CancellationToken);
+        Assert.Equal(expected, Assert.Single(logger.Entries).Properties["FormattedPayload"]);
+    }
+
     [Fact]
     public async Task DefaultConstructorKeepsItsSignatureAndOmitsPayload()
     {

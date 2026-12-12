@@ -3,9 +3,144 @@ using SmartPipe.Core;
 
 namespace SmartPipe.Core.Tests.Resilience;
 
+[Trait("Category", "CorrectnessRegression")]
 public sealed class CircuitBreakerPermitTests
 {
     private static readonly TimeSpan BreakDuration = TimeSpan.FromSeconds(1);
+
+    [Theory]
+    [InlineData(CircuitBreakerSamplingMode.Exact)]
+    [InlineData(CircuitBreakerSamplingMode.Bucketed)]
+    [Trait("Category", "ConcurrencyRegression")]
+    public void SuccessfulProbe_CannotUndoReentrantIsolation(CircuitBreakerSamplingMode mode)
+    {
+        var time = new CallbackTime();
+        var breaker = new CircuitBreaker(new CircuitBreakerOptions
+        {
+            MinimumThroughput = 1,
+            MaxHalfOpenRequests = 1,
+            SamplingMode = mode,
+            BreakDuration = BreakDuration,
+        }, time);
+        Open(breaker);
+        time.Now = BreakDuration.Ticks;
+        using var probe = breaker.AcquirePermit();
+        Assert.True(probe.IsAllowed);
+        time.NextRead = breaker.Isolate;
+        probe.RecordSuccess();
+        Assert.Equal(CircuitState.Isolated, breaker.State);
+        Assert.False(breaker.AcquirePermit().IsAllowed);
+    }
+
+    [Theory]
+    [InlineData(CircuitBreakerSamplingMode.Exact)]
+    [InlineData(CircuitBreakerSamplingMode.Bucketed)]
+    [Trait("Category", "ConcurrencyRegression")]
+    public void ReentrantReset_DiscardsProbeSampleAndTrend(CircuitBreakerSamplingMode mode)
+    {
+        var time = new CallbackTime();
+        var breaker = new CircuitBreaker(new CircuitBreakerOptions
+        {
+            MinimumThroughput = 1,
+            SamplingMode = mode,
+            BreakDuration = BreakDuration,
+        }, time);
+        Open(breaker);
+        time.Now = BreakDuration.Ticks;
+        using var probe = breaker.AcquirePermit();
+        time.NextRead = breaker.Reset;
+        probe.RecordFailure();
+        Assert.Equal(CircuitState.Closed, breaker.State);
+        Assert.Equal(0, breaker.GetCurrentFailureRatio());
+        Assert.Equal(0d, breaker.GetMetrics()["cb_ewma_failure_rate"]);
+    }
+
+    [Fact]
+    [Trait("Category", "ConcurrencyRegression")]
+    public void DisposeDuringReport_ReleasesSlotOnlyAfterOutcomeIsRecorded()
+    {
+        var time = new CallbackTime();
+        var breaker = new CircuitBreaker(new CircuitBreakerOptions
+        {
+            MinimumThroughput = 1,
+            BreakDuration = BreakDuration,
+            MaxHalfOpenRequests = 2,
+        }, time);
+        Open(breaker);
+        time.Now = BreakDuration.Ticks;
+        using var held = breaker.AcquirePermit();
+        using var probe = breaker.AcquirePermit();
+        time.NextRead = () =>
+        {
+            probe.Dispose();
+            Assert.False(breaker.AcquirePermit().IsAllowed);
+        };
+        probe.RecordSuccess();
+        using var replacement = breaker.AcquirePermit();
+        Assert.True(replacement.IsAllowed);
+        Assert.False(breaker.AcquirePermit().IsAllowed);
+    }
+
+    [Fact]
+    [Trait("Category", "ConcurrencyRegression")]
+    public void RacingTransition_UsesRemainingProbeCapacity()
+    {
+        var time = new CallbackTime();
+        var breaker = new CircuitBreaker(new CircuitBreakerOptions
+        {
+            MinimumThroughput = 1,
+            MaxHalfOpenRequests = 2,
+            BreakDuration = BreakDuration,
+        }, time);
+        Open(breaker);
+        time.Now = BreakDuration.Ticks;
+        CircuitBreakerPermit first = default;
+        // Interleave a competing acquisition between the open snapshot and the time check.
+        time.NextRead = () => first = breaker.AcquirePermit();
+        using var second = breaker.AcquirePermit();
+        using var winner = first;
+        Assert.True(winner.IsAllowed);
+        Assert.True(second.IsAllowed);
+        Assert.False(breaker.AcquirePermit().IsAllowed);
+    }
+
+    private sealed class CallbackTime : TimeProvider
+    {
+        public long Now;
+        public Action? NextRead;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp()
+        {
+            Interlocked.Exchange(ref NextRead, null)?.Invoke();
+            return Now;
+        }
+    }
+
+    [Theory]
+    [InlineData(CircuitBreakerSamplingMode.Exact)]
+    [InlineData(CircuitBreakerSamplingMode.Bucketed)]
+    public void MinimumThroughput_CountsActualAttemptsAndChecksSuccess(CircuitBreakerSamplingMode mode)
+    {
+        var breaker = new CircuitBreaker(new CircuitBreakerOptions
+        {
+            SamplingMode = mode,
+            MinimumThroughput = 10,
+            FailureRatio = 0.5,
+        }, new FakeTimeProvider());
+        for (var i = 0; i < 9; i++)
+        {
+            using var permit = breaker.AcquirePermit();
+            Assert.True(permit.IsAllowed);
+            permit.RecordFailure();
+            Assert.Equal(CircuitState.Closed, breaker.State);
+        }
+
+        using var success = breaker.AcquirePermit();
+        success.RecordSuccess();
+        Assert.Equal(0.9, breaker.GetCurrentFailureRatio());
+        Assert.Equal(CircuitState.Open, breaker.State);
+    }
 
     [Fact]
     public void CopiedHalfOpenPermit_RecordsOnlyOneSuccess()
@@ -103,6 +238,7 @@ public sealed class CircuitBreakerPermitTests
     }
 
     [Fact]
+    [Trait("Category", "ConcurrencyRegression")]
     public async Task ConcurrentOutcomeAndDispose_RecordsAtMostOneVoteAndReleasesCapacity()
     {
         var breaker = OpenBreaker(out var time);

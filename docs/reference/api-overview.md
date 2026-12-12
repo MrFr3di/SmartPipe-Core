@@ -54,6 +54,11 @@ entry points, ownership, and AOT/trimming claims.
 
 ## Compatibility API
 
+The [2.3.0 migration guide](../migration/2.3.0-integration-packages.md)
+covers `OutputPolicy`, runtime settings, circuit breaker permits, logging and
+diagnostic metrics. See the [compatibility matrix](compatibility/2.2.1-to-2.3.0.md)
+for changes that require recompiling consumers.
+
 `SmartPipe.Extensions` is a compatibility facade/bundle. Some 2.1.2 public
 identities remain facade-owned, some are metadata-forwarded to leaf packages,
 and six are intentionally removed.
