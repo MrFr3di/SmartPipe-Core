@@ -235,8 +235,16 @@
       },
       "OpenTelemetry.Api": {
         "type": "Transitive",
-        "resolved": "1.19.1",
-        "contentHash": "9JKIH+xrV0HNTFjQC8zrx9gZpDOMEljN5Htg/U0VE2IvO3N+7bKALCCsGy5tp09marX5dd8UkrgQFoLaulIBRw=="
+        "resolved": "1.21.0",
+        "contentHash": "KptD6ThegQORUzwot75zW2AUH6IDyKXH1R2yhovJPYfrzqSgHQidMfVfKLjaYEnJa5ySQgQm0RjuM6X+TCJ9yw==",
+        "dependencies": {
+          "System.Diagnostics.DiagnosticSource": "11.0.0"
+        }
+      },
+      "System.Diagnostics.DiagnosticSource": {
+        "type": "Transitive",
+        "resolved": "11.0.0",
+        "contentHash": "+boRR9uSKiIPtFeRLGwO5xylhDF80xpwM+dmk5jgIqqeUKLbujGkGICMTKqQrBzKO6fIp8BU8DV6YZkQukqo3A=="
       },
       "System.Security.AccessControl": {
         "type": "Transitive",
@@ -318,29 +326,29 @@
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.12, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
           "Microsoft.Extensions.Options": "[10.0.12, )",
-          "SmartPipe.Core": "[2.2.1, )",
-          "SmartPipe.Extensions.Channels": "[2.2.1, )",
-          "SmartPipe.Extensions.Csv": "[2.2.1, )",
-          "SmartPipe.Extensions.Dapper": "[2.2.1, )",
-          "SmartPipe.Extensions.DataAnnotations": "[2.2.1, )",
-          "SmartPipe.Extensions.DependencyInjection": "[2.2.1, )",
-          "SmartPipe.Extensions.EntityFrameworkCore": "[2.2.1, )",
-          "SmartPipe.Extensions.HealthChecks": "[2.2.1, )",
-          "SmartPipe.Extensions.Hosting": "[2.2.1, )",
-          "SmartPipe.Extensions.Http": "[2.2.1, )",
-          "SmartPipe.Extensions.Http.Json": "[2.2.1, )",
-          "SmartPipe.Extensions.Json": "[2.2.1, )",
-          "SmartPipe.Extensions.Logging": "[2.2.1, )",
-          "SmartPipe.Extensions.Mapster": "[2.2.1, )",
-          "SmartPipe.Extensions.OpenTelemetry": "[2.2.1, )",
-          "SmartPipe.Extensions.Polly": "[2.2.1, )",
-          "SmartPipe.Extensions.Transforms": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.0, )",
+          "SmartPipe.Extensions.Channels": "[2.3.0, )",
+          "SmartPipe.Extensions.Csv": "[2.3.0, )",
+          "SmartPipe.Extensions.Dapper": "[2.3.0, )",
+          "SmartPipe.Extensions.DataAnnotations": "[2.3.0, )",
+          "SmartPipe.Extensions.DependencyInjection": "[2.3.0, )",
+          "SmartPipe.Extensions.EntityFrameworkCore": "[2.3.0, )",
+          "SmartPipe.Extensions.HealthChecks": "[2.3.0, )",
+          "SmartPipe.Extensions.Hosting": "[2.3.0, )",
+          "SmartPipe.Extensions.Http": "[2.3.0, )",
+          "SmartPipe.Extensions.Http.Json": "[2.3.0, )",
+          "SmartPipe.Extensions.Json": "[2.3.0, )",
+          "SmartPipe.Extensions.Logging": "[2.3.0, )",
+          "SmartPipe.Extensions.Mapster": "[2.3.0, )",
+          "SmartPipe.Extensions.OpenTelemetry": "[2.3.0, )",
+          "SmartPipe.Extensions.Polly": "[2.3.0, )",
+          "SmartPipe.Extensions.Transforms": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.channels": {
         "type": "Project",
         "dependencies": {
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.csv": {
@@ -348,7 +356,7 @@
         "dependencies": {
           "CsvHelper": "[33.1.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.dapper": {
@@ -356,21 +364,21 @@
         "dependencies": {
           "Dapper": "[2.1.89, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.dataannotations": {
         "type": "Project",
         "dependencies": {
-          "SmartPipe.Core": "[2.2.1, )",
-          "SmartPipe.Extensions.Transforms": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.0, )",
+          "SmartPipe.Extensions.Transforms": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.dependencyinjection": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )",
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.entityframeworkcore": {
@@ -378,7 +386,7 @@
         "dependencies": {
           "Microsoft.EntityFrameworkCore": "[10.0.12, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.healthchecks": {
@@ -387,8 +395,8 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks": "[10.0.12, )",
           "Microsoft.Extensions.Options": "[10.0.12, )",
-          "SmartPipe.Core": "[2.2.1, )",
-          "SmartPipe.Extensions.DependencyInjection": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.0, )",
+          "SmartPipe.Extensions.DependencyInjection": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.hosting": {
@@ -397,8 +405,8 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )",
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.12, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
-          "SmartPipe.Core": "[2.2.1, )",
-          "SmartPipe.Extensions.DependencyInjection": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.0, )",
+          "SmartPipe.Extensions.DependencyInjection": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.http": {
@@ -406,55 +414,55 @@
         "dependencies": {
           "Microsoft.Extensions.Http": "[10.0.12, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.http.json": {
         "type": "Project",
         "dependencies": {
-          "SmartPipe.Extensions.Http": "[2.2.1, )",
-          "SmartPipe.Extensions.Json": "[2.2.1, )"
+          "SmartPipe.Extensions.Http": "[2.3.0, )",
+          "SmartPipe.Extensions.Json": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.json": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.logging": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.mapster": {
         "type": "Project",
         "dependencies": {
           "Mapster": "[10.0.13, )",
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.opentelemetry": {
         "type": "Project",
         "dependencies": {
-          "OpenTelemetry.Api.ProviderBuilderExtensions": "[1.19.1, )",
-          "SmartPipe.Core": "[2.2.1, )"
+          "OpenTelemetry.Api.ProviderBuilderExtensions": "[1.21.0, )",
+          "SmartPipe.Core": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.polly": {
         "type": "Project",
         "dependencies": {
           "Polly.Core": "[8.8.0, )",
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.0, )"
         }
       },
       "smartpipe.extensions.transforms": {
         "type": "Project",
         "dependencies": {
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.0, )"
         }
       },
       "Dapper": {
@@ -550,12 +558,12 @@
       },
       "OpenTelemetry.Api.ProviderBuilderExtensions": {
         "type": "CentralTransitive",
-        "requested": "[1.19.1, )",
-        "resolved": "1.19.1",
-        "contentHash": "HtGe72B/IhzKqdU0a3fNE5osax/Cegwxd+p4u6lOFy20nsgmeaFuP2NRyFs1WvrOv/bpkII3IvvBkKoZXG8BLg==",
+        "requested": "[1.21.0, )",
+        "resolved": "1.21.0",
+        "contentHash": "ZcBCBTGbzjj8Y+9UnZKbSjnRyKc2ub2IvvU68fFHKmyKzTS4hU+4/f0PO1GoIf7FTYLKTyw+l/EwLL/PPIDkxg==",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.0",
-          "OpenTelemetry.Api": "1.19.1"
+          "OpenTelemetry.Api": "1.21.0"
         }
       },
       "Polly.Core": {
