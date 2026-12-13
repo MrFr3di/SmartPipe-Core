@@ -109,6 +109,7 @@ internal static class SpxPracticalBaseline
             dropped = 0,
             failed = 0,
             attempts = ledger.Attempts.Sum(),
+            attemptsById = ledger.Attempts,
             retries = ledger.Attempts.Sum() - spec.Count,
             peakActiveAttempts = ledger.PeakActive,
             peakOutstandingPayloadBytes = ledger.PeakOutstandingBytes,
