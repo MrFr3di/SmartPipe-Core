@@ -254,7 +254,7 @@
       "smartpipe.extensions.channels": {
         "type": "Project",
         "dependencies": {
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.1, )"
         }
       },
       "smartpipe.extensions.csv": {
@@ -262,7 +262,7 @@
         "dependencies": {
           "CsvHelper": "[33.1.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.1, )"
         }
       },
       "smartpipe.extensions.http": {
@@ -270,27 +270,27 @@
         "dependencies": {
           "Microsoft.Extensions.Http": "[10.0.12, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.1, )"
         }
       },
       "smartpipe.extensions.json": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.1, )"
         }
       },
       "smartpipe.extensions.logging": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.1, )"
         }
       },
       "smartpipe.extensions.transforms": {
         "type": "Project",
         "dependencies": {
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.1, )"
         }
       },
       "CsvHelper": {

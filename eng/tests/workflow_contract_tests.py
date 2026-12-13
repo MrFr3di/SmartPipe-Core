@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 import sys
 from pathlib import Path
+from zipfile import ZipFile
 
 try:
     from ruamel.yaml import YAML
@@ -39,7 +41,7 @@ SCENARIO_TEMPLATE_PATTERN = (
 )
 HOSTED_WINDOWS = "windows-latest"
 HOSTED_WINDOWS_JSON = '["windows-latest"]'
-VALIDATION_BRANCHES = ["main", "integration/2.3.0"]
+VALIDATION_BRANCHES = ["main", "integration/2.3.1"]
 CODEQL_ACTION_REF = (
     "github/codeql-action/init@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2"
 )
@@ -504,7 +506,7 @@ def assert_documentation_site_contract(document: dict) -> None:
     for event in ("push", "pull_request"):
         trigger = triggers.get(event, {})
         require(trigger.get("branches") == VALIDATION_BRANCHES,
-                f"Documentation {event} must target main and the 2.3.0 integration branch.")
+                f"Documentation {event} must target main and the 2.3.1 integration branch.")
         require(required_paths.issubset(set(trigger.get("paths", []))),
                 f"Documentation {event} paths must cover docs, package READMEs, and public source/API changes.")
 
@@ -1189,11 +1191,11 @@ def validate(documents: dict[str, dict]) -> None:
         ("dependency-review.yml", dependency_review),
     ):
         require(workflow.get("on", {}).get("pull_request", {}).get("branches", []) == VALIDATION_BRANCHES,
-                f"{workflow_name} pull_request must target main and the 2.3.0 integration branch.")
+                f"{workflow_name} pull_request must target main and the 2.3.1 integration branch.")
 
     for workflow_name in ("ci.yml", "codeql.yml"):
         require(documents[workflow_name].get("on", {}).get("push", {}).get("branches", []) == VALIDATION_BRANCHES,
-                f"{workflow_name} push must target main and the 2.3.0 integration branch.")
+                f"{workflow_name} push must target main and the 2.3.1 integration branch.")
     assert_diagnostic_contract(ci)
     assert_documentation_site_contract(documentation)
 
@@ -1208,7 +1210,7 @@ def validate(documents: dict[str, dict]) -> None:
                         "default": False,
                     },
                     "release-version": {
-                        "description": "Optional package version for release validation (for example 2.3.0-rc.1)",
+                        "description": "Optional package version for release validation (for example 2.3.1-rc.1)",
                         "required": False,
                         "type": "string",
                         "default": "",
@@ -2306,7 +2308,35 @@ def assert_mutation_rejected(documents: dict[str, dict], mutate, expected: str) 
     raise AssertionError(f"RED mutation was accepted: {expected}")
 
 
+def verify_archived_release(version: str) -> None:
+    """Check that the original evidence can be restored without Actions access."""
+    directory = ROOT / "evidence" / version
+    index = json.loads((directory / "index.json").read_bytes())
+    require(index["tag"] == f"v{version}", "Archived tag mismatch")
+    packages = set(index["nugetSHA256"])
+    require(len(packages) == 20 and set(index["releaseAssets"]) == (
+        packages | {name.removesuffix(".nupkg") + ".snupkg" for name in packages}
+        | {"SHA256SUMS", "RELEASE_NOTES.md"}
+    ), "Archived release inventory mismatch")
+    records = index["artifacts"]
+    require(len(records) == 3 and {item["name"] for item in records} == {
+        f"nuget-packages-{version}", "windows-release-validation-reports", "postgresql-consumer-results"
+    }, "Missing archived release evidence")
+    for item in records:
+        path = directory / f"{item['id']}.zip"
+        require("sha256:" + hashlib.sha256(path.read_bytes()).hexdigest() == item["digest"],
+                f"Archived ZIP digest mismatch for {path.name}")
+        with ZipFile(path) as archive:
+            require(archive.testzip() is None, f"Unreadable ZIP {path.name}")
+            if item["name"] == f"nuget-packages-{version}":
+                for name, digest in index["releaseAssets"].items():
+                    data = archive.read(f"artifacts/packages/{name}")
+                    require("sha256:" + hashlib.sha256(data).hexdigest() == digest,
+                            f"Archived release asset mismatch for {name}")
+
+
 def main() -> int:
+    verify_archived_release("2.3.0")
     documents = load_workflows()
     validate(documents)
     def artifact_consumer(docs):
@@ -2524,7 +2554,7 @@ def main() -> int:
                 assert_mutation_rejected(
                     documents,
                     lambda d: d[workflow]["on"][event]["branches"].remove(branch),
-                    f"{label} {event} must target main and the 2.3.0 integration branch.",
+                    f"{label} {event} must target main and the 2.3.1 integration branch.",
                 )
     assert_mutation_rejected(documents, _remove_linux_offline_verification, "Verify 2.1.2 baseline offline")
     assert_mutation_rejected(documents, _make_windows_offline_network_capable, "must not be network-capable")

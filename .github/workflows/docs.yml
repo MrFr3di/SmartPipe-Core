@@ -3,7 +3,7 @@ name: Documentation
 on:
   workflow_dispatch:
   push:
-    branches: [ main, integration/2.3.0 ]
+    branches: [ main, integration/2.3.1 ]
     paths:
       - '.config/dotnet-tools.json'
       - '.github/workflows/docs.yml'
@@ -18,7 +18,7 @@ on:
       - 'src/**/*.csproj'
       - 'src/**/README.md'
   pull_request:
-    branches: [ main, integration/2.3.0 ]
+    branches: [ main, integration/2.3.1 ]
     paths:
       - '.config/dotnet-tools.json'
       - '.github/workflows/docs.yml'

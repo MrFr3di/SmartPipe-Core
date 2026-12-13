@@ -295,7 +295,7 @@
         "type": "Project",
         "dependencies": {
           "OpenTelemetry.Api.ProviderBuilderExtensions": "[1.19.1, )",
-          "SmartPipe.Core": "[2.2.1, )"
+          "SmartPipe.Core": "[2.3.1, )"
         }
       },
       "Microsoft.Extensions.DependencyInjection": {
