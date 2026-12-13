@@ -310,7 +310,7 @@ internal static class SpxPracticalBaseline
 
         internal Item Offer(int id)
         {
-            var bytes = spec.Size(id) == 0 ? Array.Empty<byte>() : new byte[spec.Size(id)];
+            var bytes = Spec.Size(id) == 0 ? Array.Empty<byte>() : new byte[Spec.Size(id)];
             Array.Fill(bytes, (byte)(id % 251));
             var item = new Item(id, id, bytes);
             _starts[id] = Stopwatch.GetTimestamp();
@@ -336,9 +336,9 @@ internal static class SpxPracticalBaseline
                     AttemptEntered.TrySetResult();
                     await Task.Delay(Timeout.InfiniteTimeSpan, ct).ConfigureAwait(false);
                 }
-                if (spec.Io)
+                if (Spec.Io)
                     await Task.Delay(2, ct).ConfigureAwait(false);
-                if (spec.Io && item.Id % 5 == 0 && attempt == 1)
+                if (Spec.Io && item.Id % 5 == 0 && attempt == 1)
                     return StageResult<Item>.Failure(new SmartPipeError("Synthetic transient fault", ErrorType.Transient));
                 return StageResult<Item>.Success(item with { Value = item.Value + 1 });
             }
@@ -350,11 +350,11 @@ internal static class SpxPracticalBaseline
 
         internal async ValueTask CommitAsync(Item item, CancellationToken ct)
         {
-            if (spec.Payload)
+            if (Spec.Payload)
                 await Task.Delay(2, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             var id = item.Id;
-            if ((uint)id >= (uint)spec.Count || item.Value != id + 1 || item.Payload.Length != spec.Size(id)
+            if ((uint)id >= (uint)Spec.Count || item.Value != id + 1 || item.Payload.Length != Spec.Size(id)
                 || (item.Payload.Length != 0 && (item.Payload[0] != (byte)(id % 251) || item.Payload[^1] != (byte)(id % 251)))
                 || Interlocked.Exchange(ref _seen[id], 1) != 0)
                 throw new InvalidOperationException("Incorrect or duplicate committed item.");
@@ -365,12 +365,12 @@ internal static class SpxPracticalBaseline
 
         internal void Verify()
         {
-            if (Offered != spec.Count || Accepted != spec.Count || Completed != spec.Count || Active != 0
+            if (Offered != Spec.Count || Accepted != Spec.Count || Completed != Spec.Count || Active != 0
                 || PeakActive > Workers || _outstandingBytes != 0 || SourceExhausted == 0
-                || PeakOutstandingBytes > (long)(spec.Capacity + Workers + 1) * (spec.Payload ? 1_048_576 : 0))
+                || PeakOutstandingBytes > (long)(Spec.Capacity + Workers + 1) * (Spec.Payload ? 1_048_576 : 0))
                 throw new InvalidOperationException("Accounting or capacity invariant failed.");
-            for (var i = 0; i < spec.Count; i++)
-                if (_seen[i] != 1 || Attempts[i] != (spec.Io && i % 5 == 0 ? 2 : 1) || LatencyTicks[i] < 0)
+            for (var i = 0; i < Spec.Count; i++)
+                if (_seen[i] != 1 || Attempts[i] != (Spec.Io && i % 5 == 0 ? 2 : 1) || LatencyTicks[i] < 0)
                     throw new InvalidOperationException($"Per-item invariant failed: {i}.");
         }
 
