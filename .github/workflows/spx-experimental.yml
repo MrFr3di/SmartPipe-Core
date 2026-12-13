@@ -352,6 +352,8 @@ jobs:
         run: |
           set -euo pipefail
           published="$RUNNER_TEMP/spx-published"
+          export NUGET_PACKAGES="$RUNNER_TEMP/spx-published-packages"
+          test ! -e "$NUGET_PACKAGES/smartpipe.core/2.3.0"
           mkdir -p "$published" artifacts/spx-baseline
           cp benchmarks/SmartPipe.Benchmarks/SpxPracticalBaseline.cs "$published/"
           cp global.json "$published/"
@@ -427,6 +429,7 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import json
+          import math
           import pathlib
           import statistics
 
@@ -443,8 +446,17 @@ jobs:
                           raise ValueError("Mislabeled timing evidence")
                       if (result["offered"], result["accepted"], result["completed"], result["attempts"], result["dropped"], result["failed"]) != (count, count, count, count + (50 if scenario == "io" else 0), 0, 0):
                           raise ValueError("Incorrect accounting")
-                      if len(result["latencyTicks"]) != count:
-                          raise ValueError("Missing per-item latency")
+                      ticks = result["latencyTicks"]
+                      if len(ticks) != count or min(ticks) < 0 or row["stopwatchFrequency"] <= 0:
+                          raise ValueError("Missing or invalid per-item latency")
+                      expected_attempts = [2 if scenario == "io" and i % 5 == 0 else 1 for i in range(count)]
+                      if result["attemptsById"] != expected_attempts:
+                          raise ValueError("Per-item attempt evidence mismatch")
+                      sorted_ticks = sorted(ticks)
+                      for q, key in ((0.95, "p95Microseconds"), (0.99, "p99Microseconds")):
+                          expected = sorted_ticks[math.ceil(count * q) - 1] * 1000000 / row["stopwatchFrequency"]
+                          if not math.isclose(result[key], expected, rel_tol=1e-12, abs_tol=1e-9):
+                              raise ValueError("Percentile mismatch")
                   results = [r["result"] for r in group]
                   rows.append({"scenario": scenario, "engine": engine,
                                **{key: statistics.median(r[key] for r in results)
