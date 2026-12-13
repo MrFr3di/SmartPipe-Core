@@ -203,9 +203,9 @@ Hosted screening finds a real workload-dependent tradeoff. Against count128, wei
 
 Disabled cheap path: median source/published paired throughput ratio 1.02448 (range 1.00065–1.02491), allocation ratio 1.00183 (0.99868–1.00383), p99 ratio 0.98808 (0.94976–0.99177). No evident substantial regression in this screening cohort; not proof of no per-item allocations or controlled-hardware noninferiority. Full paired ratio artifact available but only rounded group medians and disabled ratios independently read from log. Do not infer confidence intervals or make promotion decisions from one cold memory observation.
 
-Decision: hosted diagnostic subgate PASS, full SPX-02C CI still in progress at preparation. Weighted public API and promotion HOLD until dedicated-host run and separate API review; retain current internal experimental code and predeclared runner. Do not add more speculative benchmark profiles or tune thresholds after seeing results. No dependency or package changes. Independent SPX-03 sample/tests can be staged while the promotion gate remains open; activate only after exact-head full SPX-02C success. This scheduling refinement does not accept or promote weighted mode, and any eventual stable delivery of SPX-03 must be separable from unpromoted weighted changes.
+Final exact-head acceptance (2026-12-14): CI 49147801756 completed SUCCESS, 16 successful jobs, zero failures, one intentionally skipped duplicate PostgreSQL matrix. Linux producer 151187512579, Windows replay 151192133977, PostgreSQL package consumers 151192133907 all succeeded. Producer package artifact 16691071195 (1180576 bytes), Windows report 16691133765 (68477 bytes), PostgreSQL consumer report 16690637436 (6061 bytes) unexpired at verification. Artifact metadata and job results verified; no independent ZIP audit. ACCEPT SPX-02C hosted qualification; GO for independent SPX-03A. Decision: Weighted public API and promotion HOLD until dedicated-host run and separate API review; retain current internal experimental code and predeclared runner. Do not add more speculative benchmark profiles or tune thresholds after seeing results. No dependency or package changes. Independent SPX-03 sample/tests can be staged while the promotion gate remains open; activate only after exact-head full SPX-02C success. This scheduling refinement does not accept or promote weighted mode, and any eventual stable delivery of SPX-03 must be separable from unpromoted weighted changes.
 
-## 13. SPX-03A — application-owned shared physical limit (staged)
+## 13. SPX-03A — application-owned shared physical limit (qualification)
 
 Existing TimedAttemptAdmission is per run, includes finite-timed active and detached attempts, and is not a cross-run or provider-resource bound. The stage executor transfers detached timed leases to the observation registry. Explicit disposal waits for late observation; a finite finalization timeout may fault public Completion before physical work ends. No new Core scheduler or global limiter required for the demonstrated use case.
 
@@ -217,11 +217,11 @@ See [shared resource recipe](shared-resource-limiter.md). This is an application
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
-Last accepted slice: SPX-02B, a35ba3076621272fa8c2db4ff67e9cd1cea325c1, CI 49139542048 SUCCESS.
-Current active slice at preparation: SPX-02C, 79da5cb05ef8e6f1d8a910f39718de0febab2068, CI 49147801756 in progress, diagnostic subgate SUCCESS.
-Prepared next slice: SPX-03A shared resource executable example and tests.
+Last accepted slice: SPX-02C hosted qualification, 79da5cb05ef8e6f1d8a910f39718de0febab2068, CI 49147801756 SUCCESS.
+Current slice: SPX-03A shared resource executable example and seven integration cases, authorized for exact-base activation.
 Open PR: no experimental PR at last verified state.
-Acceptance: SPX-02C hosted diagnostics PASS; full exact-head HOLD; weighted promotion HOLD; SPX-03A staged only.
-Known blockers: full SPX-02C CI, dedicated-host weighted measurements, independent ZIP verification; SPX-03A build/test not yet run.
-Next allowed action: verify full SPX-02C CI; if successful, activate independent SPX-03A staging with exact-base lease and qualify it. Do not promote weighted API before controlled-host evidence and separate API review.
-Last updated from repository: 2026-12-13.
+Last accepted CI: 49147801756 SUCCESS.
+Acceptance: SPX-02C hosted ACCEPT; weighted promotion HOLD; SPX-03A HOLD pending exact-head compilation and tests.
+Known blockers: SPX-03A exact-head CI, dedicated-host weighted measurements before any public API promotion, independent ZIP verification.
+Next allowed action: activate SPX-03A with exact-base lease, verify its full CI and actual shared-resource tests; only if accepted proceed to profiled SPX-04 candidate or small reproducible integration gap. Do not promote weighted API before controlled-host evidence and separate API review.
+Last updated from repository: 2026-12-14.
