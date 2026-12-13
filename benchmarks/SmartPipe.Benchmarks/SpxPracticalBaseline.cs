@@ -72,7 +72,7 @@ internal static class SpxPracticalBaseline
 
     private static async Task<object> MeasureAsync(string engine, Spec spec, bool sampleMemory)
     {
-        var ledger = new Ledger(spec);
+        using var ledger = new Ledger(spec);
         using var deadline = new CancellationTokenSource(Watchdog);
         using var process = Process.GetCurrentProcess();
         using var stopSampling = new CancellationTokenSource();
@@ -112,6 +112,7 @@ internal static class SpxPracticalBaseline
             attemptsById = ledger.Attempts,
             retries = ledger.Attempts.Sum() - spec.Count,
             peakActiveAttempts = ledger.PeakActive,
+            peakConcurrentSinkWrites = ledger.PeakSinkWrites,
             peakOutstandingPayloadBytes = ledger.PeakOutstandingBytes,
             elapsedSeconds = elapsed,
             completedPerSecond = spec.Count / elapsed,
@@ -169,7 +170,7 @@ internal static class SpxPracticalBaseline
 
     private static async Task<object> CancellationControlAsync(Spec spec)
     {
-        var ledger = new Ledger(spec);
+        using var ledger = new Ledger(spec);
         await using var run = await StartSmartPipeAsync(ledger, cancellationControl: true).ConfigureAwait(false);
         await ledger.AttemptEntered.Task.WaitAsync(Watchdog).ConfigureAwait(false);
         var started = Stopwatch.GetTimestamp();
@@ -286,7 +287,7 @@ internal static class SpxPracticalBaseline
         }
         if (!result.IsSuccess || result.Value is not { } value)
             throw new InvalidOperationException("Direct workload failed unexpectedly.");
-        await ledger.CommitAsync(value, ct).ConfigureAwait(false);
+        await ledger.CommitDirectAsync(value, ct).ConfigureAwait(false);
     }
 
     private sealed record Spec(int Count, int Capacity, bool Payload, bool Io)
@@ -297,13 +298,15 @@ internal static class SpxPracticalBaseline
 
     private sealed record Item(int Id, int Value, byte[] Payload);
 
-    private sealed class Ledger(Spec spec)
+    private sealed class Ledger(Spec spec) : IDisposable
     {
+        private readonly SemaphoreSlim _directSinkGate = new(1, 1);
+        private int _activeSinkWrites;
         private readonly long[] _starts = new long[spec.Count];
         private readonly int[] _seen = new int[spec.Count];
         private long _outstandingBytes;
         internal Spec Spec { get; } = spec;
-        internal int Offered, Accepted, Completed, Active, PeakActive;
+        internal int Offered, Accepted, Completed, Active, PeakActive, PeakSinkWrites;
         internal long PeakOutstandingBytes, SourceExhausted;
         internal int[] Attempts { get; } = new int[spec.Count];
         internal long[] LatencyTicks { get; } = new long[spec.Count];
@@ -349,25 +352,52 @@ internal static class SpxPracticalBaseline
             }
         }
 
+        // Match SmartPipe's existing SinkExecutor single-writer contract in
+        // the minimal baselines. Do not remove the runtime's own sink gate.
+        internal async ValueTask CommitDirectAsync(Item item, CancellationToken ct)
+        {
+            await _directSinkGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                await CommitAsync(item, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                _directSinkGate.Release();
+            }
+        }
+
         internal async ValueTask CommitAsync(Item item, CancellationToken ct)
         {
-            if (Spec.Payload)
-                await Task.Delay(2, ct).ConfigureAwait(false);
-            ct.ThrowIfCancellationRequested();
-            var id = item.Id;
-            if ((uint)id >= (uint)Spec.Count || item.Value != id + 1 || item.Payload.Length != Spec.Size(id)
-                || (item.Payload.Length != 0 && (item.Payload[0] != (byte)(id % 251) || item.Payload[^1] != (byte)(id % 251)))
-                || Interlocked.Exchange(ref _seen[id], 1) != 0)
-                throw new InvalidOperationException("Incorrect or duplicate committed item.");
-            LatencyTicks[id] = Stopwatch.GetTimestamp() - _starts[id];
-            Interlocked.Increment(ref Completed);
-            Interlocked.Add(ref _outstandingBytes, -item.Payload.Length);
+            var active = Interlocked.Increment(ref _activeSinkWrites);
+            RaisePeak(ref PeakSinkWrites, active);
+            try
+            {
+                if (Spec.Payload)
+                    await Task.Delay(2, ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                var id = item.Id;
+                if ((uint)id >= (uint)Spec.Count || item.Value != id + 1 || item.Payload.Length != Spec.Size(id)
+                    || (item.Payload.Length != 0 && (item.Payload[0] != (byte)(id % 251) || item.Payload[^1] != (byte)(id % 251)))
+                    || Interlocked.Exchange(ref _seen[id], 1) != 0)
+                    throw new InvalidOperationException("Incorrect or duplicate committed item.");
+                LatencyTicks[id] = Stopwatch.GetTimestamp() - _starts[id];
+                Interlocked.Increment(ref Completed);
+                Interlocked.Add(ref _outstandingBytes, -item.Payload.Length);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _activeSinkWrites);
+            }
         }
+
+        public void Dispose() => _directSinkGate.Dispose();
 
         internal void Verify()
         {
             if (Offered != Spec.Count || Accepted != Spec.Count || Completed != Spec.Count || Active != 0
-                || PeakActive > Workers || _outstandingBytes != 0 || SourceExhausted == 0
+                || PeakActive > Workers || PeakSinkWrites != 1 || _activeSinkWrites != 0
+                || _outstandingBytes != 0 || SourceExhausted == 0
                 || PeakOutstandingBytes > (long)(Spec.Capacity + Workers + 1) * (Spec.Payload ? 1_048_576 : 0))
                 throw new InvalidOperationException("Accounting or capacity invariant failed.");
             for (var i = 0; i < Spec.Count; i++)
