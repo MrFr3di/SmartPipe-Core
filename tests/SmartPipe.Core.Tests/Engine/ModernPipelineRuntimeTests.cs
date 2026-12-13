@@ -139,6 +139,7 @@ public class ModernPipelineRuntimeTests
         envelope.Should().NotBeNull();
         envelope!.TraceId.Should().Be(42);
         envelope.Attempt.Should().Be(0);
+        Assert.Equal(0, run.Metrics.ItemsRetried);
         envelope.Metadata.GetString("tenant").Should().Be("alpha");
         envelope.Lineage.Should().NotBeEmpty();
     }
@@ -809,6 +810,38 @@ public class ModernPipelineRuntimeTests
         result.IsSuccess.Should().BeFalse();
         result.Error!.Value.Category.Should().Be("Timeout");
         observer.Events.OfType<StageFailedEvent>().Single().Error.Category.Should().Be("Timeout");
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RetryMetrics_CountOnlyStartedInvocations(bool admitted, bool failCallback)
+    {
+        var transformer = new FlakyStageTransformer<int, int>(failuresBeforeSuccess: 1, value => value);
+        var run = PipelineBuilder.From(new EnvelopeSource<int>(1))
+            .Transform(transformer, new StageFailureOptions
+            {
+                Retry = new RetryPolicy(1, MinimalRetryDelay, onRetry: (_, _, _) =>
+                {
+                    if (failCallback)
+                        throw new InvalidOperationException("retry callback failed");
+                }),
+                Timeout = admitted ? new TimeoutPolicy { AttemptTimeout = TimeSpan.FromMinutes(1) } : null,
+            })
+            .WithRuntimeOptions(new PipelineRuntimeOptions
+            {
+                RetryBudget = admitted ? new RetryBudgetOptions(1, 0) : null,
+            })
+            .Run();
+
+        if (failCallback)
+            await Assert.ThrowsAsync<InvalidOperationException>(() => run.Completion);
+        else
+            await run.Completion;
+        Assert.Equal(failCallback ? 1 : 2, transformer.Calls);
+        Assert.Equal(transformer.Calls - 1, run.Metrics.ItemsRetried);
     }
 
     [Fact]

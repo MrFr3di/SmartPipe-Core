@@ -313,7 +313,7 @@ public sealed class StageExecutorTests
                 ct.ThrowIfCancellationRequested();
                 return ValueTask.CompletedTask;
             },
-            (_, _, _, _) => ValueTask.FromResult(failure));
+            (_, _, _, _, _) => ValueTask.FromResult(failure));
 
         await FluentActions.Awaiting(() => executor.ExecuteAsync(stage, envelope, runtimeCancellation.Token).AsTask())
             .Should().ThrowAsync<OperationCanceledException>();

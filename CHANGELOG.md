@@ -2,6 +2,9 @@
 
 ## [2.3.1] — Development
 
+- Preserve the original sink write exception when failure notification also fails. A distinct critical observer error follows the write error in an `AggregateException`. A failed write emits no success output.
+- Count retries at execution start. Cancelled delays, rejected admission and failing pre-start callbacks no longer inflate `ItemsRetried` or `smartpipe.items.retried`.
+- Exercise host shutdown with both queues full, an outstanding late attempt, a pending retry, a half-open probe and a blocked sink.
 - Use published 2.3.0 packages as the compatibility baseline and preserve release evidence.
 - Clarify HyperLogLog precision and incremental TTL cleanup. Correct the Cuckoo Filter citation.
 

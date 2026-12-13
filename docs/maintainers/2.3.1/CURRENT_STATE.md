@@ -17,10 +17,10 @@ Reviewed 2026-12-13. **GO for development. No release approval.**
   explicit publication and the [archive handoff](evidence.md) for each release.
   No one-time MINOR exception applies to this patch.
 - SP231-01. [Contract audit and decisions](contract-audit.md) cover C01–C17
-  and F01–F07. Keep F01 open until the RED probe passes with both causes
-  preserved. F07 requires combined qualification. No runtime fix is included.
+  and F01–F07 at the baseline. The follow-up below supersedes the
+  original decisions for F01 and F07.
 
-## Local verification
+## Baseline verification before runtime changes
 
 SDK 10.0.404, Linux, locked restore, Release build with warnings as errors,
 PostgreSQL 18.6. The regular suite passed 3,745 tests with zero skips.
@@ -30,3 +30,11 @@ the regular suite. Workflow structural and release validation tests passed.
 Local verification version `2.3.1-rc.1` only. Pack, graph, metadata,
 ownership (157 types) and release version checks passed for 20 package
 pairs. These results do not constitute a hosted 2.3.1 release run.
+
+## Runtime follow-up
+
+F01 now has an integrated regression test for sequential and parallel runs.
+F07 is part of the Linux and Windows Hosting matrix. It exposed F08, a
+counter increment before retry execution. The runtime now counts attempts
+at execution start. See the [follow-up evidence](contract-audit.md#follow-up-verification).
+Release validation and publication are separate decisions.

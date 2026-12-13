@@ -46,13 +46,13 @@ internal sealed class StageExecutor
         object,
         long,
         CancellationToken,
+        StageAttemptContext,
         ValueTask<TypedStageExecutionResult>> _executeStageAttemptAsync;
 
     private readonly bool _hasObservers;
     private readonly RunRetryBudget? _retryBudget;
     private readonly Func<ITypedPipelineStage, long, CancellationToken, ValueTask<AttemptAdmissionResult>>? _prepareAttemptAsync;
     private bool UsesAdmission => _retryBudget is not null || _prepareAttemptAsync is not null;
-    private readonly Func<ITypedPipelineStage, object, long, CancellationToken, StageAttemptAdmission?, ValueTask<TypedStageExecutionResult>>? _executeAdmittedAttemptAsync;
 
     public StageExecutor(
         string pipelineId,
@@ -84,10 +84,10 @@ internal sealed class StageExecutor
             object,
             long,
             CancellationToken,
+            StageAttemptContext,
             ValueTask<TypedStageExecutionResult>> executeStageAttemptAsync,
         Func<ValueTask>? stopCallbacksOnFaultAsync = null,
         RunRetryBudget? retryBudget = null,
-        Func<ITypedPipelineStage, object, long, CancellationToken, StageAttemptAdmission?, ValueTask<TypedStageExecutionResult>>? executeAdmittedAttemptAsync = null,
         Func<ITypedPipelineStage, long, CancellationToken, ValueTask<AttemptAdmissionResult>>? prepareAttemptAsync = null,
         bool hasObservers = true)
     {
@@ -95,7 +95,6 @@ internal sealed class StageExecutor
         _hasObservers = hasObservers;
         _retryBudget = retryBudget;
         _prepareAttemptAsync = prepareAttemptAsync;
-        _executeAdmittedAttemptAsync = executeAdmittedAttemptAsync;
         _pipelineId = pipelineId ?? throw new ArgumentNullException(nameof(pipelineId));
         _runId = runId ?? throw new ArgumentNullException(nameof(runId));
         _lineageMode = lineageMode;
@@ -128,10 +127,10 @@ internal sealed class StageExecutor
             var startedAtUtc = _clock.GetUtcNow();
             var startedTimestamp = _clock.GetTimestamp();
             if (breaker is not null)
-                return ExecuteDefaultLoopAsync(stage, current, ct, breaker, startedAtUtc, startedTimestamp);
+                return ExecuteDefaultLoopAsync(stage, current, ct, breaker, startedAtUtc, startedTimestamp, isRetry: false);
 
             var correlation = stage.GetCorrelation(current);
-            var execution = ExecuteAttemptWithNotificationsAsync(stage, current, startedTimestamp, correlation, ct, null);
+            var execution = ExecuteAttemptWithNotificationsAsync(stage, current, startedTimestamp, correlation, ct, default);
             if (!execution.IsCompletedSuccessfully)
                 return AwaitDefaultInitialAttemptAsync(stage, current, execution,
                     (startedAtUtc, startedTimestamp, correlation), ct);
@@ -170,12 +169,12 @@ internal sealed class StageExecutor
         if (!failure.ShouldRetry)
             return failure.Result;
         return await ExecuteDefaultLoopAsync(stage, failure.Envelope!, ct, null,
-            context.StartedAtUtc, context.StartedTimestamp).ConfigureAwait(false);
+            context.StartedAtUtc, context.StartedTimestamp, isRetry: true).ConfigureAwait(false);
     }
 
     private async ValueTask<StageExecutionResult> ExecuteDefaultLoopAsync(
         ITypedPipelineStage stage, object current, CancellationToken ct,
-        CircuitBreaker? breaker, DateTimeOffset stageStartedAtUtc, long stageStartedTimestamp)
+        CircuitBreaker? breaker, DateTimeOffset stageStartedAtUtc, long stageStartedTimestamp, bool isRetry)
     {
         while (true)
         {
@@ -190,7 +189,7 @@ internal sealed class StageExecutor
             try
             {
                 outcome = await ExecuteAttemptWithNotificationsAsync(stage, current, stageStartedTimestamp,
-                    correlation, ct, null).ConfigureAwait(false);
+                    correlation, ct, new StageAttemptContext(null, isRetry)).ConfigureAwait(false);
                 succeeded = outcome.IsSuccess || outcome.IsTerminalNonFailure;
                 transition = breakerPermit.RecordOutcome(succeeded);
             }
@@ -207,6 +206,7 @@ internal sealed class StageExecutor
             if (failure.ShouldRetry)
             {
                 current = failure.Envelope!;
+                isRetry = true;
                 continue;
             }
 
@@ -253,7 +253,7 @@ internal sealed class StageExecutor
                         await PublishRetryAttemptAsync(stage, retry.Current, retry.Outcome, retry.Error,
                             stage.GetCorrelation(current).Attempt, ct).ConfigureAwait(false);
                     outcome = await ExecuteAttemptWithNotificationsAsync(stage, current, stageStartedTimestamp,
-                        correlation, ct, admission).ConfigureAwait(false);
+                        correlation, ct, new StageAttemptContext(admission, retryInfo.HasValue)).ConfigureAwait(false);
                     succeeded = outcome.IsSuccess || outcome.IsTerminalNonFailure;
                     transition = breakerPermit.RecordOutcome(succeeded);
                 }
@@ -348,7 +348,7 @@ internal sealed class StageExecutor
 
     private ValueTask<TypedStageExecutionResult> ExecuteAttemptWithNotificationsAsync(
         ITypedPipelineStage stage, object current, long stageStartedTimestamp,
-        TypedStageCorrelation correlation, CancellationToken ct, StageAttemptAdmission? admission)
+        TypedStageCorrelation correlation, CancellationToken ct, StageAttemptContext attempt)
     {
         // Start failures remain outside invocation failure handling. The caller
         // owns the breaker permit even when the start notification fails.
@@ -357,19 +357,19 @@ internal sealed class StageExecutor
                 stage.StageId, stage.StageName, correlation.Attempt, _clock.GetUtcNow()), ct)
             : ValueTask.CompletedTask;
         if (!started.IsCompletedSuccessfully)
-            return ExecuteAfterStageStartedAsync(stage, current, stageStartedTimestamp, correlation, admission, started, ct);
+            return ExecuteAfterStageStartedAsync(stage, current, stageStartedTimestamp, correlation, attempt, started, ct);
         started.GetAwaiter().GetResult();
-        return InvokeStageAttemptAsync(stage, current, stageStartedTimestamp, correlation, admission, ct);
+        return InvokeStageAttemptAsync(stage, current, stageStartedTimestamp, correlation, attempt, ct);
     }
 
     private async ValueTask<TypedStageExecutionResult> ExecuteAfterStageStartedAsync(
         ITypedPipelineStage stage, object current, long stageStartedTimestamp,
-        TypedStageCorrelation correlation, StageAttemptAdmission? admission, ValueTask started, CancellationToken ct)
+        TypedStageCorrelation correlation, StageAttemptContext attempt, ValueTask started, CancellationToken ct)
     {
         await started.ConfigureAwait(false);
         try
         {
-            return await ExecuteAttemptCore(stage, current, stageStartedTimestamp, admission, ct).ConfigureAwait(false);
+            return await _executeStageAttemptAsync(stage, current, stageStartedTimestamp, ct, attempt).ConfigureAwait(false);
         }
         catch (Exception error)
         {
@@ -379,11 +379,11 @@ internal sealed class StageExecutor
 
     private ValueTask<TypedStageExecutionResult> InvokeStageAttemptAsync(
         ITypedPipelineStage stage, object current, long stageStartedTimestamp,
-        TypedStageCorrelation correlation, StageAttemptAdmission? admission, CancellationToken ct)
+        TypedStageCorrelation correlation, StageAttemptContext attempt, CancellationToken ct)
     {
         try
         {
-            var execution = ExecuteAttemptCore(stage, current, stageStartedTimestamp, admission, ct);
+            var execution = _executeStageAttemptAsync(stage, current, stageStartedTimestamp, ct, attempt);
             if (execution.IsCompletedSuccessfully)
                 return ValueTask.FromResult(execution.GetAwaiter().GetResult());
             return AwaitStageAttemptAsync(execution, stage, correlation, ct);
@@ -393,12 +393,6 @@ internal sealed class StageExecutor
             return EmitInvocationFailureAsync(stage, correlation, error, ct);
         }
     }
-
-    private ValueTask<TypedStageExecutionResult> ExecuteAttemptCore(ITypedPipelineStage stage,
-        object current, long stageStartedTimestamp, StageAttemptAdmission? admission, CancellationToken ct) =>
-        admission is null
-            ? _executeStageAttemptAsync(stage, current, stageStartedTimestamp, ct)
-            : _executeAdmittedAttemptAsync!(stage, current, stageStartedTimestamp, ct, admission);
 
     private async ValueTask<TypedStageExecutionResult> AwaitStageAttemptAsync(ValueTask<TypedStageExecutionResult> execution,
         ITypedPipelineStage stage, TypedStageCorrelation correlation, CancellationToken ct)

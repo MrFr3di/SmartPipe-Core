@@ -32,7 +32,10 @@ Snapshot fields include:
 - `ItemsDropped`
 - `OutputItemsDropped`
 - `ObserverEventsDropped`
-- `ItemsRetried`
+- `ItemsRetried` counts retry executions started by this run. A scheduled retry
+  cancelled during backoff or rejected before invocation contributes zero.
+  The same rule applies to `smartpipe.items.retried`. Use `RetryScheduledEvent`
+  to observe planned retries.
 - `ItemsDeadLettered`
 - `InputQueueDepth`
 - `OutputQueueDepth`

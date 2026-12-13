@@ -378,6 +378,12 @@ retried into the open breaker.
 For sink-backed pipelines, a success output means both transform processing and
 the sink write completed successfully. The runtime writes the sink first and
 emits `PipelineResult.Success` only after the sink write returns successfully.
+If reporting a write failure throws a distinct critical observer exception,
+the write error is first in the resulting `AggregateException` and the
+notification error follows it. A repeated instance of the write error or
+cancellation of the notification with the requested dispatch token preserves
+the original exception alone. No write is replayed by this error handling.
+A failed sink may already have produced an external side effect.
 
 `StageResult.Filtered()` is a non-failure terminal state: it does not call the
 sink, does not increment failed metrics, and does not write dead-letter records.

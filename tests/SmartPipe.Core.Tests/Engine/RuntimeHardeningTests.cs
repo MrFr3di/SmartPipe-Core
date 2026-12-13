@@ -85,7 +85,7 @@ public sealed class RuntimeHardeningTests
             (pipelineEvent, _) => pipelineEvent is StageStartedEvent
                 ? ValueTask.FromException(new InvalidOperationException("observer failed"))
                 : ValueTask.CompletedTask,
-            (_, _, _, _) => throw new InvalidOperationException("stage must not run"));
+            (_, _, _, _, _) => throw new InvalidOperationException("stage must not run"));
 
         var act = () => executor
             .ExecuteAsync(stage, ProcessingEnvelope<int>.Create(1), CancellationToken.None)

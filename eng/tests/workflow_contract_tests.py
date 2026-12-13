@@ -1464,6 +1464,10 @@ def validate(documents: dict[str, dict]) -> None:
     require("--filter-class SmartPipe.Extensions.Hosting.Tests.Integration.GenericHostIntegrationTests"
             in integration_run,
             "Hosting OS matrix must run the real Generic Host integration tests.")
+    combined_run = str(named_step(hosting_steps, "Combined shutdown under load").get("run", ""))
+    require("--filter-class SmartPipe.Extensions.Hosting.Tests.Integration.CombinedShutdownTests"
+            in combined_run and "--minimum-expected-tests 1" in combined_run,
+            "Hosting OS matrix must qualify combined shutdown.")
     windows = ci["jobs"].get("json-file-windows")
     require(isinstance(windows, dict), "CI must define the Windows JSON lane.")
     require_runner_expression(windows, CI_WINDOWS_RUNNER, "Windows JSON lane")

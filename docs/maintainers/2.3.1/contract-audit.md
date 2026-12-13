@@ -30,7 +30,7 @@ not execution of individual unit tests. PASS is scoped to the listed behavior.
 
 ## Findings and change gate
 
-- **F01 — FAIL, FIX next.** From a clean tree apply `git apply docs/maintainers/2.3.1/F01.patch`.
+- **F01 — FAIL, FIX next.** To reproduce on the pre-fix commit `e29347e`, apply `git apply docs/maintainers/2.3.1/F01.patch`.
   Run `dotnet test --project tests/SmartPipe.Core.Tests -c Release -- --filter-method '*SinkFault_RemainsPrimary_WhenFailureObserverThrows'`.
   The isolated run built cleanly and failed 1/1 with exit 2. Expected
   `sink boom`, actual `secondary observer failure`. The observer throws only
@@ -68,3 +68,35 @@ not execution of individual unit tests. PASS is scoped to the listed behavior.
   and cancelled work, ensure no extra write, join all workers, release
   leases and dispose the scope once. Run on Linux and Windows before
   claiming combined qualification. No production change without a failing case.
+
+## Follow-up verification
+
+These observations supersede the corresponding baseline decisions above.
+
+- **F01 / C10 — FIX.** The original probe failed with the observer message.
+  `SinkExecutor.WriteAsync` now preserves the sink exception first and a
+  distinct notification exception second. The integrated
+  `SinkFault_RemainsPrimary_WhenFailureObserverThrows` checks both object
+  identities, one write, no successful output and a faulted run for one
+  and two workers. `SinkFailure_CancelledOrRethrownNotification_PreservesSingleCause`
+  covers cancellation and rethrow of the same error.
+- **F07 / C03, C05–C10, C12–C13 — TEST.** Hosting's
+  `Integration/CombinedShutdownTests.cs` uses five workers and capacity-one
+  queues. Item 1 completes. Item 2 holds the sink. Item 3 times out and
+  stays detached. Item 4 reserves the only retry token. Item 5 opens the
+  breaker and item 6 holds the half-open probe. Item 7 fills the input
+  queue. Item 8 cannot enter. Advancing the injected clock through the
+  drain timeout cancels the sink and probe. Scope disposal must wait for
+  the late attempt. Expected totals are seven accepted, one processed,
+  six unfinished at abort, zero drops and no repeated write. Dedicated
+  C06–C08 tests still check internal lease counts. The host test checks
+  externally visible outcomes and lifetime ordering.
+- **F08 / C06, C15 — FAIL → FIX.** The first F07 run reported
+  `ItemsRetried = 1` while the retry was still waiting. The XML contract
+  in `SmartPipeMetrics.cs` says attempts made. `EmitRetryScheduledAsync`
+  incremented the counter before waiting. `StageExecutor` now carries a
+  stage-local retry flag through admission to
+  `TypedPipelineRuntime.MarkExecutionStarted`. This avoids counting incoming
+  envelope attempt numbers. `RetryMetrics_CountOnlyStartedInvocations` covers
+  successful retry and callback failure on both execution paths. F07 verifies
+  cancellation during backoff.
