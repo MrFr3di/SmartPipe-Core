@@ -59,15 +59,44 @@ Mathematical correctness of an established method is not evidence that a specifi
  
 These may remain mathematical research in Mathlab. They do not address a proven required SmartPipe use case in this plan. No speculative experiment required to complete SPX-26. If future user demand or profiling identifies a specific deficiency, require a separate scoped decision; do not automatically reopen R1.
 
-## 4. CURRENT_STATE
+## 4. SPX-00 acceptance — 2026-12-13
 
-Last verified prior plan HEAD: 1a54a3e6ba2132015c549b63184d52eead321911.
+Exact accepted infrastructure head: [d73844adae800550de1c09ecea759d26606e7683](https://github.com/MrFr3di/SmartPipe-Core/commit/d73844adae800550de1c09ecea759d26606e7683), [push CI 49034916130](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49034916130) completed SUCCESS. 15 successful jobs, one intentionally skipped duplicate PostgreSQL matrix (actual PostgreSQL 17.11 and 18.6 separate jobs succeeded). Linux producer 150827397741, Windows replay 150831680398, exact head/scope 150827353729, documentation 150827397615, Windows baseline 150827397630, PostgreSQL package consumers 150831680369, both health concurrency jobs succeeded. Current-mode release-only/PR-only steps were not required and were skipped as designed. No CodeQL or Dependency Review on experimental push. Main stable release unchanged. Available original release artifact 16620638226, experiment package artifact 16643182743, Windows report 16643807057, PostgreSQL consumers 16643136734, docs preview 16642516703. Availability and job conclusions verified; ZIP contents not independently downloaded/rehashed in this pass. ACCEPT SPX-00.
+
+## 5. SPX-01 practical baseline — implemented harness, pending measured qualification
+
+Existing RuntimeIoAllocationBenchmarks and RuntimeResilienceControlBenchmarks provide detailed historical runtime/resilience coverage, not a 2.3.0 matched engine or variable-size payload comparison. Reuse existing BenchmarkDotNet project/entrypoint; add only SpxPracticalBaseline.cs and an opt-in diagnostic invocation. No production change, dependency change, new package, framework, or scheduler. Dataflow is part of the .NET 10 shared framework (Microsoft Learn Dataflow overview). Compare one-stage sink-backed semantic subset, not the entire SmartPipe feature set.
+
+| Workload | Offered/accepted/committed | Workers | Input capacity | Work |
+| --- | ---: | ---: | ---: | --- |
+| cheap | 10000 | 4 | 128 | Value +1, verified sink |
+| payload16 | 512 | 4 | 16 | Every fourth payload 1 MiB, others 1 KiB; lazy allocation and fill; 2 ms simulated sink delay |
+| payload128 | 512 | 4 | 128 | Exactly the same input/work as payload16 |
+| io | 250 | 4 | 128 | 2 ms simulated provider per attempt, transient first-attempt failure for IDs divisible by 5, one retry after 1 ms, exactly 300 attempts |
+
+Methods: SmartPipe source, SmartPipe.Core exact NuGet [2.3.0] in a separately restored project with the identical harness source and Logging.Abstractions [10.0.12], direct bounded Channels, TPL Dataflow ActionBlock. Source project retains locked restore; isolated published restore uses official NuGet source and new isolated cache, generates and replays its lock, records downloaded nupkg SHA256, actual Core assembly SHA256 and harness hashes. Both use SDK 10.0.404. No publication. No network used by simulated workload. Bare Channels and Dataflow do not include full SmartPipe lifecycle, diagnostics, lineage, failure reporting, or policy semantics: matched workload only. Dataflow capacity includes executing items, hence input capacity + 4; same maximum accepted unfinished count, not the same instantaneous input queue guarantee. No universal superiority claim.
+
+Every successful run verifies ID, transformed value, payload length and endpoint bytes, one commit per ID, exact offered/accepted/completed counts, per-ID attempt count, active attempts zero at end and <=4, logical outstanding bytes zero after completion, and loose capacity+workers+one pending item payload upper bound. SmartPipe checks actual metrics and terminal state; any unexpected output fails. Deterministic input rule rather than RNG; no timing-sensitive failure injection. Cancellation is a separate SmartPipe source/published cooperative blocked-provider control, no performance ratio, no retries, zero commits/active attempts after Cancelled. Accepted count from source resumption is exact on successful lossless runs, conservative observation on cancelled runs, not a runtime accepted metric.
+
+Each timing process warms up once then runs one measured invocation; three fresh processes per method/workload in rotated order (48 timing reports); no concurrent benchmark methods. Whole-invocation elapsed, CPU, allocations, per-item source emission to successful sink completion ticks, nearest-rank p95/p99, source-exhaustion-to-completion/disposal time, offered-to-commit logical outstanding payload (includes materialized pending producer and active work; not exact queue bytes or physical memory). Eight separate memory-only fresh process runs sample managed heap estimate (GC.GetTotalMemory(false)) and working set (RSS approximation) about every 10 ms; sampling can miss peaks, includes process overhead, not memory caps or exact retained heap. Timing from memory runs is not used in performance comparisons. One cold memory diagnostic per pair is screening only. No timing threshold on hosted CI. Dedicated-host repeated paired runs required for promotion. Existing historical BDN results are not current measurements.
+
+CI appends one diagnostics job to existing branch-only workflow. Raw JSON, environment, independent coverage/accounting/percentile recomputation, lock and SHA files, summary uploaded as spx-practical-baseline. Expected 48 timing + 8 memory + 2 cancellation reports. Build and all existing validation gates still required. No SPX-02 implementation until actual data is reviewed. If hosted results are noisy, use actual payload evidence for motivation and obtain controlled hardware data before claiming a performance advantage. If compilation/restore/run fails, diagnose rather than changing workload expectations or weakening gates.
+
+Run locally after existing locked Release build:
+```bash
+dotnet run --project benchmarks/SmartPipe.Benchmarks/SmartPipe.Benchmarks.csproj -c Release --no-build -- --spx-baseline source payload128 timing artifacts/spx-baseline/local.json
+```
+Other engine labels channels/dataflow use source benchmark executable; published label is reserved for the isolated package build in workflow. Local memory and timing runs are separate. No .NET SDK or GitHub network available in assistant local container; hosted validation is the executable qualification.
+
+## 6. CURRENT_STATE
+
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
-Current slice: plan-only revision, SPX-00 pending.
+Last accepted slice: SPX-00, exact head d73844adae800550de1c09ecea759d26606e7683, CI 49034916130 SUCCESS.
+Current slice: SPX-01 harness implementation; exact-head results pending at commit creation.
 Open PR: no experimental PR at last verified state.
-Last CI: stable main CI 48980338851 success; no exact-head experimental CI verified.
-Acceptance: plan narrowed; no implementation, tests, benchmark or performance claims accepted.
-Known blockers: experimental automatic CI absent; independent baseline measurements absent.
-Next allowed action: SPX-00.
-Last updated from repository: 2026-12-12.
+Last CI: SPX-00 SUCCESS; SPX-01 must qualify its actual new head.
+Acceptance: SPX-01 HOLD until hosted results and baseline evidence are checked. No measured improvement asserted.
+Known blockers: actual comparative data and controlled-host performance qualification pending.
+Next allowed action: verify SPX-01 exact-head CI and evidence, repair if needed, then select SPX-02 based on actual workload.
+Last updated from repository: 2026-12-13.
