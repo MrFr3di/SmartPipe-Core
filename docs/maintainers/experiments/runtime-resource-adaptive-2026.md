@@ -88,15 +88,40 @@ dotnet run --project benchmarks/SmartPipe.Benchmarks/SmartPipe.Benchmarks.csproj
 ```
 Other engine labels channels/dataflow use source benchmark executable; published label is reserved for the isolated package build in workflow. Local memory and timing runs are separate. No .NET SDK or GitHub network available in assistant local container; hosted validation is the executable qualification.
 
-## 6. CURRENT_STATE
+## 6. SPX-01 hosted evidence and corrected comparison — 2026-12-13
+
+Exact diagnostic head d4b74bc2805d200d2bb8f86f161679ed13eb1428, [CI 49085780563](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49085780563): 16 successful jobs, one intentionally skipped duplicate PostgreSQL matrix. Original [diagnostic job 150990811256](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49085780563/job/150990811256) reports verification of 48 timing, 8 memory, 2 cancellation reports. Artifact 16664890132, 526821 bytes, upload digest a151216830209f79251f27eefd9c5c25024dc4adb2a8af56206b39788aa753cd, actual retention 7 days. Read the original job log summary; ZIP not independently downloaded/rehashed. SPX-01 baseline collection accepted for screening and within-engine queue-size comparison. Controlled-host promotion gate remains open.
+
+Timing medians, source / published / Channels / Dataflow, respectively:
+
+| Workload | Items/s | p99 (ms) |
+| --- | --- | --- |
+| cheap | 152597 / 153845 / 1708964 / 1403213 | 2.164 / 2.341 / 0.101 / 0.110 |
+| payload16 | 467.74 / 468.35 / 1858.57 / 1864.28 | 46.532 / 46.738 / 13.447 / 13.240 |
+| payload128 | 462.84 / 463.46 / 1874.56 / 1861.80 | 290.636 / 292.342 / 73.858 / 73.330 |
+| io | 1428.58 / 1433.97 / 1454.62 / 1457.58 | 94.844 / 96.026 / 95.194 / 94.175 |
+
+Source peak outstanding payload bytes 6306816 vs 35752960 (capacity16 vs capacity128); sampled heap 15193816 vs 72706872; sampled working set 66891776 vs 123727872. Published independently exhibits the same logical outstanding bytes. Lowering count capacity reduces outstanding payload by 82.4%, with no observed throughput penalty in this specific workload. Memory estimates are single sampled runs, not exact retained heap or a general memory guarantee. GO for narrow internal weighted input primitive.
+
+Important independent source-review correction: SinkExecutor<TOutput> uses SemaphoreSlim(1,1) and awaits each sink write under that gate. Original direct Channels/Dataflow workloads allowed four concurrent sink writes, so their payload throughput/p99 are NOT semantically equivalent to SmartPipe. Cheap and io also have different sink admission semantics even with synchronous sink. Do not rank engine overhead from these comparisons. Correct the harness by matching a single physical sink writer for the direct methods and independently asserting peakConcurrentSinkWrites == 1 for every successful timing/memory report. Preserve original evidence; repeat all workloads. Do not change runtime sink ownership or expose concurrent sink writes as part of this experiment.
+
+## 7. SPX-02A — internal weighted queue qualification
+
+Implement internal WeightedInputQueue<T> only, no runtime wiring or public API in this slice. Reuse a single bounded BCL Channel<Entry>, not a second queue or replacement executor. Entry is a value record containing payload and positive long weight. One producer in flight, multiple consumers, Wait semantics only. Reject nonpositive and oversized weight immediately; overlapping producer calls reject explicitly. Under one ordinary Lock, check weight <= limit - reserved, TryWrite and add weight; TryRead and subtract the exact stored weight under the same lock. No observer/estimator callbacks under the gate, no synchronous channel continuations. A single lazily allocated asynchronous change signal covers count/weight pressure, read and completion; a cancelled writer clears its registration. Close wakes pending writes; accepted entries remain readable. After closing and joining consumers, DiscardRemaining releases accounting for abandoned entries without disposing caller payload. Limit is on queued weight only; no source prefetch, materialized pending producer, active work, outputs, observers, detached attempts or heap/RSS bound. Cancellation may lose a race to successful enqueue; a successful write is accepted and a failed/cancelled write consumes no weight. Long.MaxValue handled by subtraction, not unchecked addition before comparison.
+
+Qualification: 14 test cases covering independent count/weight limit, invalid configuration/weight, overflow boundary, pre-cancelled and blocked cancellation, concurrent writer rejection, close and fault/abandonment, 128 cancel/dequeue races, 2000 unique IDs with four readers, three deterministic FIFO/count/weight reference-model configurations. CI explicitly invokes WeightedInputQueueTests with minimum 14 and retains all existing Linux/Windows checks. Corrected baseline verifies sink serialization in the C# ledger and Python evidence gate. Actual test/measurement results pending on new head; no claims of runtime benefit or full feature completion.
+
+Next SPX-02B only after accepted 02A tests and corrected comparison: determine typed estimator registration/snapshot contract, integrate once in existing producer/worker parallel Wait path (disabled path unchanged), define explicit unsupported settings and oversize/fault semantics, ensure supervisor cleanup and exact dequeue release. Add runtime integration tests and weighted-vs-count-only workload (fixed count cap, predeclared weight budget, same serialized sink and offered workload), validate benefit on controlled host before promotion. No API/package changes in 02A.
+
+## 8. CURRENT_STATE
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
-Last accepted slice: SPX-00, exact head d73844adae800550de1c09ecea759d26606e7683, CI 49034916130 SUCCESS.
-Current slice: SPX-01 harness implementation; exact-head results pending at commit creation.
+Last accepted slice: SPX-01 screening baseline on d4b74bc2805d200d2bb8f86f161679ed13eb1428, CI 49085780563 SUCCESS, cross-engine comparison correction required as above.
+Current slice: SPX-02A internal queue and baseline sink correction, pending exact-head CI.
 Open PR: no experimental PR at last verified state.
-Last CI: SPX-00 SUCCESS; SPX-01 must qualify its actual new head.
-Acceptance: SPX-01 HOLD until hosted results and baseline evidence are checked. No measured improvement asserted.
-Known blockers: actual comparative data and controlled-host performance qualification pending.
-Next allowed action: verify SPX-01 exact-head CI and evidence, repair if needed, then select SPX-02 based on actual workload.
+Last CI: 49085780563 SUCCESS, new head requires qualification.
+Acceptance: SPX-02A HOLD; no runtime wiring or public API, no measured weighted benefit.
+Known blockers: new tests and corrected cross-engine data pending; controlled host qualification not done; independent ZIP verification not done.
+Next allowed action: review exact-head 02A results and corrected diagnostic evidence; if accepted, implement 02B.
 Last updated from repository: 2026-12-13.
