@@ -61,11 +61,13 @@ public sealed class SharedResourceLimiterTests
         }
     }
 
-    [Fact]
-    public async Task DetachedTimeoutKeepsSharedPermitUntilPhysicalCompletion()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DetachedTimeoutKeepsSharedPermitUntilPhysicalCompletion(bool lateFault)
     {
         using var limit = new SemaphoreSlim(1, 1);
-        var provider = new ControlledProvider();
+        var provider = new ControlledProvider(faultFirst: lateFault);
         var clock = new AdmissionTestTimeProvider();
         var firstStage = new ResourceTransformer(provider, limit);
         var secondStage = new ResourceTransformer(provider, limit);
@@ -77,8 +79,12 @@ public sealed class SharedResourceLimiterTests
             await provider.Entered(0).WaitAsync(Deadline);
             await clock.WaitForTimerAsync(TimeSpan.FromSeconds(1));
             clock.Advance(TimeSpan.FromSeconds(1));
-            await Assert.ThrowsAsync<TimeoutException>(() => first.Completion.WaitAsync(Deadline));
+            var error = await Assert.ThrowsAsync<TimeoutException>(() => first.Completion.WaitAsync(Deadline));
+            Assert.Contains("Late stage attempt", error.Message, StringComparison.Ordinal);
             Assert.Equal(PipelineRunState.Faulted, first.State);
+            var timeoutOutput = await first.Outputs.ReadAsync().AsTask().WaitAsync(Deadline);
+            Assert.False(timeoutOutput.Result.IsSuccess);
+            Assert.False(first.Outputs.TryRead(out _));
             Assert.Equal(1, provider.Active);
             Assert.Equal(0, limit.CurrentCount);
 
@@ -149,6 +155,49 @@ public sealed class SharedResourceLimiterTests
     }
 
     [Fact]
+    public async Task AttemptTimeoutWhileWaitingDoesNotStartProviderOrReleaseForeignPermit()
+    {
+        using var limit = new SemaphoreSlim(1, 1);
+        var provider = new ControlledProvider();
+        var clock = new AdmissionTestTimeProvider();
+        var secondStage = new ResourceTransformer(provider, limit);
+        PipelineRun<int>? first = null;
+        PipelineRun<int>? second = null;
+        try
+        {
+            first = await StartAsync(0, new ResourceTransformer(provider, limit));
+            await provider.Entered(0).WaitAsync(Deadline);
+            second = await StartAsync(1, secondStage, clock,
+                attemptTimeout: TimeSpan.FromSeconds(1));
+            await secondStage.Waiting.Task.WaitAsync(Deadline);
+            await clock.WaitForTimerAsync(TimeSpan.FromSeconds(1));
+            clock.Advance(TimeSpan.FromSeconds(1));
+
+            await second.Completion.WaitAsync(Deadline);
+            Assert.Equal(PipelineRunState.Completed, second.State);
+            var failure = await second.Outputs.ReadAsync().AsTask().WaitAsync(Deadline);
+            Assert.False(failure.Result.IsSuccess);
+            Assert.False(second.Outputs.TryRead(out _));
+            Assert.Equal(0, provider.Calls(1));
+            Assert.Equal(1, provider.Active);
+            Assert.Equal(0, limit.CurrentCount);
+            Assert.Equal(1, secondStage.Disposals);
+
+            provider.Release(0);
+            await first.Completion.WaitAsync(Deadline);
+            await AssertSuccessAsync(first, 0);
+            Assert.Equal(1, provider.PeakActive);
+            Assert.Equal(0, provider.Active);
+            Assert.Equal(1, limit.CurrentCount);
+        }
+        finally
+        {
+            provider.ReleaseAll();
+            await DisposeRunsAsync(first, second);
+        }
+    }
+
+    [Fact]
     public async Task ProviderFaultReleasesPermitAndWaitingRunCompletes()
     {
         using var limit = new SemaphoreSlim(1, 1);
@@ -184,7 +233,7 @@ public sealed class SharedResourceLimiterTests
     }
 
     private static Task<PipelineRun<int>> StartAsync(int id, ResourceTransformer stage,
-        TimeProvider? clock = null, bool detach = false) =>
+        TimeProvider? clock = null, bool detach = false, TimeSpan? attemptTimeout = null) =>
         PipelineDefinitionBuilder.From(new PipelineKey($"shared-resource-{id}"),
                 PipelineComponent.RuntimeOwned<IPipelineSource<int>>((_, _) =>
                     ValueTask.FromResult<IPipelineSource<int>>(new SingleRequest(id))))
@@ -200,11 +249,13 @@ public sealed class SharedResourceLimiterTests
                     ValueTask.FromResult<IPipelineTransformer<int, int>>(stage)),
                 new StageFailureOptions
                 {
+                    Retry = null,
                     OnPermanentFailure = FailureAction.EmitFailureResult,
                     OnRetryExhausted = FailureAction.EmitFailureResult,
                     Timeout = new TimeoutPolicy
                     {
-                        AttemptTimeout = detach ? TimeSpan.FromSeconds(1) : TimeSpan.FromMinutes(1),
+                        AttemptTimeout = attemptTimeout ?? (detach ? TimeSpan.FromSeconds(1) : TimeSpan.FromMinutes(1)),
+                        CancellationGracePeriod = Timeout.InfiniteTimeSpan,
                         RetryMode = detach ? TimeoutRetryMode.DetachWithoutRetry : TimeoutRetryMode.CooperativeOnly,
                         LateAttemptFinalizationTimeout = detach ? TimeSpan.Zero : Timeout.InfiniteTimeSpan,
                     },
