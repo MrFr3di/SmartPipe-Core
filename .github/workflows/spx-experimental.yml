@@ -370,6 +370,14 @@ jobs:
           dotnet restore benchmarks/SmartPipe.Benchmarks/SmartPipe.Benchmarks.csproj --locked-mode -p:DisableImplicitLibraryPacksFolder=true
           dotnet build benchmarks/SmartPipe.Benchmarks/SmartPipe.Benchmarks.csproj -c Release --no-restore -warnaserror
 
+      - name: Qualify weighted input queue invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet restore tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj --locked-mode -p:DisableImplicitLibraryPacksFolder=true
+          dotnet build tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj -c Release --no-restore -warnaserror
+          dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj -c Release --no-build --filter-class SmartPipe.Core.Tests.Engine.WeightedInputQueueTests --minimum-expected-tests 14
+
       - name: Build identical workload against published 2.3.0
         shell: bash
         run: |
@@ -469,6 +477,8 @@ jobs:
                           raise ValueError("Mislabeled timing evidence")
                       if (result["offered"], result["accepted"], result["completed"], result["attempts"], result["dropped"], result["failed"]) != (count, count, count, count + (50 if scenario == "io" else 0), 0, 0):
                           raise ValueError("Incorrect accounting")
+                      if result["peakConcurrentSinkWrites"] != 1:
+                          raise ValueError("Non-equivalent sink concurrency")
                       ticks = result["latencyTicks"]
                       if len(ticks) != count or min(ticks) < 0 or row["stopwatchFrequency"] <= 0:
                           raise ValueError("Missing or invalid per-item latency")
@@ -489,7 +499,7 @@ jobs:
               for engine in engines:
                   row = json.loads((root / f"memory-{scenario}-{engine}-0.json").read_text())
                   result = row["result"]
-                  if row["engine"] != engine or row["scenario"] != scenario or row["mode"] != "memory" or result["completed"] != counts[scenario] or result["memorySamples"] < 1:
+                  if row["engine"] != engine or row["scenario"] != scenario or row["mode"] != "memory" or result["completed"] != counts[scenario] or result["memorySamples"] < 1 or result["peakConcurrentSinkWrites"] != 1:
                       raise ValueError("Invalid memory evidence")
                   memory.append({"scenario": scenario, "engine": engine,
                                  **{key: result[key] for key in ("peakOutstandingPayloadBytes", "sampledManagedHeapBytes", "sampledWorkingSetBytes", "memorySamples")}})
@@ -510,4 +520,4 @@ jobs:
           name: spx-practical-baseline
           path: artifacts/spx-baseline
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
