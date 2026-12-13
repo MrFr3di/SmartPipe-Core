@@ -321,3 +321,158 @@ jobs:
           path: docs/_site
           if-no-files-found: error
           retention-days: 7
+
+  baseline-diagnostics:
+    name: SPX practical baseline diagnostics (Linux)
+    needs: scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Build source benchmark with locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          dotnet restore benchmarks/SmartPipe.Benchmarks/SmartPipe.Benchmarks.csproj --locked-mode -p:DisableImplicitLibraryPacksFolder=true
+          dotnet build benchmarks/SmartPipe.Benchmarks/SmartPipe.Benchmarks.csproj -c Release --no-restore -warnaserror
+
+      - name: Build identical workload against published 2.3.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          published="$RUNNER_TEMP/spx-published"
+          mkdir -p "$published" artifacts/spx-baseline
+          cp benchmarks/SmartPipe.Benchmarks/SpxPracticalBaseline.cs "$published/"
+          cp global.json "$published/"
+          cat > "$published/Published.csproj" <<'EOF'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>net10.0</TargetFramework>
+              <ImplicitUsings>enable</ImplicitUsings>
+              <Nullable>enable</Nullable>
+              <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+              <NuGetAudit>true</NuGetAudit>
+              <NuGetAuditMode>all</NuGetAuditMode>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="SmartPipe.Core" Version="[2.3.0]" />
+              <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="[10.0.12]" />
+            </ItemGroup>
+          </Project>
+          EOF
+          cat > "$published/Program.cs" <<'EOF'
+          using SmartPipe.Benchmarks;
+          if (args is not ["--spx-baseline", var engine, var scenario, var mode, var path])
+              throw new ArgumentException("Expected --spx-baseline engine scenario mode path.");
+          await SpxPracticalBaseline.WriteAsync(engine, scenario, mode, path);
+          EOF
+          dotnet restore "$published/Published.csproj" --use-lock-file --source https://api.nuget.org/v3/index.json -p:DisableImplicitLibraryPacksFolder=true
+          dotnet restore "$published/Published.csproj" --locked-mode --source https://api.nuget.org/v3/index.json -p:DisableImplicitLibraryPacksFolder=true
+          dotnet build "$published/Published.csproj" -c Release --no-restore -warnaserror
+          cp "$published/packages.lock.json" artifacts/spx-baseline/published-packages.lock.json
+          sha256sum "$NUGET_PACKAGES/smartpipe.core/2.3.0/smartpipe.core.2.3.0.nupkg" > artifacts/spx-baseline/published-package-sha256.txt
+          sha256sum benchmarks/SmartPipe.Benchmarks/SpxPracticalBaseline.cs "$published/SpxPracticalBaseline.cs" > artifacts/spx-baseline/harness-sha256.txt
+          git rev-parse HEAD > artifacts/spx-baseline/head.txt
+          dotnet --info > artifacts/spx-baseline/dotnet-info.txt
+          lscpu > artifacts/spx-baseline/cpu.txt
+          git diff --exit-code
+
+      - name: Run matched practical workloads in separate processes
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_dll="benchmarks/SmartPipe.Benchmarks/bin/Release/net10.0/SmartPipe.Benchmarks.dll"
+          published_dll="$RUNNER_TEMP/spx-published/bin/Release/net10.0/Published.dll"
+          out="artifacts/spx-baseline"
+          engines=(source published channels dataflow)
+          invoke() {
+            local engine="$1" scenario="$2" mode="$3" suffix="$4" dll="$source_dll"
+            if [[ "$engine" == published ]]; then dll="$published_dll"; fi
+            dotnet "$dll" --spx-baseline "$engine" "$scenario" "$mode" "$out/$mode-$scenario-$engine-$suffix.json"
+          }
+          # Rotate the execution order between repeats. One warmup in each
+          # timing process; do not treat hosted runner variation as a speed gate.
+          for scenario in cheap payload16 payload128 io; do
+            for repetition in 0 1 2; do
+              for index in 0 1 2 3; do
+                engine="${engines[$(((index+repetition)%4))]}"
+                invoke "$engine" "$scenario" timing "$repetition"
+              done
+            done
+          done
+          for scenario in payload16 payload128; do
+            for engine in "${engines[@]}"; do
+              invoke "$engine" "$scenario" memory 0
+            done
+          done
+          for engine in source published; do
+            invoke "$engine" io cancel 0
+          done
+
+      - name: Verify evidence coverage and summarize diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          import pathlib
+          import statistics
+
+          root = pathlib.Path("artifacts/spx-baseline")
+          engines = ("source", "published", "channels", "dataflow")
+          counts = {"cheap": 10000, "payload16": 512, "payload128": 512, "io": 250}
+          rows = []
+          for scenario, count in counts.items():
+              for engine in engines:
+                  group = [json.loads((root / f"timing-{scenario}-{engine}-{i}.json").read_text()) for i in range(3)]
+                  for row in group:
+                      result = row["result"]
+                      if row["engine"] != engine or row["scenario"] != scenario or row["mode"] != "timing":
+                          raise ValueError("Mislabeled timing evidence")
+                      if (result["offered"], result["accepted"], result["completed"], result["attempts"], result["dropped"], result["failed"]) != (count, count, count, count + (50 if scenario == "io" else 0), 0, 0):
+                          raise ValueError("Incorrect accounting")
+                      if len(result["latencyTicks"]) != count:
+                          raise ValueError("Missing per-item latency")
+                  results = [r["result"] for r in group]
+                  rows.append({"scenario": scenario, "engine": engine,
+                               **{key: statistics.median(r[key] for r in results)
+                                  for key in ("completedPerSecond", "p95Microseconds", "p99Microseconds", "allocatedBytes", "cpuMs", "drainAfterSourceExhaustedMs", "peakOutstandingPayloadBytes")}})
+          memory = []
+          for scenario in ("payload16", "payload128"):
+              for engine in engines:
+                  row = json.loads((root / f"memory-{scenario}-{engine}-0.json").read_text())
+                  result = row["result"]
+                  if row["engine"] != engine or row["scenario"] != scenario or row["mode"] != "memory" or result["completed"] != counts[scenario] or result["memorySamples"] < 1:
+                      raise ValueError("Invalid memory evidence")
+                  memory.append({"scenario": scenario, "engine": engine,
+                                 **{key: result[key] for key in ("peakOutstandingPayloadBytes", "sampledManagedHeapBytes", "sampledWorkingSetBytes", "memorySamples")}})
+          for engine in ("source", "published"):
+              row = json.loads((root / f"cancel-io-{engine}-0.json").read_text())
+              result = row["result"]
+              if row["engine"] != engine or row["scenario"] != "io" or row["mode"] != "cancel" or result["state"] != "Cancelled" or result["activeAfterCompletion"] != 0 or result["completed"] != 0:
+                  raise ValueError("Invalid cancellation evidence")
+          (root / "summary.json").write_text(json.dumps({"timing": rows, "memory": memory}, indent=2) + "\n")
+          print("Verified 48 timing, 8 memory and 2 cooperative cancellation reports.")
+          print(json.dumps({"timing": rows, "memory": memory}, indent=2))
+          PY
+
+      - name: Upload practical baseline evidence
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: spx-practical-baseline
+          path: artifacts/spx-baseline
+          if-no-files-found: error
+          retention-days: 30
