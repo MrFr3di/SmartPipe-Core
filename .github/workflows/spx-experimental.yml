@@ -43,6 +43,29 @@ jobs:
             eng/SmartPipe.Versions.props eng/package-graph.json global.json
           printf 'Experimental HEAD: %s\nStable base: %s\n' "$GITHUB_SHA" "$base"
 
+      - name: Verify experimental action pins against stable workflows
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib
+          import re
+
+          root = pathlib.Path(".github/workflows")
+          pattern = re.compile(r"^\s*(?:-\s*)?uses:\s+([^\s#]+)", re.MULTILINE)
+
+          def refs(name):
+              return set(pattern.findall((root / name).read_text(encoding="utf-8")))
+
+          approved = refs("ci.yml") | refs("docs.yml")
+          actual = refs("spx-experimental.yml")
+          if not actual or not actual <= approved:
+              raise SystemExit(f"Unapproved experimental action references: {sorted(actual - approved)}")
+          for ref in actual:
+              if not ref.startswith("./.github/workflows/") and not re.fullmatch(r"[^@\s]+@[0-9a-f]{40}", ref):
+                  raise SystemExit(f"Action must have an exact 40-character commit pin: {ref}")
+          print(f"Verified {len(actual)} distinct experimental action references.")
+          PY
+
   validation:
     needs: scope
     uses: ./.github/workflows/reusable-release-validation.yml
@@ -333,7 +356,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14c95bf1 # v5.4.0
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           global-json-file: global.json
           cache: true
