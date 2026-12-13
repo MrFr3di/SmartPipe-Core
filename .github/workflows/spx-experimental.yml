@@ -542,6 +542,16 @@ jobs:
           print(json.dumps({"timing": rows, "memory": memory}, indent=2))
           PY
 
+      - name: Screen heterogeneous weighted input workloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          python benchmarks/SmartPipe.Benchmarks/run-spx-qualification.py \
+            --source-dll benchmarks/SmartPipe.Benchmarks/bin/Release/net10.0/SmartPipe.Benchmarks.dll \
+            --published-dll "$RUNNER_TEMP/spx-published/bin/Release/net10.0/Published.dll" \
+            --output artifacts/spx-baseline/qualification \
+            --host-label github-hosted-screening --repetitions 3 --memory-repetitions 1
+
       - name: Upload practical baseline evidence
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0

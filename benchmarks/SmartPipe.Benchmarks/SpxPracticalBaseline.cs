@@ -22,8 +22,9 @@ internal static partial class SpxPracticalBaseline
     {
         if (engine == "weighted")
         {
-            if (runtimeOptions is null || inputWeightLimit is null || scenario != "payload128" || mode == "cancel")
-                throw new ArgumentException("Weighted diagnostic requires source-only configuration and payload128.");
+            if (runtimeOptions is null || inputWeightLimit is null
+                || scenario is not ("payload128" or "clustered128" or "paged128") || mode == "cancel")
+                throw new ArgumentException("Weighted diagnostic requires source-only configuration and a supported capacity-128 payload profile.");
         }
         else if (engine is not ("source" or "published" or "channels" or "dataflow")
             || runtimeOptions is not null || inputWeightLimit is not null)
@@ -32,11 +33,20 @@ internal static partial class SpxPracticalBaseline
         }
         if (mode is not ("timing" or "memory" or "cancel"))
             throw new ArgumentException("Unknown mode.", nameof(mode));
+        if ((engine is "channels" or "dataflow") && scenario is not ("cheap" or "payload16" or "payload128" or "io"))
+            throw new ArgumentException("Additional qualification profiles require the SmartPipe source implementation.", nameof(scenario));
         var spec = scenario switch
         {
             "cheap" => new Spec(10_000, 128, false, false),
+            "payload4" => new Spec(512, 4, true, false),
             "payload16" => new Spec(512, 16, true, false),
             "payload128" => new Spec(512, 128, true, false),
+            "clustered4" => new Spec(512, 4, true, false, "clustered"),
+            "clustered16" => new Spec(512, 16, true, false, "clustered"),
+            "clustered128" => new Spec(512, 128, true, false, "clustered"),
+            "paged4" => new Spec(512, 4, true, false, "paged", 40),
+            "paged16" => new Spec(512, 16, true, false, "paged", 40),
+            "paged128" => new Spec(512, 128, true, false, "paged", 40),
             "io" => new Spec(250, 128, false, true),
             _ => throw new ArgumentException("Unknown scenario.", nameof(scenario)),
         };
@@ -304,10 +314,24 @@ internal static partial class SpxPracticalBaseline
         await ledger.CommitDirectAsync(value, ct).ConfigureAwait(false);
     }
 
-    private sealed record Spec(int Count, int Capacity, bool Payload, bool Io)
+    private sealed record Spec(int Count, int Capacity, bool Payload, bool Io,
+        string Pattern = "regular", int PagePauseMs = 0)
     {
-        // Deterministic non-random size distribution: every fourth item is 1 MiB.
-        public int Size(int id) => !Payload ? 0 : id % 4 == 0 ? 1_048_576 : 1024;
+        // Regular and clustered have the same size histogram, but different order.
+        // Paged models a small-item-dominated source with a fetch delay between pages.
+        public int Size(int id)
+        {
+            if (!Payload)
+                return 0;
+            var large = Pattern switch
+            {
+                "regular" => id % 4 == 0,
+                "clustered" => id % 128 < 32,
+                "paged" => id % 32 < 2,
+                _ => throw new InvalidOperationException("Unknown payload pattern."),
+            };
+            return large ? 1_048_576 : 1024;
+        }
     }
 
     private sealed record Item(int Id, int Value, byte[] Payload);
@@ -442,6 +466,8 @@ internal static partial class SpxPracticalBaseline
             for (var i = 0; i < ledger.Spec.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
+                if (ledger.Spec.PagePauseMs > 0 && i > 0 && i % 32 == 0)
+                    await Task.Delay(ledger.Spec.PagePauseMs, ct).ConfigureAwait(false);
                 yield return ProcessingEnvelope<Item>.Create(ledger.Offer(i), "spx-baseline", "run", (ulong)i + 1);
                 // The producer resumes only after the previous lossless write.
                 ledger.MarkAccepted();

@@ -7,10 +7,13 @@ namespace SmartPipe.Benchmarks;
 // without access to the experimental internal configuration.
 internal static partial class SpxPracticalBaseline
 {
-    internal static Task WriteWeightedAsync(string mode, string path)
+    internal static Task WriteWeightedAsync(string mode, string path) =>
+        WriteWeightedQualificationAsync("payload128", mode, path);
+
+    internal static Task WriteWeightedQualificationAsync(string scenario, string mode, string path)
     {
         const long limit = 4L * 1024 * 1024;
-        return WriteAsync("weighted", "payload128", mode, path, new PipelineRuntimeOptions
+        return WriteAsync("weighted", scenario, mode, path, new PipelineRuntimeOptions
         {
             MaxConcurrency = Workers,
             InputCapacity = 128,

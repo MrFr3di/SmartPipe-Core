@@ -1,6 +1,12 @@
 using BenchmarkDotNet.Running;
 using SmartPipe.Benchmarks;
 
+if (args is ["--spx-weighted-qualification", var qualificationScenario, var qualificationMode, var qualificationPath])
+{
+    await SpxPracticalBaseline.WriteWeightedQualificationAsync(qualificationScenario, qualificationMode, qualificationPath);
+    return;
+}
+
 if (args is ["--spx-weighted-baseline", var weightedMode, var weightedPath])
 {
     await SpxPracticalBaseline.WriteWeightedAsync(weightedMode, weightedPath);

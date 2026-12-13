@@ -140,15 +140,53 @@ For a matched A/B screening comparison the same source executable, workload payl
 
 Next: review 02B exact-head CI and actual A/B evidence. If logical correctness and screening pass, qualify controlled-host paired runs, more varied payload distributions (including small-item bursts) and disabled-path allocation checks before deciding whether weighted mode offers a useful advantage over fixed count16. A separate public API review and contract tests are required before promotion. Do not claim a memory reduction or publish packages before evidence and review.
 
-## 10. CURRENT_STATE
+## 10. SPX-02B diagnostic evidence — 2026-12-13
+
+Exact head a35ba3076621272fa8c2db4ff67e9cd1cea325c1, [run 49139542048](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49139542048), [diagnostic job 151161053399](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49139542048/job/151161053399) SUCCESS. Both mandatory test invocations report Passed (minimum 14 queue and 20 runtime cases); 51 timing, 9 memory and 2 cancellation reports validated. Artifact 16687271423, 552638 bytes, upload digest b5e3006d9572186e79200ff2e86ae007967253b70e7665592043ea3029f4623c. Original job log and artifact metadata verified, not independent ZIP download/rehash.
+
+| Metric | Count128 | Count16 | Weighted128/4 MiB |
+| --- | ---: | ---: | ---: |
+| Throughput median items/s | 453.1213 | 445.5281 | 449.1464 |
+| p99 median microseconds | 296221.808 | 49898.642 | 45960.412 |
+| Allocated bytes median | 135529672 | 135589256 | 135683448 |
+| Timing median peak outstanding bytes | 35752960 | 6306816 | 5258240 |
+| Memory-run peak outstanding bytes | 35752960 | 6306816 | 6305792 |
+| Sampled heap bytes | 72666240 | 15214824 | 16293616 |
+| Sampled working set bytes | 122073088 | 66494464 | 68784128 |
+
+The weighted arm meets the 9 MiB logical bound and reduces heap versus count128 in this screening run; count16 achieves comparable throughput, outstanding bytes and lower sampled heap. Therefore weighted mode is NOT yet justified relative to tuned count-only. Cheap disabled source/published median allocated bytes 13628192/13598128 (about +0.22%, or +3.01 bytes/item in the complete diagnostic invocation); throughput 249003.98/253777.48 items/s and p99 642.793/565.121 microseconds. These are shared-runner observations, not proof of allocation-free disabled behavior or of a latency regression.
+
+At preparation time the full exact-head run was still in progress (Linux package graph validation; dependent Windows replay and PostgreSQL consumer qualification not yet reported). Diagnostic subgate PASS, full SPX-02B HOLD until the run actually succeeds. No promotion or runtime change in 02C while this gate is open.
+
+## 11. SPX-02C — discrimination and controlled-host qualification harness
+
+Prepare in a separate staging ref based on the exact SPX-02B head; activate only after full SPX-02B CI succeeds. Reuse existing shared harness and source-only weighted entrypoint, no runtime, public API, package or dependency edits. Predeclared profiles:
+
+| Profile | Items | Large items | Ordering / source behavior |
+| --- | ---: | ---: | --- |
+| payload | 512 | 128 | Every fourth item 1 MiB |
+| clustered | 512 | 128 | Four groups: 32 large followed by 96 small |
+| paged | 512 | 32 | Sixteen pages: two large then 30 small; 40 ms simulated fetch delay between pages |
+
+All other payloads 1 KiB; four workers and serialized 2 ms sink, same identities and data integrity checks. No RNG. The clustered profile preserves the original histogram while varying order. The paged profile models a small-item-dominated batched producer; pauses are deliberately synthetic, not calibrated provider claims. Whole-run throughput includes source pauses, per-item latency starts after item materialization (excludes time before emission). Four controls: count4, count16, count128 and weighted count128/4 MiB. Count4 is the strict worst-case equivalent queued byte cap because individual payload <=1 MiB. All arms retain FIFO input admission and same processing semantics. The additional profiles do not run direct Channels/Dataflow with unmatched source pauses.
+
+The cross-platform standard-library Python runner run-spx-qualification.py uses fresh sequential processes, rotates/reverses order, verifies exact spec, Core DLL identity, counts, per-ID attempt evidence, latency percentiles, elapsed/throughput relation, sink concurrency, separate memory measurement, and conservative outstanding bounds (9 MiB for count4 and weighted). Positive fixture and nine negative mutations for independent verifier. Reports raw JSON, execution order, environment and source/published DLL/harness hashes, min/median/max and within-round weighted/control ratios. Separate cheap source/published timing cohort screens disabled-path allocations and performance. Hosted screening: 3 timing, 1 memory repetition per payload arm plus 3 cheap source/published timing pairs = 54 reports, additional to 62 existing baseline reports. Controlled-host defaults 7 timing, 3 memory = 134 reports, fresh processes, no concurrent runs. Local default builds the checked-out source with locked restore and identical shared harness against exact 2.3.0 in a separate temp directory and package cache, records package hash/lock. Existing DLL override records operator/CI-supplied provenance. No automatic PASS on performance; host label is not evidence of dedicated hardware.
+
+On a quiet dedicated host (pinned SDK, stable power mode, close unrelated workloads, record CPU/OS/GC), from clean exact checkout:
+```bash
+python benchmarks/SmartPipe.Benchmarks/run-spx-qualification.py --output artifacts/spx-qualification-local --host-label dedicated-local
+```
+Output directory must not already exist. Verify raw evidence/paired variability, do not aggregate host runs as though matched. If weighted cannot show >=25% peak measured memory reduction versus count128 with no credible >5% regression in matched primary goodput/p99, STOP or repair. Additionally require a concrete use case where the equivalent-bound count4 or practical count16 loses useful throughput or fails the required byte budget while weighted maintains the bound and goodput; otherwise prefer simpler count-only guidance. Memory observations are sampled, not exact retained heap. Disabled path compare same-build-harness source/published allocation and timing, inspect any credible regression; do not infer per-item allocation freedom solely from a noisy complete-invocation metric. If controlled-host evidence is unavailable or inconclusive, HOLD; do not expose public API. Separate API review and contract tests remain required.
+
+## 12. CURRENT_STATE
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
-Last accepted slice: SPX-02A on e133aa0b00729cb63e8726dfe89a16efa49e6e5e, CI 49133769386 SUCCESS.
-Current slice: SPX-02B internal runtime integration and A/B screening, pending exact-head CI.
+Last accepted slice: SPX-02A, e133aa0b00729cb63e8726dfe89a16efa49e6e5e, CI 49133769386 SUCCESS.
+Current active slice at preparation: SPX-02B, a35ba3076621272fa8c2db4ff67e9cd1cea325c1, run 49139542048 in progress, diagnostic subgate SUCCESS.
+Prepared next slice: SPX-02C benchmark-only staging, no runtime change.
 Open PR: no experimental PR at last verified state.
-Last CI: 49133769386 SUCCESS, new head requires qualification.
-Acceptance: SPX-02B HOLD; no public API or measured weighted improvement claimed.
-Known blockers: exact-head compile/test/benchmark, controlled-host promotion evidence, independent ZIP verification.
-Next allowed action: review exact-head 02B results, repair if needed; then 02C controlled-host qualification and public API review if justified.
+Acceptance: SPX-02B full qualification HOLD; SPX-02C not yet qualified.
+Known blockers: full SPX-02B CI, SPX-02C compilation/screening, controlled-host measurements, independent ZIP verification.
+Next allowed action: verify full SPX-02B CI, then fast-forward the experiment ref to staged 02C if exact base still matches; qualify new head.
 Last updated from repository: 2026-12-13.
