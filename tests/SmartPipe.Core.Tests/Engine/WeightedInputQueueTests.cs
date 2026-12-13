@@ -150,6 +150,60 @@ public class WeightedInputQueueTests
     }
 
     [Fact]
+    public async Task PreCancelledWriteAndInvalidCapacityDoNotConsumeWeight()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WeightedInputQueue<int>(0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WeightedInputQueue<int>(1, 0));
+        var queue = new WeightedInputQueue<int>(2, 4);
+        using var stop = new CancellationTokenSource();
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queue.WriteAsync(1, 2, stop.Token).AsTask());
+        Assert.Equal(0L, queue.ReservedWeight);
+        Assert.Equal(0, queue.Count);
+        await queue.WriteAsync(2, 4);
+        Assert.True(queue.TryRead(out var item));
+        Assert.Equal(2, item);
+    }
+
+    [Fact]
+    public async Task CancellationRacingDequeueConservesEveryAcceptedItem()
+    {
+        for (var iteration = 0; iteration < 128; iteration++)
+        {
+            var queue = new WeightedInputQueue<int>(1, 1);
+            await queue.WriteAsync(1, 1);
+            using var stop = new CancellationTokenSource();
+            var pending = queue.WriteAsync(2, 1, stop.Token).AsTask();
+            Assert.False(pending.IsCompleted);
+
+            var cancel = Task.Run(() => stop.Cancel());
+            var read = Task.Run(() =>
+            {
+                Assert.True(queue.TryRead(out var first));
+                Assert.Equal(1, first);
+            });
+            await Task.WhenAll(cancel, read).WaitAsync(Watchdog);
+
+            var accepted = false;
+            try
+            {
+                await pending.WaitAsync(Watchdog);
+                accepted = true;
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+            }
+            Assert.Equal(accepted ? 1L : 0L, queue.ReservedWeight);
+            Assert.Equal(accepted, queue.TryRead(out var second));
+            if (accepted)
+                Assert.Equal(2, second);
+            Assert.True(queue.TryComplete());
+            Assert.Equal(0L, queue.ReservedWeight);
+            await queue.Completion.WaitAsync(Watchdog);
+        }
+    }
+
+    [Fact]
     public async Task MultiReaderStressPreservesIdentitiesAndWeight()
     {
         const int count = 2000;
