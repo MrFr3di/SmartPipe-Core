@@ -43,7 +43,7 @@ From a clean checkout using the pinned SDK:
 ```bash
 dotnet restore SmartPipe.Core.slnx --locked-mode
 dotnet build SmartPipe.Core.slnx -c Release --no-restore -warnaserror
-dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj -c Release --no-build --filter-class SmartPipe.Core.Tests.Engine.SharedResourceLimiterTests --minimum-expected-tests 5
+dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj -c Release --no-build --filter-class SmartPipe.Core.Tests.Engine.SharedResourceLimiterTests --minimum-expected-tests 7
 ```
 
-The tests compare local per-run-only admission with a shared physical permit, then cover a detached timed-out call, cancelled waiter, provider fault and deferred disposal. The fake provider's late completion is explicitly released by the test. Actual hosted results must be recorded before acceptance.
+The tests compare local per-run-only admission with a shared physical permit, then cover a detached timed-out call with late success or late fault, cancelled waiter, attempt timeout during shared admission, provider fault and deferred disposal. The fake provider's late completion is explicitly released by the test. Actual hosted results must be recorded before acceptance.

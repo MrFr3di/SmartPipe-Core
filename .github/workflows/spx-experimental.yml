@@ -383,7 +383,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj -c Release --no-build --filter-class SmartPipe.Core.Tests.Engine.SharedResourceLimiterTests --minimum-expected-tests 5
+          dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj -c Release --no-build --filter-class SmartPipe.Core.Tests.Engine.SharedResourceLimiterTests --minimum-expected-tests 7
 
       - name: Build identical workload against published 2.3.0
         shell: bash
