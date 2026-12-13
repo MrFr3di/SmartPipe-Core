@@ -648,6 +648,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
     private readonly CancellationTokenSource _processingCts;
     private readonly CancellationTokenRegistration _sourceCancellationRegistration;
     private ChannelReader<ProcessingEnvelope<TInput>>? _inputReader;
+    private WeightedInputQueue<ProcessingEnvelope<TInput>>? _weightedInput;
     // Built once per run and read without locking on the per-item path.
     private readonly Dictionary<string, CircuitBreaker> _breakers;
     // Dead-letter streams are caller-owned and may be shared by stages; parallel workers
@@ -1465,11 +1466,15 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         CancellationToken sourceToken,
         CancellationToken processingToken)
     {
-        var input = PipelineChannelFactory.CreateInput<TInput>(
-            _options.InputCapacity,
-            _options.InputFullMode,
-            OnInputDropped);
-        Volatile.Write(ref _inputReader, input.Reader);
+        var budget = (InputWeightBudget<TInput>?)_options.InputWeightBudget;
+        var input = budget is null
+            ? PipelineChannelFactory.CreateInput<TInput>(_options.InputCapacity, _options.InputFullMode, OnInputDropped)
+            : null;
+        var weighted = budget is null
+            ? null
+            : new WeightedInputQueue<ProcessingEnvelope<TInput>>(_options.InputCapacity, budget.Limit);
+        Volatile.Write(ref _inputReader, input?.Reader);
+        Volatile.Write(ref _weightedInput, weighted);
         using var supervisor = new PipelineProcessingSupervisor(processingToken, () =>
         {
             RecordSourceStopReason(SourceStopReason.WorkerFailure);
@@ -1479,7 +1484,9 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         var workers = Enumerable
             .Range(0, _options.MaxConcurrency)
             .Select(_ => Task.Run(
-                () => _worker.RunAsync(input.Reader, input.Writer, supervisor.ReportWorkerFailure, supervisor.WorkerToken),
+                () => weighted is null
+                    ? _worker.RunAsync(input!.Reader, input!.Writer, supervisor.ReportWorkerFailure, supervisor.WorkerToken)
+                    : _worker.RunWeightedAsync(weighted, supervisor.ReportWorkerFailure, supervisor.WorkerToken),
                 CancellationToken.None
             ))
             .ToArray();
@@ -1491,7 +1498,10 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
             {
                 try
                 {
-                    await _producer.ProduceAsync(input.Writer, sourceToken).ConfigureAwait(false);
+                    if (weighted is null)
+                        await _producer.ProduceAsync(input!.Writer, sourceToken).ConfigureAwait(false);
+                    else
+                        await _producer.ProduceWeightedAsync(weighted, budget!, sourceToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                     when (CaptureSourceStopClassificationSnapshot().Reason == SourceStopReason.WorkerFailure)
@@ -1517,7 +1527,10 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
             }
             finally
             {
-                input.Writer.TryComplete();
+                if (weighted is null)
+                    input!.Writer.TryComplete();
+                else
+                    weighted.TryComplete();
             }
 
             var joined = await supervisor.JoinAsync(workers, primary).ConfigureAwait(false);
@@ -1525,6 +1538,14 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         }
         finally
         {
+            if (weighted is not null)
+            {
+                // The writer is closed and the supervisor has joined consumers.
+                // Release abandoned reservations, without processing or disposing payloads.
+                weighted.DiscardRemaining();
+                _ = weighted.Completion.Exception;
+            }
+            Volatile.Write(ref _weightedInput, null);
             Volatile.Write(ref _inputReader, null);
         }
     }
@@ -1533,7 +1554,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
     {
         var inputReader = Volatile.Read(ref _inputReader);
         _metrics.UpdateQueueDepths(
-            CountOrZero(inputReader),
+            Volatile.Read(ref _weightedInput)?.Count ?? CountOrZero(inputReader),
             CountOrZero(_outputs.Reader));
         return _metrics.CaptureSnapshot();
     }

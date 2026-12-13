@@ -18,6 +18,8 @@ internal sealed record PipelineRuntimeOptionsSnapshot(
     IPipelineClock Clock,
     bool IsClockConfigured)
 {
+    internal InputWeightBudget? InputWeightBudget { get; init; }
+
     public static PipelineRuntimeOptionsSnapshot Create(PipelineRuntimeOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -37,7 +39,10 @@ internal sealed record PipelineRuntimeOptionsSnapshot(
             options.TimedAttemptAdmission is { } admission
                 ? new TimedAttemptAdmissionOptions(admission.MaxOutstandingAttempts, admission.Mode) : null,
             options.Clock,
-            options.IsClockConfigured);
+            options.IsClockConfigured)
+        {
+            InputWeightBudget = options.InputWeightBudget,
+        };
     }
 
     public IPipelineClock ResolveClock(PipelineActivationContext context)

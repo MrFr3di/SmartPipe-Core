@@ -45,4 +45,29 @@ internal sealed class PipelineWorker<TInput>
             throw;
         }
     }
+
+    public async Task RunWeightedAsync(
+        WeightedInputQueue<ProcessingEnvelope<TInput>> queue,
+        Action<Exception> recordFailure,
+        CancellationToken ct)
+    {
+        try
+        {
+            while (await queue.WaitToReadAsync(ct).ConfigureAwait(false))
+            {
+                while (queue.TryRead(out var envelope))
+                {
+                    var action = await _processEnvelope(envelope, ct).ConfigureAwait(false);
+                    if (action == FailureAction.StopPipeline)
+                        _requestStopAccepting();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            recordFailure(ex);
+            queue.TryComplete(ex);
+            throw;
+        }
+    }
 }

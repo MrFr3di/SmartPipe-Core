@@ -200,6 +200,7 @@ public sealed class PipelineRuntimeOptions
         MaxConcurrency = snapshot.MaxConcurrency;
         InputCapacity = snapshot.InputCapacity;
         InputFullMode = snapshot.InputFullMode;
+        InputWeightBudget = snapshot.InputWeightBudget;
         OutputCapacity = snapshot.OutputCapacity;
         OutputFullMode = snapshot.OutputFullMode;
         OutputPolicy = snapshot.OutputPolicy;
@@ -230,6 +231,9 @@ public sealed class PipelineRuntimeOptions
 
     /// <summary>Gets the typed input channel full mode.</summary>
     public BoundedChannelFullMode InputFullMode { get; init; } = BoundedChannelFullMode.Wait;
+
+    // Experimental configuration is intentionally internal until qualified.
+    internal InputWeightBudget? InputWeightBudget { get; init; }
 
     /// <summary>Gets the optional output channel capacity. Null uses the bounded runtime default.</summary>
     public int? OutputCapacity { get; init; } = null;
@@ -292,6 +296,9 @@ public sealed class PipelineRuntimeOptions
         ObserverDispatch.Validate();
         ArgumentNullException.ThrowIfNull(AdaptiveParallelism);
         AdaptiveParallelism.Validate();
+        if (InputWeightBudget is not null
+            && (MaxConcurrency <= 1 || InputFullMode != BoundedChannelFullMode.Wait || AdaptiveParallelism.Enabled))
+            throw new InvalidOperationException("Weighted input requires parallel fixed concurrency and InputFullMode = Wait.");
         if (AdaptiveParallelism.Enabled && InputFullMode != BoundedChannelFullMode.Wait)
             throw new InvalidOperationException("Adaptive parallelism requires InputFullMode = Wait.");
 

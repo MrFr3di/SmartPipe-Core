@@ -50,4 +50,35 @@ internal sealed class PipelineProducer<TInput>
         ]).ConfigureAwait(false);
         RuntimeCleanup.ThrowCombined(primary, cleanupErrors);
     }
+
+    // Separate opt-in loop leaves the existing count-only hot path unchanged.
+    public async Task ProduceWeightedAsync(
+        WeightedInputQueue<ProcessingEnvelope<TInput>> queue,
+        InputWeightBudget<TInput> budget,
+        CancellationToken ct)
+    {
+        var enumerator = _source.ReadEnvelopesAsync(ct).GetAsyncEnumerator(ct);
+        ExceptionDispatchInfo? primary = null;
+        try
+        {
+            while (!_shouldStopAccepting() && await enumerator.MoveNextAsync().ConfigureAwait(false))
+            {
+                ct.ThrowIfCancellationRequested();
+                var envelope = enumerator.Current;
+                // Estimate exactly once, outside the queue lock and retry loop.
+                var weight = budget.Estimate(envelope.Payload);
+                await queue.WriteAsync(envelope, weight, ct).ConfigureAwait(false);
+                _recordAccepted();
+            }
+        }
+        catch (Exception ex)
+        {
+            primary = ExceptionDispatchInfo.Capture(ex);
+        }
+
+        var cleanupErrors = await RuntimeCleanup.CollectAsync([
+            () => enumerator.DisposeAsync(),
+        ]).ConfigureAwait(false);
+        RuntimeCleanup.ThrowCombined(primary, cleanupErrors);
+    }
 }

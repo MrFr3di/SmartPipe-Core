@@ -59,6 +59,8 @@ internal static class PipelineDefinitionCompiler
             throw new ArgumentException("Definition runtime options must not be null.", nameof(state));
 
         state.RuntimeOptions.Validate();
+        if (state.RuntimeOptions.InputWeightBudget is { } budget && budget is not InputWeightBudget<TInput>)
+            throw new InvalidOperationException("Weighted input estimator must match the definition input type.");
 
         if (!Enum.IsDefined(state.LineageMode))
         {

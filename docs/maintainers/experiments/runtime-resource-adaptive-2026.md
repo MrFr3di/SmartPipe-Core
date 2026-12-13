@@ -113,15 +113,42 @@ Qualification: 14 test cases covering independent count/weight limit, invalid co
 
 Next SPX-02B only after accepted 02A tests and corrected comparison: determine typed estimator registration/snapshot contract, integrate once in existing producer/worker parallel Wait path (disabled path unchanged), define explicit unsupported settings and oversize/fault semantics, ensure supervisor cleanup and exact dequeue release. Add runtime integration tests and weighted-vs-count-only workload (fixed count cap, predeclared weight budget, same serialized sink and offered workload), validate benefit on controlled host before promotion. No API/package changes in 02A.
 
-## 8. CURRENT_STATE
+## 8. SPX-02A acceptance and corrected baseline — 2026-12-13
+
+Exact head e133aa0b00729cb63e8726dfe89a16efa49e6e5e, [CI 49133769386](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49133769386) SUCCESS: 16 successful jobs, one intentionally skipped duplicate PostgreSQL matrix. [Diagnostics job 151142774791](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49133769386/job/151142774791) passed the mandatory WeightedInputQueueTests minimum-14 gate and verified 48 timing, 8 memory, 2 cancellation reports with matched serialized sink writes. Artifact 16684741508, 528400 bytes, upload digest bceee320159210ddf5d769c873e23dc840a8b5c93447862ede8a954492c1c28a; original job log and artifact metadata verified, not independent ZIP download/rehash.
+
+Corrected median throughput (items/s):
+
+| Workload | Source | Published 2.3.0 | Channels | Dataflow |
+| --- | ---: | ---: | ---: | ---: |
+| cheap | 252425.81 | 248483.63 | 390606.69 | 429048.29 |
+| payload16 | 468.58 | 472.20 | 464.64 | 465.26 |
+| payload128 | 451.39 | 474.96 | 449.16 | 454.58 |
+| io | 1444.83 | 1443.05 | 1463.07 | 1460.55 |
+
+Source count16/count128 logical outstanding bytes again 6306816/35752960; source sampled managed heap 15167320/72681480, working set 66752512/122908672. These are screening observations on hosted infrastructure, not independent controlled hardware conclusions. The fourfold payload throughput difference in the original harness disappears after matching sink serialization. ACCEPT SPX-02A; GO for internal runtime integration. Do not infer universal speedup or promote from this evidence alone.
+
+## 9. SPX-02B — internal runtime integration and matched A/B
+
+Keep the public API frozen while qualifying the actual opt-in path. An internal immutable InputWeightBudget<TInput> contains a positive long limit and synchronous Func<TInput,long> estimator. The definition options snapshot preserves this reference; typed compiler rejects a mismatched input type before factories run. Estimator delegate is caller-owned, deterministic and safe for concurrent definition reuse. It is called once per offered envelope, outside all queue locks; an item can be offered but not accepted when cancellation wins. Invalid or oversized weight faults the run, as does a non-cancellation estimator exception. Fixed parallel concurrency (MaxConcurrency > 1), InputFullMode.Wait only; adaptive, sequential and dropping combinations explicitly reject. Existing behavior when unconfigured is unchanged.
+
+The existing TypedPipelineExecutor selects the ordinary Channel or one WeightedInputQueue per run. Separate opt-in producer/worker loops retain the original count-only per-item loops verbatim; no additional per-item allocation, delegate call or conditional in those original loops. Both paths use the same PipelineProcessingSupervisor, stage executor, output, sink, retry and component lifetime logic. Weight is released on dequeue (including before any stage/retry); a successful enqueue owns the stored weight even when cancellation races. Close admission on producer completion/error; after supervisor joins all consumers, discard abandoned weighted entries without processing/disposal, observe any queue completion exception, and clear the queue reference. InputQueueDepth reports actual weighted item count while active and zero after cleanup. Weight is not a bound on all live payloads or process memory. No new public API or external package; a separate API review is required before exposing the feature.
+
+20 integration test cases explicitly gated, in addition to the prior 14 queue cases and existing full Linux/Windows validation. Configuration errors and type mismatch before activation; independent count/weight pressure, exactly-once estimator, graceful drain, cancel/abort while weight-blocked, worker and source fault, StopPipeline, invalid/oversized weights, estimator exception, concurrent reusable definition starts, retry does not reestimate. Tests use deterministic gates rather than sleep-based pressure assertions. No assertion of passing until exact-head CI.
+
+For a matched A/B screening comparison the same source executable, workload payload128, count cap 128, four workers, one serialized sink writer, 512 deterministic payloads and same accounting are used. The weighted arm sets a 4 MiB queued payload budget using actual byte-array length. The unweighted arm is unchanged; retain capacity16 as a practical control because a smaller fixed count cap may suffice on a regular payload distribution. Weighted reports must match source arm spec and assembly SHA, complete all identities and attempts, and preserve the conservative outstanding-payload upper bound of 9 MiB = 4 MiB queued + 4 active workers at 1 MiB maximum + 1 materialized pending producer item. This is a diagnostic logical payload bound, NOT a heap/RSS guarantee. No timing threshold on shared CI. Three fresh timing processes per weighted arm, adjacent to source runs with alternating order, plus one separate memory run; 51 timing, 9 memory, 2 cancellation reports in total. The shared harness still builds unchanged against published 2.3.0; only the source-only partial harness accesses the internal experimental option. Raw outputs and coverage/percentile checks remain mandatory.
+
+Next: review 02B exact-head CI and actual A/B evidence. If logical correctness and screening pass, qualify controlled-host paired runs, more varied payload distributions (including small-item bursts) and disabled-path allocation checks before deciding whether weighted mode offers a useful advantage over fixed count16. A separate public API review and contract tests are required before promotion. Do not claim a memory reduction or publish packages before evidence and review.
+
+## 10. CURRENT_STATE
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
-Last accepted slice: SPX-01 screening baseline on d4b74bc2805d200d2bb8f86f161679ed13eb1428, CI 49085780563 SUCCESS, cross-engine comparison correction required as above.
-Current slice: SPX-02A internal queue and baseline sink correction, pending exact-head CI.
+Last accepted slice: SPX-02A on e133aa0b00729cb63e8726dfe89a16efa49e6e5e, CI 49133769386 SUCCESS.
+Current slice: SPX-02B internal runtime integration and A/B screening, pending exact-head CI.
 Open PR: no experimental PR at last verified state.
-Last CI: 49085780563 SUCCESS, new head requires qualification.
-Acceptance: SPX-02A HOLD; no runtime wiring or public API, no measured weighted benefit.
-Known blockers: new tests and corrected cross-engine data pending; controlled host qualification not done; independent ZIP verification not done.
-Next allowed action: review exact-head 02A results and corrected diagnostic evidence; if accepted, implement 02B.
+Last CI: 49133769386 SUCCESS, new head requires qualification.
+Acceptance: SPX-02B HOLD; no public API or measured weighted improvement claimed.
+Known blockers: exact-head compile/test/benchmark, controlled-host promotion evidence, independent ZIP verification.
+Next allowed action: review exact-head 02B results, repair if needed; then 02C controlled-host qualification and public API review if justified.
 Last updated from repository: 2026-12-13.

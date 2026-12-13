@@ -11,16 +11,25 @@ namespace SmartPipe.Benchmarks;
 
 // Diagnostic workload, not a BenchmarkDotNet timing gate. Also compiled unchanged
 // against the published package in an isolated project.
-internal static class SpxPracticalBaseline
+internal static partial class SpxPracticalBaseline
 {
     private const int Workers = 4;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(1);
     private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(60);
 
-    internal static async Task WriteAsync(string engine, string scenario, string mode, string path)
+    internal static async Task WriteAsync(string engine, string scenario, string mode, string path,
+        PipelineRuntimeOptions? runtimeOptions = null, long? inputWeightLimit = null)
     {
-        if (engine is not ("source" or "published" or "channels" or "dataflow"))
-            throw new ArgumentException("Unknown engine.", nameof(engine));
+        if (engine == "weighted")
+        {
+            if (runtimeOptions is null || inputWeightLimit is null || scenario != "payload128" || mode == "cancel")
+                throw new ArgumentException("Weighted diagnostic requires source-only configuration and payload128.");
+        }
+        else if (engine is not ("source" or "published" or "channels" or "dataflow")
+            || runtimeOptions is not null || inputWeightLimit is not null)
+        {
+            throw new ArgumentException("Unknown engine or unexpected experimental options.", nameof(engine));
+        }
         if (mode is not ("timing" or "memory" or "cancel"))
             throw new ArgumentException("Unknown mode.", nameof(mode));
         var spec = scenario switch
@@ -44,8 +53,8 @@ internal static class SpxPracticalBaseline
             // Warmup and measurement share the process. Memory sampling is a separate
             // invocation and is never used for timing comparisons.
             if (mode == "timing")
-                await MeasureAsync(engine, spec, sampleMemory: false).ConfigureAwait(false);
-            result = await MeasureAsync(engine, spec, sampleMemory: mode == "memory").ConfigureAwait(false);
+                await MeasureAsync(engine, spec, sampleMemory: false, runtimeOptions, inputWeightLimit).ConfigureAwait(false);
+            result = await MeasureAsync(engine, spec, sampleMemory: mode == "memory", runtimeOptions, inputWeightLimit).ConfigureAwait(false);
         }
 
         var assembly = typeof(PipelineRuntimeOptions).Assembly;
@@ -56,6 +65,7 @@ internal static class SpxPracticalBaseline
             mode,
             workers = Workers,
             spec,
+            inputWeightLimit,
             framework = RuntimeInformation.FrameworkDescription,
             os = RuntimeInformation.OSDescription,
             architecture = RuntimeInformation.ProcessArchitecture.ToString(),
@@ -70,7 +80,8 @@ internal static class SpxPracticalBaseline
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true })).ConfigureAwait(false);
     }
 
-    private static async Task<object> MeasureAsync(string engine, Spec spec, bool sampleMemory)
+    private static async Task<object> MeasureAsync(string engine, Spec spec, bool sampleMemory,
+        PipelineRuntimeOptions? runtimeOptions, long? inputWeightLimit)
     {
         using var ledger = new Ledger(spec);
         using var deadline = new CancellationTokenSource(Watchdog);
@@ -88,7 +99,7 @@ internal static class SpxPracticalBaseline
             else if (engine == "dataflow")
                 await DataflowAsync(ledger, deadline.Token).ConfigureAwait(false);
             else
-                await SmartPipeAsync(ledger, deadline.Token).ConfigureAwait(false);
+                await SmartPipeAsync(ledger, deadline.Token, runtimeOptions).ConfigureAwait(false);
         }
         finally
         {
@@ -99,6 +110,8 @@ internal static class SpxPracticalBaseline
         var cpuMs = (process.TotalProcessorTime - cpuBefore).TotalMilliseconds;
         var allocated = GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore;
         ledger.Verify();
+        if (inputWeightLimit is { } limit && ledger.PeakOutstandingBytes > limit + (Workers + 1L) * 1_048_576)
+            throw new InvalidOperationException("Weighted outstanding payload exceeded queue plus active and pending allowance.");
         var sorted = ledger.LatencyTicks.Order().ToArray();
         var elapsed = Stopwatch.GetElapsedTime(start, end).TotalSeconds;
         return new
@@ -130,9 +143,9 @@ internal static class SpxPracticalBaseline
 
     private static double ToMicroseconds(long ticks) => ticks * (1_000_000d / Stopwatch.Frequency);
 
-    private static async Task SmartPipeAsync(Ledger ledger, CancellationToken ct)
+    private static async Task SmartPipeAsync(Ledger ledger, CancellationToken ct, PipelineRuntimeOptions? runtimeOptions)
     {
-        await using var run = await StartSmartPipeAsync(ledger, cancellationControl: false).ConfigureAwait(false);
+        await using var run = await StartSmartPipeAsync(ledger, cancellationControl: false, runtimeOptions).ConfigureAwait(false);
         await foreach (var output in run.Outputs.ReadAllAsync(ct).ConfigureAwait(false))
             throw new InvalidOperationException($"Unexpected output from sink-backed success workload: {output.Result.IsSuccess}.");
         await run.Completion.WaitAsync(ct).ConfigureAwait(false);
@@ -143,13 +156,14 @@ internal static class SpxPracticalBaseline
             throw new InvalidOperationException("SmartPipe terminal metrics mismatch.");
     }
 
-    private static async Task<PipelineRun<Item>> StartSmartPipeAsync(Ledger ledger, bool cancellationControl)
+    private static async Task<PipelineRun<Item>> StartSmartPipeAsync(Ledger ledger, bool cancellationControl,
+        PipelineRuntimeOptions? runtimeOptions = null)
     {
         var definition = PipelineDefinitionBuilder.From(new PipelineKey("spx-baseline"),
             PipelineComponent.RuntimeOwned<IPipelineSource<Item>>((_, _) =>
                 ValueTask.FromResult<IPipelineSource<Item>>(new Source(ledger))))
             .WithLineageMode(LineageMode.Off)
-            .WithRuntimeOptions(new PipelineRuntimeOptions
+            .WithRuntimeOptions(runtimeOptions ?? new PipelineRuntimeOptions
             {
                 MaxConcurrency = Workers,
                 InputCapacity = ledger.Spec.Capacity,

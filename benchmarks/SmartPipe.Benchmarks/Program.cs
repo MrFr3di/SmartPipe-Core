@@ -1,6 +1,12 @@
 using BenchmarkDotNet.Running;
 using SmartPipe.Benchmarks;
 
+if (args is ["--spx-weighted-baseline", var weightedMode, var weightedPath])
+{
+    await SpxPracticalBaseline.WriteWeightedAsync(weightedMode, weightedPath);
+    return;
+}
+
 if (args is ["--spx-baseline", var engine, var scenarioName, var measurementMode, var reportPath])
 {
     await SpxPracticalBaseline.WriteAsync(engine, scenarioName, measurementMode, reportPath);

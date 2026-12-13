@@ -377,6 +377,7 @@ jobs:
           dotnet restore tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj --locked-mode -p:DisableImplicitLibraryPacksFolder=true
           dotnet build tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj -c Release --no-restore -warnaserror
           dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj -c Release --no-build --filter-class SmartPipe.Core.Tests.Engine.WeightedInputQueueTests --minimum-expected-tests 14
+          dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj -c Release --no-build --filter-class SmartPipe.Core.Tests.Engine.WeightedInputRuntimeTests --minimum-expected-tests 20
 
       - name: Build identical workload against published 2.3.0
         shell: bash
@@ -416,7 +417,7 @@ jobs:
           dotnet build "$published/Published.csproj" -c Release --no-restore -warnaserror
           cp "$published/packages.lock.json" artifacts/spx-baseline/published-packages.lock.json
           sha256sum "$NUGET_PACKAGES/smartpipe.core/2.3.0/smartpipe.core.2.3.0.nupkg" > artifacts/spx-baseline/published-package-sha256.txt
-          sha256sum benchmarks/SmartPipe.Benchmarks/SpxPracticalBaseline.cs "$published/SpxPracticalBaseline.cs" > artifacts/spx-baseline/harness-sha256.txt
+          sha256sum benchmarks/SmartPipe.Benchmarks/SpxPracticalBaseline.cs "$published/SpxPracticalBaseline.cs" benchmarks/SmartPipe.Benchmarks/SpxWeightedBaseline.cs > artifacts/spx-baseline/harness-sha256.txt
           git rev-parse HEAD > artifacts/spx-baseline/head.txt
           dotnet --info > artifacts/spx-baseline/dotnet-info.txt
           lscpu > artifacts/spx-baseline/cpu.txt
@@ -432,6 +433,11 @@ jobs:
           engines=(source published channels dataflow)
           invoke() {
             local engine="$1" scenario="$2" mode="$3" suffix="$4" dll="$source_dll"
+            if [[ "$engine" == weighted ]]; then
+              test "$scenario" = payload128
+              dotnet "$source_dll" --spx-weighted-baseline "$mode" "$out/$mode-$scenario-$engine-$suffix.json"
+              return
+            fi
             if [[ "$engine" == published ]]; then dll="$published_dll"; fi
             dotnet "$dll" --spx-baseline "$engine" "$scenario" "$mode" "$out/$mode-$scenario-$engine-$suffix.json"
           }
@@ -441,13 +447,22 @@ jobs:
             for repetition in 0 1 2; do
               for index in 0 1 2 3; do
                 engine="${engines[$(((index+repetition)%4))]}"
+                if [[ "$engine" == source && "$scenario" == payload128 && $((repetition % 2)) == 1 ]]; then
+                  invoke weighted "$scenario" timing "$repetition"
+                fi
                 invoke "$engine" "$scenario" timing "$repetition"
+                if [[ "$engine" == source && "$scenario" == payload128 && $((repetition % 2)) == 0 ]]; then
+                  invoke weighted "$scenario" timing "$repetition"
+                fi
               done
             done
           done
           for scenario in payload16 payload128; do
             for engine in "${engines[@]}"; do
               invoke "$engine" "$scenario" memory 0
+              if [[ "$engine" == source && "$scenario" == payload128 ]]; then
+                invoke weighted "$scenario" memory 0
+              fi
             done
           done
           for engine in source published; do
@@ -467,11 +482,24 @@ jobs:
           root = pathlib.Path("artifacts/spx-baseline")
           engines = ("source", "published", "channels", "dataflow")
           counts = {"cheap": 10000, "payload16": 512, "payload128": 512, "io": 250}
+          def verify_budget(row, suffix):
+              engine = row["engine"]
+              expected = 4 * 1024 * 1024 if engine == "weighted" else None
+              if row["inputWeightLimit"] != expected:
+                  raise ValueError("Mislabeled input weight budget")
+              if expected is not None:
+                  source = json.loads((root / f'{row["mode"]}-payload128-source-{suffix}.json').read_text())
+                  if row["spec"] != source["spec"] or row["coreAssemblySha256"] != source["coreAssemblySha256"]:
+                      raise ValueError("Weighted comparison changed workload or assembly")
+                  if row["result"]["peakOutstandingPayloadBytes"] > expected + 5 * 1024 * 1024:
+                      raise ValueError("Weighted payload bound violated")
+
           rows = []
           for scenario, count in counts.items():
-              for engine in engines:
+              for engine in ((*engines, "weighted") if scenario == "payload128" else engines):
                   group = [json.loads((root / f"timing-{scenario}-{engine}-{i}.json").read_text()) for i in range(3)]
-                  for row in group:
+                  for repetition, row in enumerate(group):
+                      verify_budget(row, repetition)
                       result = row["result"]
                       if row["engine"] != engine or row["scenario"] != scenario or row["mode"] != "timing":
                           raise ValueError("Mislabeled timing evidence")
@@ -496,8 +524,9 @@ jobs:
                                   for key in ("completedPerSecond", "p95Microseconds", "p99Microseconds", "allocatedBytes", "cpuMs", "drainAfterSourceExhaustedMs", "peakOutstandingPayloadBytes")}})
           memory = []
           for scenario in ("payload16", "payload128"):
-              for engine in engines:
+              for engine in ((*engines, "weighted") if scenario == "payload128" else engines):
                   row = json.loads((root / f"memory-{scenario}-{engine}-0.json").read_text())
+                  verify_budget(row, 0)
                   result = row["result"]
                   if row["engine"] != engine or row["scenario"] != scenario or row["mode"] != "memory" or result["completed"] != counts[scenario] or result["memorySamples"] < 1 or result["peakConcurrentSinkWrites"] != 1:
                       raise ValueError("Invalid memory evidence")
@@ -509,7 +538,7 @@ jobs:
               if row["engine"] != engine or row["scenario"] != "io" or row["mode"] != "cancel" or result["state"] != "Cancelled" or result["activeAfterCompletion"] != 0 or result["completed"] != 0:
                   raise ValueError("Invalid cancellation evidence")
           (root / "summary.json").write_text(json.dumps({"timing": rows, "memory": memory}, indent=2) + "\n")
-          print("Verified 48 timing, 8 memory and 2 cooperative cancellation reports.")
+          print("Verified 51 timing, 9 memory and 2 cooperative cancellation reports (4 weighted reports).")
           print(json.dumps({"timing": rows, "memory": memory}, indent=2))
           PY
 
