@@ -65,6 +65,8 @@ items:
     href: reference/compatibility/README.md
 - name: Migration
   items:
+  - name: 2.3.0 to 2.3.1 (development)
+    href: migration/2.3.1-integration-packages.md
   - name: 2.2.1 to 2.3.0
     href: migration/2.3.0-integration-packages.md
   - name: 2.2.0 to 2.2.1
@@ -83,6 +85,8 @@ items:
     href: migration/legacy-to-typed.md
 - name: Releases
   items:
+  - name: SmartPipe 2.3.1 (development)
+    href: releases/2.3.1.md
   - name: SmartPipe 2.3.0
     href: releases/2.3.0.md
   - name: SmartPipe 2.2.1

@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.3.1] — Development
+
+- Use published 2.3.0 packages as the compatibility baseline and preserve release evidence.
+- Clarify HyperLogLog precision and incremental TTL cleanup. Correct the Cuckoo Filter citation.
+
 ## [2.3.0] - 2026-12-12
 
 SmartPipe 2.3.0 updates all 20 packages for .NET 10. **This MINOR release includes intentional breaking changes** under the [one-time versioning exception](https://github.com/MrFr3di/SmartPipe-Core/blob/main/VERSIONING.md). Upgrade related packages together, migrate stored configuration and rebuild consumers that reference removed members.

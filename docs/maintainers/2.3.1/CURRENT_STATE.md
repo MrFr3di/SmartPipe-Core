@@ -1,0 +1,32 @@
+# SmartPipe 2.3.1 development gate
+
+Reviewed 2026-12-13. **GO for development. No release approval.**
+
+- SP231-00 A–B. [Release evidence](evidence.md) for immutable
+  [v2.3.0](https://github.com/MrFr3di/SmartPipe-Core/releases/tag/v2.3.0)
+  at `10f86e3b79479b96e381ab29b8ec10346ac64fbd` is preserved separately.
+- SP231-00 C. After verifying the three archives, 42 assets and 20 NuGet
+  payloads, advanced the repository pair to 2.3.1 / 2.3.0. All 20 package
+  graph entries select previous-stable. Only comparisons with 2.2.1 may
+  load its Core and Logging transition suppressions. The immutable
+  `eng/baselines/2.1.2` remains the legacy ownership and forwarding reference.
+- SP231-00 D–E. Target `integration/2.3.1` for slices. Require the exact
+  integration commit to pass CI, documentation, CodeQL and release validation
+  before merging to main. Apply the [release procedure](../../../VERSIONING.md)
+  to the accepted main SHA. Require a dated changelog, successful dry run,
+  explicit publication and the [archive handoff](evidence.md) for each release.
+  No one-time MINOR exception applies to this patch.
+- SP231-01. [Contract audit and decisions](contract-audit.md) cover C01–C17
+  and F01–F07. Keep F01 open until the RED probe passes with both causes
+  preserved. F07 requires combined qualification. No runtime fix is included.
+
+## Local verification
+
+SDK 10.0.404, Linux, locked restore, Release build with warnings as errors,
+PostgreSQL 18.6. The regular suite passed 3,745 tests with zero skips.
+The isolated F01 probe failed as documented and is kept as a patch outside
+the regular suite. Workflow structural and release validation tests passed.
+
+Local verification version `2.3.1-rc.1` only. Pack, graph, metadata,
+ownership (157 types) and release version checks passed for 20 package
+pairs. These results do not constitute a hosted 2.3.1 release run.

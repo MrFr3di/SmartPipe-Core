@@ -12,8 +12,8 @@ entries use `previous-stable` or `null` instead of duplicating version
 numbers.
 
 For a stable release, the requested package version must equal
-`SmartPipeVersionPrefix`. For a prerelease such as `2.3.0-rc.1`, its stable
-SemVer core `2.3.0` must equal `SmartPipeVersionPrefix`, while the full
+`SmartPipeVersionPrefix`. For a prerelease such as `2.3.1-rc.1`, its stable
+SemVer core `2.3.1` must equal `SmartPipeVersionPrefix`, while the full
 prerelease value is the package version used for that release.
 
 ## Compatibility is multi-dimensional
@@ -124,6 +124,11 @@ The 2.1.2 baseline under `eng/baselines/2.1.2/` remains immutable comparison
 material for the 2.2 migration and does not by itself define support status.
 For 2.3.0, `SmartPipePreviousStableVersion` selects the published 2.2.1
 packages for Package Validation across all 20 packages.
+
+For 2.3.1 the previous stable comparator is 2.3.0 for all 20 packages.
+The 2.3.0 breaking-change exception has expired. Preserve the original
+[release evidence](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.3.1/evidence.md) before advancing the
+version pair or starting the next compatibility audit.
 
 ## Changelog and release notes
 

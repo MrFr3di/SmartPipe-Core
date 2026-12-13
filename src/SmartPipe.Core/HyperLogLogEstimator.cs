@@ -66,7 +66,9 @@ public class HyperLogLogEstimator
     }
 
     /// <summary>Estimates the number of distinct items added.</summary>
-    /// <returns>Estimated distinct count (may have ~1.6% error).</returns>
+    /// <returns>Estimated distinct count. For uniform hashes the approximate asymptotic relative
+    /// standard error is 1.04 / sqrt(2^precision), about 1.63% at the default precision of 12.
+    /// This is not a bound on individual estimates. Small counts use linear counting when applicable.</returns>
     public double Estimate()
     {
         double sum = 0;

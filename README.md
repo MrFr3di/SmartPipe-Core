@@ -306,7 +306,7 @@ caller-owned.
 | DI / Hosting | optional leaf packages |
 | Persistence | application/integration responsibility; Core is not a durable queue |
 | Distributed coordination | out of scope |
-| Compatibility baseline | published 2.2.1 packages for 2.3.0 validation, immutable 2.1.2 assets for historical facade checks |
+| Compatibility baseline | published 2.3.0 packages for 2.3.1 development, immutable 2.1.2 assets for historical facade checks |
 
 ## Repository map
 

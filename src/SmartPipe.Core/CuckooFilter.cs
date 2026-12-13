@@ -6,7 +6,7 @@ using System.Threading;
 namespace SmartPipe.Core;
 
 /// <summary>Cuckoo Filter — deduplication with deletion support.
-/// Based on "Cuckoo Filter: Better Than Bloom" (NSDI, 2025).
+/// Based on Fan, Andersen, Kaminsky and Mitzenmacher, "Cuckoo Filter: Practically Better Than Bloom" (CoNEXT 2014), DOI 10.1145/2674005.2674994.
 /// Thread-safe: all public methods synchronize access to the internal bucket array.</summary>
 public class CuckooFilter
 {
