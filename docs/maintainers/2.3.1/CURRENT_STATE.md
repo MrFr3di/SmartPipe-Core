@@ -38,3 +38,11 @@ F07 is part of the Linux and Windows Hosting matrix. It exposed F08, a
 counter increment before retry execution. The runtime now counts attempts
 at execution start. See the [follow-up evidence](contract-audit.md#follow-up-verification).
 Release validation and publication are separate decisions.
+
+At `dbf7b7f`, the local suite passed 3,754 tests without skips on Linux
+with PostgreSQL 18.6. F07 passed 12 additional isolated runs and the
+[Windows](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49086003459/job/150991481674)
+and [Ubuntu](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49086003459/job/150991481767)
+Hosting jobs. The overall run failed the documentation link check when
+the DOI resolver returned 403. The audit now links to the authors' CMU
+copy and retains the DOI as a bibliographic identifier.
