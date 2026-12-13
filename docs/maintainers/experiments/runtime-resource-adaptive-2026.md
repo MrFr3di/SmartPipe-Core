@@ -180,15 +180,48 @@ python benchmarks/SmartPipe.Benchmarks/run-spx-qualification.py --output artifac
 ```
 Output directory must not already exist. Verify raw evidence/paired variability, do not aggregate host runs as though matched. If weighted cannot show >=25% peak measured memory reduction versus count128 with no credible >5% regression in matched primary goodput/p99, STOP or repair. Additionally require a concrete use case where the equivalent-bound count4 or practical count16 loses useful throughput or fails the required byte budget while weighted maintains the bound and goodput; otherwise prefer simpler count-only guidance. Memory observations are sampled, not exact retained heap. Disabled path compare same-build-harness source/published allocation and timing, inspect any credible regression; do not infer per-item allocation freedom solely from a noisy complete-invocation metric. If controlled-host evidence is unavailable or inconclusive, HOLD; do not expose public API. Separate API review and contract tests remain required.
 
-## 12. CURRENT_STATE
+## 12. SPX-02C hosted screening evidence and decision — 2026-12-13
+
+Exact head 79da5cb05ef8e6f1d8a910f39718de0febab2068, [CI 49147801756](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49147801756), [diagnostic job 151187512371](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49147801756/job/151187512371) SUCCESS. Both specialized test invocations Passed; 62 original and 54 additional reports verified, positive fixture and nine negative mutations passed. Artifact 16690396804, 860147 bytes, upload digest 4a567acee67acff237d2ce7e5ad3b54b77d8331cd52f7927e6f3ad6d9c634531. Verified original log and metadata, not independent ZIP download/rehash.
+
+| Profile | Arm | Median items/s | Median p99 us | Sampled heap bytes | Sampled working set bytes | Memory-run peak outstanding payload bytes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| regular | count4 | 454.172 | 22085.713 | 6822792 | 60534784 | 3151872 |
+| regular | count16 | 457.715 | 49095.168 | 15195400 | 66580480 | 6306816 |
+| regular | count128 | 455.080 | 297389.105 | 72654040 | 123633664 | 35752960 |
+| regular | weighted | 452.398 | 46161.556 | 15201856 | 65437696 | 6305792 |
+| clustered | count4 | 458.300 | 20960.901 | 34781104 | 88281088 | 9437184 |
+| clustered | count16 | 460.601 | 48164.653 | 70153296 | 132055040 | 22020096 |
+| clustered | count128 | 459.172 | 294300.198 | 72568440 | 123682816 | 38895616 |
+| clustered | weighted | 458.554 | 228097.988 | 19189088 | 75972608 | 9437184 |
+| paged | count4 | 352.205 | 21134.602 | 5126680 | 59871232 | 2104320 |
+| paged | count16 | 461.023 | 47997.504 | 4995488 | 58261504 | 2116608 |
+| paged | count128 | 459.417 | 294100.458 | 18275992 | 73318400 | 8516608 |
+| paged | weighted | 459.945 | 145384.227 | 9405760 | 62578688 | 4258816 |
+
+Hosted screening finds a real workload-dependent tradeoff. Against count128, weighted sampled heap falls approximately 79.1%, 73.6%, 48.5% for regular, clustered, paged, with median throughput within 1% and lower median p99 in all three. Against count4 (same conservative worst-case bound), paged weighted throughput is approximately 30.6% higher, but its p99 is 6.88 times higher. Against count16, paged throughput is comparable and weighted p99 is 3.03 times higher with larger sampled heap; clustered count16 exceeds the common 9 MiB logical outstanding bound (21 MiB observed versus weighted 9 MiB), while weighted p99 is 4.74 times higher than count16. Count4 is preferable for regular when small queue meets the requirements. Weighted is a strict-budget option for mixed sizes and source stalls, not a universal latency or memory optimization versus tuned count-only. Source prefetch and active/late work remain outside queue weight. Do not equate synthetic client-side payload with process RSS.
+
+Disabled cheap path: median source/published paired throughput ratio 1.02448 (range 1.00065–1.02491), allocation ratio 1.00183 (0.99868–1.00383), p99 ratio 0.98808 (0.94976–0.99177). No evident substantial regression in this screening cohort; not proof of no per-item allocations or controlled-hardware noninferiority. Full paired ratio artifact available but only rounded group medians and disabled ratios independently read from log. Do not infer confidence intervals or make promotion decisions from one cold memory observation.
+
+Decision: hosted diagnostic subgate PASS, full SPX-02C CI still in progress at preparation. Weighted public API and promotion HOLD until dedicated-host run and separate API review; retain current internal experimental code and predeclared runner. Do not add more speculative benchmark profiles or tune thresholds after seeing results. No dependency or package changes. Independent SPX-03 sample/tests can be staged while the promotion gate remains open; activate only after exact-head full SPX-02C success. This scheduling refinement does not accept or promote weighted mode, and any eventual stable delivery of SPX-03 must be separable from unpromoted weighted changes.
+
+## 13. SPX-03A — application-owned shared physical limit (staged)
+
+Existing TimedAttemptAdmission is per run, includes finite-timed active and detached attempts, and is not a cross-run or provider-resource bound. The stage executor transfers detached timed leases to the observation registry. Explicit disposal waits for late observation; a finite finalization timeout may fault public Completion before physical work ends. No new Core scheduler or global limiter required for the demonstrated use case.
+
+Implement executable public-API example in SharedResourceLimiterTests using one application-owned SemaphoreSlim(1,1), two independently started definitions, finite timed admission of one per run, one controlled fake provider and unique request IDs. Compare without shared gate (two overlapping physical calls) and with shared gate (one). Use deterministic signals rather than sleep-based pressure assertions. Additional tests: bounded finalization timeout detaches noncooperative first request, public Completion faults but shared permit remains held and explicit DisposeAsync waits; second run waits until actual first request completes; cancel while waiting never releases another run's permit; provider fault releases and second run succeeds. Assert physical active/peak, per-ID calls, terminal outputs, gate count and deferred runtime-owned transformer disposal where applicable. Five new test cases explicitly gated, keep all prior tests and stable checks. No real network, no production changes and no performance claims. Provider deliberately ignores cancellation after start only for deterministic test. The sample uses existing public pipeline API; test clock is a test seam.
+
+See [shared resource recipe](shared-resource-limiter.md). This is an application composition example, not a promise of bounding server-side work after client cancellation, and not a general resource framework. Waiters are limited here by finite per-run worker and timed-attempt admission bounds, a fixed finite set of two pipelines, and no retry overlap. Use appropriate provider pool limits and bounded resource admission at the application boundary for other callers. Share the same limiter across all relevant calls; do not dispose it until all runs and detached attempts have joined. If the provider never completes, explicit disposal may never complete. Do not use a timeout of the waiter as evidence of actual completion.
+
+## 14. CURRENT_STATE
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
 Last accepted slice: SPX-02B, a35ba3076621272fa8c2db4ff67e9cd1cea325c1, CI 49139542048 SUCCESS.
-Current slice: SPX-02C heterogeneous screening and controlled-host qualification harness, ready for experimental ref activation.
+Current active slice at preparation: SPX-02C, 79da5cb05ef8e6f1d8a910f39718de0febab2068, CI 49147801756 in progress, diagnostic subgate SUCCESS.
+Prepared next slice: SPX-03A shared resource executable example and tests.
 Open PR: no experimental PR at last verified state.
-Last accepted CI: 49139542048 SUCCESS; SPX-02C requires its own exact-head CI.
-Acceptance: SPX-02B ACCEPT; SPX-02C HOLD pending real measurements and qualification.
-Known blockers: new exact-head compilation/screening, dedicated-host paired measurements, independent ZIP verification.
-Next allowed action: activate staged 02C with exact-base fast-forward lease; verify full CI and actual screening reports, then controlled-host evidence and separate API review if justified.
+Acceptance: SPX-02C hosted diagnostics PASS; full exact-head HOLD; weighted promotion HOLD; SPX-03A staged only.
+Known blockers: full SPX-02C CI, dedicated-host weighted measurements, independent ZIP verification; SPX-03A build/test not yet run.
+Next allowed action: verify full SPX-02C CI; if successful, activate independent SPX-03A staging with exact-base lease and qualify it. Do not promote weighted API before controlled-host evidence and separate API review.
 Last updated from repository: 2026-12-13.
