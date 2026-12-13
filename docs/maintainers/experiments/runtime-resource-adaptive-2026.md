@@ -156,7 +156,7 @@ Exact head a35ba3076621272fa8c2db4ff67e9cd1cea325c1, [run 49139542048](https://g
 
 The weighted arm meets the 9 MiB logical bound and reduces heap versus count128 in this screening run; count16 achieves comparable throughput, outstanding bytes and lower sampled heap. Therefore weighted mode is NOT yet justified relative to tuned count-only. Cheap disabled source/published median allocated bytes 13628192/13598128 (about +0.22%, or +3.01 bytes/item in the complete diagnostic invocation); throughput 249003.98/253777.48 items/s and p99 642.793/565.121 microseconds. These are shared-runner observations, not proof of allocation-free disabled behavior or of a latency regression.
 
-At preparation time the full exact-head run was still in progress (Linux package graph validation; dependent Windows replay and PostgreSQL consumer qualification not yet reported). Diagnostic subgate PASS, full SPX-02B HOLD until the run actually succeeds. No promotion or runtime change in 02C while this gate is open.
+Final exact-head acceptance: run 49139542048 completed SUCCESS (16 successful jobs, one intentionally skipped duplicate PostgreSQL matrix, zero failures). Linux producer job 151161053447, Windows replay job 151165863126, and PostgreSQL package consumers job 151165863152 succeeded. Windows replay verified the producer artifact, current package graph, metadata, ownership, correctness/concurrency and warning gates. Producer packages artifact 16687791620 (1180525 bytes), Windows reports 16689040622 (68544 bytes), PostgreSQL consumer reports 16686763677 (6067 bytes); all unexpired at verification. These are CI results and artifact metadata, not an independent ZIP audit. ACCEPT SPX-02B for internal integration and hosted screening; GO for SPX-02C benchmark-only qualification. Controlled-host promotion gate remains open.
 
 ## 11. SPX-02C — discrimination and controlled-host qualification harness
 
@@ -184,11 +184,11 @@ Output directory must not already exist. Verify raw evidence/paired variability,
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
-Last accepted slice: SPX-02A, e133aa0b00729cb63e8726dfe89a16efa49e6e5e, CI 49133769386 SUCCESS.
-Current active slice at preparation: SPX-02B, a35ba3076621272fa8c2db4ff67e9cd1cea325c1, run 49139542048 in progress, diagnostic subgate SUCCESS.
-Prepared next slice: SPX-02C benchmark-only staging, no runtime change.
+Last accepted slice: SPX-02B, a35ba3076621272fa8c2db4ff67e9cd1cea325c1, CI 49139542048 SUCCESS.
+Current slice: SPX-02C heterogeneous screening and controlled-host qualification harness, ready for experimental ref activation.
 Open PR: no experimental PR at last verified state.
-Acceptance: SPX-02B full qualification HOLD; SPX-02C not yet qualified.
-Known blockers: full SPX-02B CI, SPX-02C compilation/screening, controlled-host measurements, independent ZIP verification.
-Next allowed action: verify full SPX-02B CI, then fast-forward the experiment ref to staged 02C if exact base still matches; qualify new head.
+Last accepted CI: 49139542048 SUCCESS; SPX-02C requires its own exact-head CI.
+Acceptance: SPX-02B ACCEPT; SPX-02C HOLD pending real measurements and qualification.
+Known blockers: new exact-head compilation/screening, dedicated-host paired measurements, independent ZIP verification.
+Next allowed action: activate staged 02C with exact-base fast-forward lease; verify full CI and actual screening reports, then controlled-host evidence and separate API review if justified.
 Last updated from repository: 2026-12-13.
