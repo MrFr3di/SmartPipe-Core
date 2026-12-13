@@ -1,6 +1,12 @@
 using BenchmarkDotNet.Running;
 using SmartPipe.Benchmarks;
 
+if (args is ["--spx-baseline", var engine, var scenarioName, var measurementMode, var reportPath])
+{
+    await SpxPracticalBaseline.WriteAsync(engine, scenarioName, measurementMode, reportPath);
+    return;
+}
+
 if (args is ["--runtime-resilience-tail-review", var resilienceTailPath])
 {
     await RuntimeResilienceControlBenchmarks.WriteDiagnosticsAsync(resilienceTailPath, warmupRuns: 100, repetitions: 9);
