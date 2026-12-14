@@ -604,6 +604,17 @@ jobs:
           print("Verified exact binaries, 15 microprobe rows and 27 runtime rows.")
           PY
 
+      - name: Collect focused parallel runtime EventPipe evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          python benchmarks/SmartPipe.Benchmarks/run-spx-runtime-profile.py --self-test
+          dotnet tool install dotnet-trace --tool-path "$RUNNER_TEMP/spx-trace-tool" --version 10.0.750501 --source https://api.nuget.org/v3/index.json
+          python benchmarks/SmartPipe.Benchmarks/run-spx-runtime-profile.py \
+            --trace-tool "$RUNNER_TEMP/spx-trace-tool/dotnet-trace" \
+            --dll benchmarks/SmartPipe.Benchmarks/bin/Release/net10.0/SmartPipe.Benchmarks.dll \
+            --output artifacts/spx-baseline/runtime-profile
+
       - name: Upload practical baseline evidence
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0

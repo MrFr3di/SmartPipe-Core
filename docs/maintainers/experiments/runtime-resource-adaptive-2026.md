@@ -236,15 +236,54 @@ dotnet benchmarks/SmartPipe.Benchmarks/bin/Release/net10.0/SmartPipe.Benchmarks.
 
 Next decision: use measured component and matched cohort costs to select one behavior-preserving optimization; if no sufficiently large avoidable cost, STOP rather than broaden experiments. SPX-04 production change requires same workload, baseline/candidate builds, controlled-host paired evidence, relevant regression controls and exact-head CI. Original >=15% allocation or >=10% throughput target and no credible >5% regression remain unchanged. No controlled host available in this preparation; no claims of runtime optimization or new C# measurement before CI.
 
-## 16. CURRENT_STATE
+## 16. SPX-04A diagnostic acceptance — 2026-12-14
+
+Exact head 37085ddc7d0468d56b13368edc720a1d43a347c5, [CI 49197026057](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49197026057) completed SUCCESS: 16 successful jobs, one planned duplicate PostgreSQL matrix skip, zero failures. Original [diagnostic job 151345393771](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49197026057/job/151345393771) reports three specialized test invocations Passed; 62 baseline, 54 qualification, 15 microprobe and 27 runtime cost rows verified. Diagnostic artifact 16710957910, 928071 bytes, upload digest 62dcdab92681ae906bb49d3be20ca15e95e6056043a99a8dcfc853e6e3ee3f9e; metadata/log verified, not independent ZIP rehash. Linux producer 151345393882, Windows replay 151349148839, PostgreSQL consumer 151349148981 SUCCESS.
+
+| Probe | Median B/op |
+| --- | ---: |
+| source-default | 168 |
+| source-explicit | 80 |
+| stage-lineage-off | 80 |
+| stage-lineage-full | 296 |
+| record-processed | 0 |
+
+| Cohort | Median B/item | Median items/s | Median p99 us |
+| --- | ---: | ---: | ---: |
+| seq1-explicit | 209.96 | 1362732.01 | 1.15 |
+| seq4-explicit | 450.41 | 631851.64 | 2.09 |
+| seq16-explicit | 1412.17 | 192706.45 | 6.58 |
+| par1-explicit | 1307.48 | 332907.21 | 3656.36 |
+| par4-explicit | 1542.37 | 335115.03 | 3478.12 |
+| par1-async | 2745.96 | 247930.40 | 4403.50 |
+| seq1-output | 298.36 | 528164.36 | 90.85 |
+| seq1-observer | 442.06 | 597346.59 | 2.07 |
+| seq1-default | 377.96 | 542055.37 | 1.49 |
+
+ACCEPT SPX-04A diagnostic evidence, not performance promotion. The parallel cohort allocates 1097.52 B/item more than sequential under these measurement conditions. This is not a causal partition: queueing, different scheduling, sink gate contention, normalization and async machinery are candidate boundaries; p99 includes queue wait. The measured gap warrants focused stack attribution before changing runtime. StageExecutor already has a synchronous default fast path; PipelineResult is already a readonly record struct. No evidence that removing a gate or pooling envelope instances is safe or useful.
+
+## 17. SPX-04B.1 — focused allocation and sampled-thread profiling
+
+Reuse the two exact SPX-04A cohorts (1 stage, explicit source correlation, synchronous transform, serialized sink, lineage Off, no observers; concurrency 1 versus 4). Run three warmups plus 64 verified 10000-item invocations per process by default, with the same per-ID latency slots and run correctness checks. Measurement event markers delimit the repeated invocation interval; startup, JIT, per-run setup, validation and latency arrays remain visible in trace and must not be misattributed to production. No change to historical benchmarks or production.
+
+Use pinned diagnostic-only dotnet-trace 10.0.750501, official NuGet source, separate gc-verbose and dotnet-sampled-thread-time,dotnet-common profiles. The latter is sampled thread time, not exact CPU time; allocation ticks are sampled, not total allocation accounting. Collect four raw nettrace files in fresh processes, corresponding child JSON with exact cohort, counts, hashes, environment and elapsed diagnostic interval, trace hashes, tool version, dotnet info and inclusive/exclusive topN for sampled-thread traces. The Python verifier rejects mislabeled and incomplete child reports; positive and eight negative mutations. Raw allocation-stack review and phase filtering are manual, not claimed by a nonempty trace. No quantitative speed gate on profiled workloads. Existing 41 specialized tests, 116 baseline/qualification reports, 42 cost rows and all release-boundary checks remain required.
+
+Local reproduction after locked Release build (PowerShell; fresh output directory):
+```powershell
+dotnet tool install dotnet-trace --tool-path .spx-tools --version 10.0.750501 --source https://api.nuget.org/v3/index.json
+python benchmarks/SmartPipe.Benchmarks/run-spx-runtime-profile.py --trace-tool .spx-tools/dotnet-trace.exe --dll benchmarks/SmartPipe.Benchmarks/bin/Release/net10.0/SmartPipe.Benchmarks.dll --output artifacts/spx-runtime-profile-local
+```
+Use an ignored or external tool directory; do not commit tools or traces. Linux tool path has no .exe suffix. Inspect nettrace with a compatible EventPipe viewer (e.g. PerfView on Windows), verify measurement markers, sampled allocations and dropped-event indications before drawing conclusions. If traces do not resolve a sufficiently large avoidable cost, HOLD or STOP, not a speculative runtime rewrite. SPX-04B.2 may implement one targeted equivalent change only after stack evidence and predeclared paired unprofiled benchmark; retain >=15% allocation or >=10% throughput target and no credible >5% regression. Weighted public API remains HOLD.
+
+## 18. CURRENT_STATE
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
-Last accepted slice: SPX-03A, e9de805258e56455f22e5f12e14ad69efb7a0bad, CI 49159323784 SUCCESS.
-Current slice: SPX-04A focused diagnostic attribution; no production edits.
+Last accepted slice: SPX-04A, 37085ddc7d0468d56b13368edc720a1d43a347c5, CI 49197026057 SUCCESS.
+Current slice: SPX-04B.1 focused EventPipe profiling; diagnostic-only, no production changes.
 Open PR: no experimental PR at last verified state.
-Last accepted CI: 49159323784 SUCCESS.
-Acceptance: SPX-03A ACCEPT; SPX-04A HOLD pending exact-head compilation and measurements; weighted public API HOLD.
-Known blockers: SPX-04A exact-head CI and actual cost results, controlled-host evidence for performance promotion, independent ZIP verification.
-Next allowed action: activate SPX-04A exact-base fast-forward; review original CI cost report and choose one justified optimization or STOP. Do not expose weighted API before controlled-host evidence and separate API review.
+Last accepted CI: 49197026057 SUCCESS.
+Acceptance: SPX-04A diagnostic ACCEPT; SPX-04B.1 HOLD pending exact-head CI and stack review; weighted public API HOLD.
+Known blockers: real stack attribution, controlled-host paired evidence, independent ZIP verification.
+Next allowed action: exact-head SPX-04B.1 CI and review raw traces; select a single evidence-backed optimization or STOP. Do not expose weighted API before controlled-host evidence and separate API review.
 Last updated from repository: 2026-12-14.

@@ -1,6 +1,14 @@
 using BenchmarkDotNet.Running;
 using SmartPipe.Benchmarks;
 
+if (args is ["--spx-runtime-profile", var profileCohort, var profileRepetitions, var profilePath])
+{
+    if (!int.TryParse(profileRepetitions, out var repetitions))
+        throw new ArgumentException("Profile repetitions must be an integer.");
+    await SpxRuntimeProfile.WriteAsync(profileCohort, repetitions, profilePath);
+    return;
+}
+
 if (args is ["--spx-runtime-cost", var costPath])
 {
     await SpxRuntimeCostReport.WriteAsync(costPath);
