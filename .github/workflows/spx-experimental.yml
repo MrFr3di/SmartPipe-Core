@@ -615,6 +615,18 @@ jobs:
             --dll benchmarks/SmartPipe.Benchmarks/bin/Release/net10.0/SmartPipe.Benchmarks.dll \
             --output artifacts/spx-baseline/runtime-profile
 
+      - name: Decode marker-filtered allocation stacks
+        shell: bash
+        run: |
+          set -euo pipefail
+          dll=benchmarks/SmartPipe.Benchmarks/bin/Release/net10.0/SmartPipe.Benchmarks.dll
+          root=artifacts/spx-baseline/runtime-profile
+          python benchmarks/SmartPipe.Benchmarks/verify-spx-allocation-stacks.py --self-test
+          for cohort in seq1-explicit par1-explicit; do
+            dotnet "$dll" --spx-allocation-stacks "$root/$cohort-allocations.nettrace" "$root/$cohort-allocations-stacks.json"
+          done
+          python benchmarks/SmartPipe.Benchmarks/verify-spx-allocation-stacks.py --profile-dir "$root"
+
       - name: Upload practical baseline evidence
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0

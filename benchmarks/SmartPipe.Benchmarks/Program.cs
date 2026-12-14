@@ -1,6 +1,12 @@
 using BenchmarkDotNet.Running;
 using SmartPipe.Benchmarks;
 
+if (args is ["--spx-allocation-stacks", var tracePath, var stackReportPath])
+{
+    SpxAllocationStacks.Write(tracePath, stackReportPath);
+    return;
+}
+
 if (args is ["--spx-runtime-profile", var profileCohort, var profileRepetitions, var profilePath])
 {
     if (!int.TryParse(profileRepetitions, out var repetitions))

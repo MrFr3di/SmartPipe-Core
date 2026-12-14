@@ -275,15 +275,37 @@ python benchmarks/SmartPipe.Benchmarks/run-spx-runtime-profile.py --trace-tool .
 ```
 Use an ignored or external tool directory; do not commit tools or traces. Linux tool path has no .exe suffix. Inspect nettrace with a compatible EventPipe viewer (e.g. PerfView on Windows), verify measurement markers, sampled allocations and dropped-event indications before drawing conclusions. If traces do not resolve a sufficiently large avoidable cost, HOLD or STOP, not a speculative runtime rewrite. SPX-04B.2 may implement one targeted equivalent change only after stack evidence and predeclared paired unprofiled benchmark; retain >=15% allocation or >=10% throughput target and no credible >5% regression. Weighted public API remains HOLD.
 
-## 18. CURRENT_STATE
+## 18. SPX-04B.1 diagnostic evidence review — 2026-12-14
+
+Exact head 355c6e23d8aafaca20d3d54a5c054a05dcb24ac7, [CI 49355883976](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49355883976), [diagnostic job 151889596890](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49355883976/job/151889596890) SUCCESS. At preparation time full workflow remained in progress (Windows package replay outstanding); do not activate successor before full acceptance. Original artifact 16791539724 independently downloaded, ZIP CRC checked, SHA256 4fe93b8297db945fb1dd4df6ab3cad79f10c46730363a7cd5d1aa02dea9ecdfb matched GitHub digest. All four raw trace sizes, trace hashes and child-report hashes matched manifest. Four reports each verify 640000 items; same Core and benchmark DLL hashes. Original 62 baseline, 54 qualification, 15 microprobe and 27 runtime rows verified by CI. Sequential 209.96 B/item and 1248423.86 items/s; parallel 1295.45 B/item and 431484.57 items/s. Allocation gap reproduces (1085.49 B/item), throughput varies across hosted runners.
+
+Original sampled-thread topN includes parallel Task.RunContinuations 22.54% inclusive, SemaphoreSlim.WaitUntilCountOrTimeoutAsync 22.02%, AsyncMethodBuilderCore.Start 16.98%, StageExecutor.ExecuteDefaultAsync 3.46%. These are overlapping whole-trace thread-time samples including blocked and idle threads, not CPU utilization, allocation attribution or a proof that a particular gate is removable. Raw allocation traces contain marker metadata, but marker-event decoding, sampled allocation stacks and event loss remain to be verified. No production modification justified yet.
+
+## 19. SPX-04B.1b — marker-filtered allocation stack attribution
+
+Use the existing locked transitive BenchmarkDotNet dependency Microsoft.Diagnostics.Tracing.TraceEvent 3.1.21; no package or lock-file changes. Add an offline benchmark CLI that converts raw EventPipe to temporary ETLX, verifies exactly one ordered start/end marker pair from the same PID, collects GCAllocationTick events only in that process and interval [start,end), retains complete leaf-to-root stacks and sampled object type, groups and sums interval weights, records out-of-window and foreign ticks, missing stacks and reader-reported event loss. Fail on missing marker pair, no usable stacks, nonpositive weights, reported lost events, changed raw input or preexisting report. Zero reader-reported event loss is not proof of no lost events. Unknown symbols and missing stack weight remain visible; GCAllocationTick weights estimate allocation intervals, not exact per-object bytes or a causal partition. Python verifier recomputes raw/child hashes, checks group uniqueness and arithmetic, prints overlapping stack signals (semaphore, sink, worker, producer, state-machine box, envelope, benchmark) and preserves top groups. No automatic perf acceptance; manual attribution review required.
+
+Reproduce on fresh diagnostic profiles or replay independently verified original ZIP after extraction (do not overwrite existing reports):
+```bash
+dll=benchmarks/SmartPipe.Benchmarks/bin/Release/net10.0/SmartPipe.Benchmarks.dll
+root=artifacts/spx-baseline/runtime-profile
+for cohort in seq1-explicit par1-explicit; do
+  dotnet "$dll" --spx-allocation-stacks "$root/$cohort-allocations.nettrace" "$root/$cohort-allocations-stacks.json"
+done
+python benchmarks/SmartPipe.Benchmarks/verify-spx-allocation-stacks.py --profile-dir "$root"
+```
+
+The CI analyzes newly collected traces, not a dependency on an expiring older artifact. Original artifact can be replayed with the same CLI separately. Acceptance requires exact-head CI and actual decoded stack evidence, including manual review of missing/unknown stacks and signal overlap. If insufficient, HOLD or STOP. SPX-04B.2 remains gated on a specific avoidable cost and a predeclared paired unprofiled benchmark; same performance targets and semantic gates. No production edits or public API promotion.
+
+## 20. CURRENT_STATE
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
 Last accepted slice: SPX-04A, 37085ddc7d0468d56b13368edc720a1d43a347c5, CI 49197026057 SUCCESS.
-Current slice: SPX-04B.1 focused EventPipe profiling; diagnostic-only, no production changes.
+Current slice: SPX-04B.1b offline allocation-stack analysis (staged pending predecessor CI).
 Open PR: no experimental PR at last verified state.
-Last accepted CI: 49197026057 SUCCESS.
-Acceptance: SPX-04A diagnostic ACCEPT; SPX-04B.1 HOLD pending exact-head CI and stack review; weighted public API HOLD.
-Known blockers: real stack attribution, controlled-host paired evidence, independent ZIP verification.
-Next allowed action: exact-head SPX-04B.1 CI and review raw traces; select a single evidence-backed optimization or STOP. Do not expose weighted API before controlled-host evidence and separate API review.
+Last accepted CI: 49197026057 SUCCESS; 49355883976 diagnostic job SUCCESS, full workflow pending at preparation.
+Acceptance: SPX-04A diagnostic ACCEPT; SPX-04B.1 diagnostic evidence verified, full CI pending at preparation; SPX-04B.1b HOLD pending activation, exact-head CI and stack review; weighted public API HOLD.
+Known blockers: full predecessor CI, actual decoded allocation stacks, controlled-host paired evidence.
+Next allowed action: verify predecessor full CI; fast-forward SPX-04B.1b only on SUCCESS, review decoded stacks before selecting one optimization or STOP.
 Last updated from repository: 2026-12-14.
