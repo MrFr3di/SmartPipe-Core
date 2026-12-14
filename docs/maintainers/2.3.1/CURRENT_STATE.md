@@ -54,3 +54,10 @@ generation races, independent sampling models and paired measurements.
 The Bucketed clock callback fix and Exact bulk expiry optimization retain
 the permit API and default mode. No production throughput guarantee follows
 from the local measurements.
+
+## SP231-03
+
+[Resilience and admission](resilience-admission.md) extends C04–C09 with
+R01–R08. Both sampling modes exercise cancellation, source faults, breaker
+recovery, retry accounting, detached attempts and output pressure. No
+runtime or public API change was needed.
