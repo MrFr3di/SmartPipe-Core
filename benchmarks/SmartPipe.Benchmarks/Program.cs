@@ -1,6 +1,12 @@
 using BenchmarkDotNet.Running;
 using SmartPipe.Benchmarks;
 
+if (args is ["--circuit-qualification", var qualificationPath])
+{
+    CircuitQualificationReport.Write(qualificationPath);
+    return;
+}
+
 if (args is ["--runtime-resilience-tail-review", var resilienceTailPath])
 {
     await RuntimeResilienceControlBenchmarks.WriteDiagnosticsAsync(resilienceTailPath, warmupRuns: 100, repetitions: 9);

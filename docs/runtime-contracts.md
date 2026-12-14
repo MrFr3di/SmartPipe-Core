@@ -470,8 +470,21 @@ still released. Adaptive-disabled and sequential behavior remains unchanged.
 `CircuitBreakerOptions.SamplingMode` and `CircuitBreakerPolicy.SamplingMode`
 default to `Exact`, including legacy constructors and compatibility-threshold
 stage policies. Exact sampling retains individual samples and includes samples
-whose age equals `SamplingDuration`. Expiry removes the expired prefix under one
-lock; its retained queue capacity can remain large after an idle period.
+whose age equals `SamplingDuration`. Age is measured at outcome registration.
+For ordered timestamps the ring can discard a fully expired history in constant
+time. For partial expiry it uses cumulative failures and a binary search when
+multiple entries expire together. Storage scales with peak live samples.
+After full expiry or reset, rings larger than 4,096 entries are released.
+Cleanup is lazy. Idle time alone does not release memory. A later burst
+may allocate and copy samples as the ring grows again.
+
+The default clock uses `TimeProvider.System.GetTimestamp()`. With a supplied
+`TimeProvider`, elapsed time follows its timestamp frequency. Use a monotonic
+provider. The legacy `IClock` overload reads `UtcNow.Ticks` for both the break
+and sampling durations. UTC corrections affect both deadlines. After a
+backward step Exact preserves arrival order and removes only an expired
+prefix. An expired sample behind a newer timestamp may therefore remain
+until the front expires. Avoid this adapter when monotonic timing is required.
 
 Opt-in `Bucketed` sampling uses `SamplingBucketCount` (default 64, valid 2..4096)
 plus one boundary slot. Width is `ceil(window ticks / bucket count)`, at least one
@@ -486,9 +499,12 @@ failure-ratio bound of `1 / bucket count`: a concentrated failure burst can chan
 the ratio substantially and open the breaker earlier than Exact. Applications
 requiring exact threshold decisions should keep the default. Both modes count each
 reported outcome once. The EWMA in `cb_ewma_failure_rate` is diagnostic only.
-Reset clears the window and EWMA. A probe that finishes after reset cannot
-vote in the new generation. A late outcome from a closed permit still
-contributes to the window.
+`Reset()` closes the breaker, clears the window and EWMA and invalidates
+outstanding probes. `Isolate()` invalidates probes and denies new admissions
+until reset, retaining history subject to normal expiry. An outcome from a
+stale half-open generation neither samples nor votes. A late closed permit
+still contributes at report time, even across reset or isolation. It can
+open a currently closed breaker, but cannot vote in recovery or end isolation.
 
 While closed, the breaker evaluates the ratio after every outcome once the
 window contains at least `MinimumThroughput` attempts. A successful attempt can
@@ -500,7 +516,13 @@ release the permit before notifying observers.
 A half-open permit and its copies share one outcome and one slot. If disposal
 wins the race, a later report is ignored. If reporting starts first, disposal
 defers release until the report finishes. The limit applies to active probes,
-including probes that are still reporting.
+including probes that are still reporting. The first caller at or after
+`BreakDuration` can start a new generation. The generation closes on
+`floor(MaxHalfOpenRequests / 2) + 1` successful probe reports, accumulated
+across slot reuse. The first failure before closure reopens it. Closing
+resets EWMA and retains the sampling window. Cancelled probes disposed
+without reporting release their slot without voting. A reported probe
+holds its slot until disposal while its generation is active.
 
 ## Output and observer allocation gates
 

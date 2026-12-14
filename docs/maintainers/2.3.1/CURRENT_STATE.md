@@ -1,6 +1,6 @@
 # SmartPipe 2.3.1 development gate
 
-Reviewed 2026-12-13. **GO for development. No release approval.**
+Reviewed 2026-12-14. **GO for development. No release approval.**
 
 - SP231-00 A–B. [Release evidence](evidence.md) for immutable
   [v2.3.0](https://github.com/MrFr3di/SmartPipe-Core/releases/tag/v2.3.0)
@@ -46,3 +46,11 @@ and [Ubuntu](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49086003459/
 Hosting jobs. The overall run failed the documentation link check when
 the DOI resolver returned 403. The audit now links to the authors' CMU
 copy and retains the DOI as a bibliographic identifier.
+
+## SP231-02
+
+[CircuitBreaker qualification](circuit-qualification.md) extends C08 with
+generation races, independent sampling models and paired measurements.
+The Bucketed clock callback fix and Exact bulk expiry optimization retain
+the permit API and default mode. No production throughput guarantee follows
+from the local measurements.

@@ -2,6 +2,8 @@
 
 ## [2.3.1] — Development
 
+- Accelerate bulk expiry in the default Exact circuit breaker window and release oversized sample buffers after full expiry or reset. Preserve the inclusive boundary and permit API.
+- Prevent a reentrant clock reset from shifting the next Bucketed window. Clarify legacy UTC timing and the lifetime of closed and half-open permits.
 - Preserve the original sink write exception when failure notification also fails. A distinct critical observer error follows the write error in an `AggregateException`. A failed write emits no success output.
 - Count retries at execution start. Cancelled delays, rejected admission and failing pre-start callbacks no longer inflate `ItemsRetried` or `smartpipe.items.retried`.
 - Exercise host shutdown with both queues full, an outstanding late attempt, a pending retry, a half-open probe and a blocked sink.
