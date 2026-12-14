@@ -28,6 +28,9 @@ public class RuntimeIoAllocationBenchmarks
     [Params(false, true)]
     public bool AsyncTransform { get; set; }
 
+    // Opt-in diagnostic only; keep historical BenchmarkDotNet workload unchanged.
+    internal bool ExplicitCorrelation { get; set; }
+
     [Benchmark(OperationsPerInvoke = ItemCount)]
     public async Task ProcessItems() => await RunOnceAsync(instrument: false).ConfigureAwait(false);
 
@@ -38,7 +41,7 @@ public class RuntimeIoAllocationBenchmarks
         var sink = new VerifyingSink(Stages, starts, latencies);
         var observer = new VerifyingObserver();
         var source = PipelineComponent.RuntimeOwned<IPipelineSource<int>>((_, _) =>
-            ValueTask.FromResult<IPipelineSource<int>>(new Source(starts)));
+            ValueTask.FromResult<IPipelineSource<int>>(new Source(starts, ExplicitCorrelation)));
         var first = PipelineDefinitionBuilder.From(new PipelineKey("runtime-io-benchmark"), source)
             .WithLineageMode(LineageMode.Off)
             .WithRuntimeOptions(new PipelineRuntimeOptions { MaxConcurrency = Concurrency })
@@ -87,7 +90,7 @@ public class RuntimeIoAllocationBenchmarks
         PipelineComponent.RuntimeOwned<IPipelineTransformer<int, int>>((_, _) =>
             ValueTask.FromResult<IPipelineTransformer<int, int>>(new Transformer(AsyncTransform)));
 
-    private sealed class Source(long[]? starts) : IPipelineSource<int>
+    private sealed class Source(long[]? starts, bool explicitCorrelation) : IPipelineSource<int>
     {
         public ValueTask InitializeAsync(CancellationToken ct = default) => ValueTask.CompletedTask;
 
@@ -97,7 +100,9 @@ public class RuntimeIoAllocationBenchmarks
             for (var index = 0; index < ItemCount; index++)
             {
                 ct.ThrowIfCancellationRequested();
-                var envelope = ProcessingEnvelope<int>.Create(index);
+                var envelope = explicitCorrelation
+                    ? ProcessingEnvelope<int>.Create(index, "runtime-io-benchmark", "spx-cost-run", (ulong)index + 1)
+                    : ProcessingEnvelope<int>.Create(index);
                 if (starts is not null)
                     starts[index] = Stopwatch.GetTimestamp();
                 yield return envelope;

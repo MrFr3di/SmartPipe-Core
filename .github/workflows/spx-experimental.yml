@@ -558,6 +558,52 @@ jobs:
             --output artifacts/spx-baseline/qualification \
             --host-label github-hosted-screening --repetitions 3 --memory-repetitions 1
 
+      - name: Attribute runtime costs before selecting an optimization
+        shell: bash
+        run: |
+          set -euo pipefail
+          dll=benchmarks/SmartPipe.Benchmarks/bin/Release/net10.0/SmartPipe.Benchmarks.dll
+          dotnet "$dll" --spx-runtime-cost artifacts/spx-baseline/runtime-cost.json
+          python - <<'PY'
+          import hashlib
+          import json
+          import math
+          import pathlib
+
+          path = pathlib.Path("artifacts/spx-baseline/runtime-cost.json")
+          report = json.loads(path.read_text(encoding="utf-8"))
+          binary = pathlib.Path("benchmarks/SmartPipe.Benchmarks/bin/Release/net10.0")
+          assert report["coreSha256"] == hashlib.sha256((binary / "SmartPipe.Core.dll").read_bytes()).hexdigest()
+          assert report["benchmarkSha256"] == hashlib.sha256((binary / "SmartPipe.Benchmarks.dll").read_bytes()).hexdigest()
+          assert (report["operations"], report["repetitions"], report["warmups"]) == (10000, 3, 3)
+          micro = {"source-default", "source-explicit", "stage-lineage-off", "stage-lineage-full", "record-processed"}
+          cohorts = {
+              "seq1-explicit": (1, 1, True, False, 0, True),
+              "seq4-explicit": (4, 1, True, False, 0, True),
+              "seq16-explicit": (16, 1, True, False, 0, True),
+              "par1-explicit": (1, 4, True, False, 0, True),
+              "par4-explicit": (4, 4, True, False, 0, True),
+              "par1-async": (1, 4, True, True, 0, True),
+              "seq1-output": (1, 1, False, False, 0, True),
+              "seq1-observer": (1, 1, True, False, 1, True),
+              "seq1-default": (1, 1, True, False, 0, False),
+          }
+          assert len(report["micro"]) == 15
+          assert {(r["name"], r["repetition"]) for r in report["micro"]} == {(n, i) for n in micro for i in range(3)}
+          assert len(report["runtime"]) == 27
+          assert {(r["cohort"]["name"], r["repetition"]) for r in report["runtime"]} == {(n, i) for n in cohorts for i in range(3)}
+          for row in report["micro"] + report["runtime"]:
+              assert row["operations"] == 10000 and row["allocatedBytes"] >= 0
+              assert math.isfinite(row["elapsedMs"]) and row["elapsedMs"] > 0
+          for row in report["micro"]:
+              assert row["checksum"] == 50005000
+          for row in report["runtime"]:
+              c = row["cohort"]
+              assert tuple(c[k] for k in ("stages", "concurrency", "hasSink", "asyncTransform", "observers", "explicitCorrelation")) == cohorts[c["name"]]
+              assert math.isfinite(row["p99Microseconds"]) and row["p99Microseconds"] > 0
+          print("Verified exact binaries, 15 microprobe rows and 27 runtime rows.")
+          PY
+
       - name: Upload practical baseline evidence
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0

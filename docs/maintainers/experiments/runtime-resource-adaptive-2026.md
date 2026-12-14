@@ -213,15 +213,38 @@ Implement executable public-API example in SharedResourceLimiterTests using one 
 
 See [shared resource recipe](shared-resource-limiter.md). This is an application composition example, not a promise of bounding server-side work after client cancellation, and not a general resource framework. Waiters are limited here by finite per-run worker and timed-attempt admission bounds, a fixed finite set of two pipelines, and no retry overlap. Use appropriate provider pool limits and bounded resource admission at the application boundary for other callers. Share the same limiter across all relevant calls; do not dispose it until all runs and detached attempts have joined. If the provider never completes, explicit disposal may never complete. Do not use a timeout of the waiter as evidence of actual completion.
 
-## 14. CURRENT_STATE
+## 14. SPX-03A acceptance — 2026-12-14
+
+Exact head e9de805258e56455f22e5f12e14ad69efb7a0bad, [CI 49159323784](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49159323784) completed SUCCESS, 16 successful jobs, one planned duplicate PostgreSQL matrix skip, zero failures. Original [diagnostic job 151224295002](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49159323784/job/151224295002) reports Passed, total 14 queue, 20 runtime, 7 shared resource cases, 62 baseline and 54 qualification reports verified. Artifact 16695182808, 922298 bytes, upload digest bd12cf0ef363efd7b3efe4465838aab2bf2b504dc4c4b25cfdd052cf1157facf. Linux producer 151224295145, Windows replay 151228338309, PostgreSQL consumers 151228338345 SUCCESS; package artifact 16695706941 (1180471 bytes), Windows reports 16695538763 (68463 bytes), PostgreSQL results 16696031032 (6063 bytes) unexpired at verification. Original log and metadata verified, not independent ZIP rehash. ACCEPT SPX-03A. No demonstrated integration gap requiring new public API or adapter. The example uses client-local operations and does not guarantee remote completion. GO for SPX-04; weighted promotion still HOLD.
+
+## 15. SPX-04A — focused runtime cost attribution
+
+Latest accepted diagnostic log cheap source/published median allocated bytes 13521136/13425144 for 10000 completed items (1352.11/1342.51 bytes per item, whole invocation). Median throughput 307716.925/312975.331 and median p99 459.870/455.113 us. Within-round source/published allocation ratio median 1.01011 (range 1.00403–1.01393), throughput 0.99570 (0.95392–1.00121), p99 1.02279 (1.00697–1.06852). Shared host screening only; not a controlled regression finding. Do not mix ratios of group medians and median of paired ratios. Earlier run's cheap throughput differs materially, reinforcing the need for same-host paired comparison.
+
+Source audit: TypedPipelineStage creates a new immutable typed envelope for each successful stage; normalizer can return existing envelope when correlation already matches; default ProcessingEnvelope.Create assigns a new GUID string per item whereas explicit correlation overload does not. StageExecutor already has a synchronous default fast path; SinkExecutor serializes physical sink writes; LineageTrail already uses shared immutable-prefix storage with amortized append; metrics recorder caches the tag. These are concrete candidate cost boundaries, not measured hot spots. Do not pool published envelopes, change correlation or lineage semantics, remove metrics or rewrite async state machines on source inspection alone.
+
+Implement one focused report, reusing RuntimeIoAllocationBenchmarks with an internal opt-in explicit correlation source (historical benchmark default remains unchanged). The primary full-run cohort is par1-explicit, one stage/four workers/synchronous transformer/serialized sink/lineage off/no observers, integer payload. Controls: sequential 1/4/16 stages, parallel four stages, async transform, output-only, inline observer, sequential default versus explicit source correlation. Distinct from the earlier Item-record SPX-01 workload; do not compare absolute numbers as if identical. Each of nine cohorts has three warmups and three measured repetitions, alternating order across rounds; capture whole-invocation process allocations, elapsed, p99, including per-ID latency arrays and lifetime setup/disposal. Verify the existing benchmark count/checksum/terminal state and observer counts and all per-ID latency slots (positive finite values, together with exact completed count). No new production paths. No BDN/dependency updates. No speed claim from instrumented shared-runner timing.
+
+Five synchronous microprobes (default/explicit envelope creation, actual internal TypedPipelineStage with Off/Full lineage from same prebuilt input, actual SmartPipeMetricsRecorder.RecordProcessed). Warm three and measure three 10000-operation loops per probe. Current-thread allocated bytes only, require synchronous ValueTask completion and unchanged thread, validate checksum and typed stage identity/metadata/lineage or metric accounting. Do not add these costs as though they partition a full pipeline, infer sampled allocation stack attribution, or subtract independent probes as exact causal effects. They are direct component measurements, not a sampling profiler. CI verifies 15 microprobe rows and 27 runtime rows, configuration, numerical validity and actual Core/benchmark DLL SHA256; preserve all 41 specialized tests and 116 prior reports. Archive raw rows, log medians. No automatic perf acceptance; source-only diagnostics.
+
+Local reproduction from pinned SDK and clean exact checkout:
+```bash
+dotnet restore benchmarks/SmartPipe.Benchmarks/SmartPipe.Benchmarks.csproj --locked-mode
+dotnet build benchmarks/SmartPipe.Benchmarks/SmartPipe.Benchmarks.csproj -c Release --no-restore -warnaserror
+dotnet benchmarks/SmartPipe.Benchmarks/bin/Release/net10.0/SmartPipe.Benchmarks.dll --spx-runtime-cost artifacts/spx-runtime-cost.json
+```
+
+Next decision: use measured component and matched cohort costs to select one behavior-preserving optimization; if no sufficiently large avoidable cost, STOP rather than broaden experiments. SPX-04 production change requires same workload, baseline/candidate builds, controlled-host paired evidence, relevant regression controls and exact-head CI. Original >=15% allocation or >=10% throughput target and no credible >5% regression remain unchanged. No controlled host available in this preparation; no claims of runtime optimization or new C# measurement before CI.
+
+## 16. CURRENT_STATE
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
-Last accepted slice: SPX-02C hosted qualification, 79da5cb05ef8e6f1d8a910f39718de0febab2068, CI 49147801756 SUCCESS.
-Current slice: SPX-03A shared resource executable example and seven integration cases, authorized for exact-base activation.
+Last accepted slice: SPX-03A, e9de805258e56455f22e5f12e14ad69efb7a0bad, CI 49159323784 SUCCESS.
+Current slice: SPX-04A focused diagnostic attribution; no production edits.
 Open PR: no experimental PR at last verified state.
-Last accepted CI: 49147801756 SUCCESS.
-Acceptance: SPX-02C hosted ACCEPT; weighted promotion HOLD; SPX-03A HOLD pending exact-head compilation and tests.
-Known blockers: SPX-03A exact-head CI, dedicated-host weighted measurements before any public API promotion, independent ZIP verification.
-Next allowed action: activate SPX-03A with exact-base lease, verify its full CI and actual shared-resource tests; only if accepted proceed to profiled SPX-04 candidate or small reproducible integration gap. Do not promote weighted API before controlled-host evidence and separate API review.
+Last accepted CI: 49159323784 SUCCESS.
+Acceptance: SPX-03A ACCEPT; SPX-04A HOLD pending exact-head compilation and measurements; weighted public API HOLD.
+Known blockers: SPX-04A exact-head CI and actual cost results, controlled-host evidence for performance promotion, independent ZIP verification.
+Next allowed action: activate SPX-04A exact-base fast-forward; review original CI cost report and choose one justified optimization or STOP. Do not expose weighted API before controlled-host evidence and separate API review.
 Last updated from repository: 2026-12-14.
