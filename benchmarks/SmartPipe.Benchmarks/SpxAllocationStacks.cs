@@ -76,7 +76,8 @@ internal static class SpxAllocationStacks
                 {
                     if (frames.Count >= 4096)
                         throw new InvalidDataException("Unreasonable call stack depth.");
-                    frames.Add(stack.CodeAddress.FullMethodName ?? "(unknown)");
+                    var name = stack.CodeAddress.FullMethodName;
+                    frames.Add(string.IsNullOrWhiteSpace(name) ? "(unknown)" : name);
                 }
                 if (frames.Count == 0)
                 {

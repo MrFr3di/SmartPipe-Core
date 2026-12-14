@@ -277,7 +277,7 @@ Use an ignored or external tool directory; do not commit tools or traces. Linux 
 
 ## 18. SPX-04B.1 diagnostic evidence review — 2026-12-14
 
-Exact head 355c6e23d8aafaca20d3d54a5c054a05dcb24ac7, [CI 49355883976](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49355883976), [diagnostic job 151889596890](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49355883976/job/151889596890) SUCCESS. At preparation time full workflow remained in progress (Windows package replay outstanding); do not activate successor before full acceptance. Original artifact 16791539724 independently downloaded, ZIP CRC checked, SHA256 4fe93b8297db945fb1dd4df6ab3cad79f10c46730363a7cd5d1aa02dea9ecdfb matched GitHub digest. All four raw trace sizes, trace hashes and child-report hashes matched manifest. Four reports each verify 640000 items; same Core and benchmark DLL hashes. Original 62 baseline, 54 qualification, 15 microprobe and 27 runtime rows verified by CI. Sequential 209.96 B/item and 1248423.86 items/s; parallel 1295.45 B/item and 431484.57 items/s. Allocation gap reproduces (1085.49 B/item), throughput varies across hosted runners.
+Exact head 355c6e23d8aafaca20d3d54a5c054a05dcb24ac7, [CI 49355883976](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49355883976), [diagnostic job 151889596890](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49355883976/job/151889596890) SUCCESS. At initial preparation time Windows package replay was outstanding. Full workflow subsequently completed SUCCESS: 16 successful jobs, one planned duplicate PostgreSQL matrix skip, zero failures; Windows replay 151896925125 SUCCESS. ACCEPT SPX-04B.1 diagnostic evidence (not performance promotion). Original artifact 16791539724 independently downloaded, ZIP CRC checked, SHA256 4fe93b8297db945fb1dd4df6ab3cad79f10c46730363a7cd5d1aa02dea9ecdfb matched GitHub digest. All four raw trace sizes, trace hashes and child-report hashes matched manifest. Four reports each verify 640000 items; same Core and benchmark DLL hashes. Original 62 baseline, 54 qualification, 15 microprobe and 27 runtime rows verified by CI. Sequential 209.96 B/item and 1248423.86 items/s; parallel 1295.45 B/item and 431484.57 items/s. Allocation gap reproduces (1085.49 B/item), throughput varies across hosted runners.
 
 Original sampled-thread topN includes parallel Task.RunContinuations 22.54% inclusive, SemaphoreSlim.WaitUntilCountOrTimeoutAsync 22.02%, AsyncMethodBuilderCore.Start 16.98%, StageExecutor.ExecuteDefaultAsync 3.46%. These are overlapping whole-trace thread-time samples including blocked and idle threads, not CPU utilization, allocation attribution or a proof that a particular gate is removable. Raw allocation traces contain marker metadata, but marker-event decoding, sampled allocation stacks and event loss remain to be verified. No production modification justified yet.
 
@@ -297,15 +297,19 @@ python benchmarks/SmartPipe.Benchmarks/verify-spx-allocation-stacks.py --profile
 
 The CI analyzes newly collected traces, not a dependency on an expiring older artifact. Original artifact can be replayed with the same CLI separately. Acceptance requires exact-head CI and actual decoded stack evidence, including manual review of missing/unknown stacks and signal overlap. If insufficient, HOLD or STOP. SPX-04B.2 remains gated on a specific avoidable cost and a predeclared paired unprofiled benchmark; same performance targets and semantic gates. No production edits or public API promotion.
 
-## 20. CURRENT_STATE
+## 20. SPX-04B.1b symbol-quality correction
+
+Source review against locked TraceEvent v3.1.21 shows TraceCodeAddress.FullMethodName returns an empty string for invalid MethodIndex, not only null. Normalize null, empty or whitespace names to the explicit (unknown) frame; preserve the frame position. Keep the verifier's nonempty-frame invariant, report unknown-frame and fully unresolved stack weights separately from missing stacks, reject an interval with no symbol-resolved stacks. Add a mixed-symbol positive fixture and two negative mutations (all stacks unresolved, malformed empty frame). No change to measured cohorts, production code, dependencies or performance gates. The original 5c9c4e3 analyzer was activated after predecessor acceptance; this correction is staged while its exact-head CI 49392695536 runs. It is a same-slice diagnostic correction, not authorization to optimize runtime.
+
+## 21. CURRENT_STATE
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
-Last accepted slice: SPX-04A, 37085ddc7d0468d56b13368edc720a1d43a347c5, CI 49197026057 SUCCESS.
-Current slice: SPX-04B.1b offline allocation-stack analysis (staged pending predecessor CI).
+Last accepted slice: SPX-04B.1, 355c6e23d8aafaca20d3d54a5c054a05dcb24ac7, CI 49355883976 SUCCESS.
+Current slice: SPX-04B.1b offline allocation-stack analysis; symbol-quality correction staged.
 Open PR: no experimental PR at last verified state.
-Last accepted CI: 49197026057 SUCCESS; 49355883976 diagnostic job SUCCESS, full workflow pending at preparation.
-Acceptance: SPX-04A diagnostic ACCEPT; SPX-04B.1 diagnostic evidence verified, full CI pending at preparation; SPX-04B.1b HOLD pending activation, exact-head CI and stack review; weighted public API HOLD.
-Known blockers: full predecessor CI, actual decoded allocation stacks, controlled-host paired evidence.
-Next allowed action: verify predecessor full CI; fast-forward SPX-04B.1b only on SUCCESS, review decoded stacks before selecting one optimization or STOP.
-Last updated from repository: 2026-12-14.
+Last accepted CI: 49355883976 SUCCESS; 49392695536 in progress at preparation.
+Acceptance: SPX-04A and SPX-04B.1 diagnostic ACCEPT; SPX-04B.1b HOLD pending exact-head CI and stack review; weighted public API HOLD.
+Known blockers: actual decoded allocation stacks and symbol-quality review, controlled-host paired evidence.
+Next allowed action: inspect active SPX-04B.1b CI; activate same-slice symbol-quality correction after review (on failure, correct without weakening gates; on success, retain original evidence). Require corrected exact-head CI and review decoded stacks before selecting one optimization or STOP.
+Last updated from repository: 2026-12-15.

@@ -44,6 +44,7 @@ def verify(report, trace_hash):
     groups = report["groups"]
     require(isinstance(groups, list) and groups, "Missing groups")
     total_ticks = total_weight = missing_ticks = missing_weight = 0
+    unknown_ticks = unknown_weight = unresolved_ticks = unresolved_weight = 0
     keys = set()
     for row in groups:
         require(isinstance(row["type"], str) and row["type"], "Missing sampled type")
@@ -60,16 +61,26 @@ def verify(report, trace_hash):
         if not stack:
             missing_ticks += ticks
             missing_weight += weight
+        if "(unknown)" in stack:
+            unknown_ticks += ticks
+            unknown_weight += weight
+        if not any(frame != "(unknown)" for frame in stack):
+            unresolved_ticks += ticks
+            unresolved_weight += weight
     require(integer(report["ticks"], 1) and total_ticks == report["ticks"], "Tick sum mismatch")
     require(integer(report["intervalWeightBytes"], 1) and total_weight == report["intervalWeightBytes"],
             "Weight sum mismatch")
     require(missing_ticks == report["missingStacks"] and missing_weight == report["missingStackWeightBytes"],
             "Missing-stack accounting mismatch")
-    require(missing_ticks < total_ticks, "No usable stacks")
+    require(unresolved_ticks < total_ticks, "No symbol-resolved stacks")
     require(isinstance(report["readerVersion"], str) and report["readerVersion"], "Missing reader version")
     return {
         "ticks": total_ticks, "intervalWeightBytes": total_weight,
         "missingStackWeightFraction": missing_weight / total_weight,
+        "unknownFrameTicks": unknown_ticks,
+        "unknownFrameWeightFraction": unknown_weight / total_weight,
+        "fullyUnresolvedTicks": unresolved_ticks,
+        "fullyUnresolvedWeightFraction": unresolved_weight / total_weight,
         "signals": {
             name: {
                 "ticks": sum(row["ticks"] for row in groups
@@ -117,7 +128,23 @@ def self_test():
         pass
     else:
         raise AssertionError("Duplicate group escaped")
-    print("Stack verifier: positive fixture and eight negative mutations passed.")
+    # Unknown frames are a quality signal, not malformed evidence.
+    mixed = deepcopy(fixture)
+    mixed["groups"][0]["stack"].append("(unknown)")
+    result = verify(mixed, "hash")
+    require(result["unknownFrameTicks"] == 2
+            and result["unknownFrameWeightFraction"] == 2 / 3
+            and result["fullyUnresolvedWeightFraction"] == 1 / 3,
+            "Unknown symbol accounting mismatch")
+    for stack in (["(unknown)"], [""]):
+        bad = deepcopy(fixture)
+        bad["groups"][0]["stack"] = stack
+        try:
+            verify(bad, "hash")
+        except ValueError:
+            continue
+        raise AssertionError(f"Unusable stack escaped: {stack!r}")
+    print("Stack verifier: positive and mixed-symbol fixtures; ten negative mutations passed.")
 
 
 def main():
