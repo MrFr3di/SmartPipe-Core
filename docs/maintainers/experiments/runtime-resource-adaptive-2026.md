@@ -301,15 +301,29 @@ The CI analyzes newly collected traces, not a dependency on an expiring older ar
 
 Source review against locked TraceEvent v3.1.21 shows TraceCodeAddress.FullMethodName returns an empty string for invalid MethodIndex, not only null. Normalize null, empty or whitespace names to the explicit (unknown) frame; preserve the frame position. Keep the verifier's nonempty-frame invariant, report unknown-frame and fully unresolved stack weights separately from missing stacks, reject an interval with no symbol-resolved stacks. Add a mixed-symbol positive fixture and two negative mutations (all stacks unresolved, malformed empty frame). No change to measured cohorts, production code, dependencies or performance gates. The original 5c9c4e3 analyzer was activated after predecessor acceptance; this correction is staged while its exact-head CI 49392695536 runs. It is a same-slice diagnostic correction, not authorization to optimize runtime.
 
-## 21. CURRENT_STATE
+## 21. SPX-04B.1b original evidence and provisional SPX-04B.2a protocol — 2026-12-15
+
+Original exact-head 5c9c4e3ee38a263dc1660b3a32dcb3c51daa23dd [CI 49392695536](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49392695536) SUCCESS, 16 successful jobs, one planned skip; diagnostic job 152020999415, Windows replay 152031015182. Original artifact 16808833381 independently downloaded: 3127850 bytes, SHA256 a6492bb2b9e6c03798e3264d865de022f76dabb883a85a836da9bb0ee9e0ba30, all 150 ZIP entries CRC verified, four trace and child hashes and sizes verified. Raw allocation groups recomputed: seq1 1240 ticks / 134641688 interval bytes / 38 groups; par1 7674 ticks / 820514928 interval bytes / 175 groups. Both no missing stacks, no empty/unknown frames observed, reader reported zero lost events. Unprofiled 209.96 vs 1300.70 B/item. Parallel sampled object type interval weights: ProcessEnvelopeAsync state-machine box 27.68%, ProcessEnvelopeWithAdaptiveAdmissionAsync box 16.13%, SinkExecutor.WriteAsync box 11.26%, SemaphoreSlim wait box 10.13%, CancellationPromise 7.99%, TaskNode 5.74%, envelope 10.47%. These are sample-weight estimates, not exact allocation bytes. The sink/semaphore inclusive signal is 88.32% and overlaps other signals. No conclusion that the gate is unnecessary.
+
+Correction 124ab997b27fd686157487b480f3126070971dd2 activated by exact-base fast-forward after original CI success. Corrected CI 49448885484 in progress at preparation. Do not activate production candidate before corrected CI and review. Provisional candidate: eliminate non-adaptive projection wrapper by letting internal PipelineWorker consume the existing processing outcome directly. Keep the adaptive acquisition, failure recording, lease lifetime, stop handling, weighted queue, sink serialization, cancellation and ownership unchanged. Audit all worker construction sites and tests before implementation; do not introduce a second executor. The projected 16.13% sampled weight is close to the 15% gate; no assumed win. One candidate only; do not combine with sink gate, stage iteration, pooling or correlation changes.
+
+Predeclare unprofiled paired screening using existing unchanged SpxRuntimeCostReport workload, nine cohorts, three warmups and three measured invocations per process. Seven alternating AB/BA process pairs minimum, separate clean worktrees with exact HEADs and locked Release builds, identical benchmark sources and build inputs checked, distinct Core binary hashes, runtime environment checked, report hashes archived. Primary par1-explicit; all other eight cohorts are controls. Candidate/baseline median of paired medians: primary B/item <=0.85 or throughput >=1.10; all nine cohort median ratios B/item and p99 <=1.05, throughput >=0.95. Breach or insufficient improvement HOLD, pass is REVIEW_REQUIRED only. Retain raw ratios (min/max, all rounds) and review noise, host isolation and correctness; median alone does not establish confidence. No traced timing, no automatic promotion. Host label is operator declaration, not proof of isolation. Build provenance relies on clean worktrees and operator locked build, not binary reproducibility attestation. Local dedicated host recommended; hosted screening separately labeled. Same harness may be used for A/A by a future separately declared protocol, not this distinct-Core runner.
+
+Run the new runner after building both worktrees using pinned SDK and locked dependencies:
+```bash
+python benchmarks/SmartPipe.Benchmarks/run-spx-runtime-ab.py --baseline-root /path/to/baseline --candidate-root /path/to/candidate --baseline-head FULL_BASE_SHA --candidate-head FULL_CANDIDATE_SHA --host-label dedicated-local --output /outside/worktrees/spx-runtime-ab
+```
+Positive benefit, no-benefit, regression and five negative fixtures added. No production change or controlled-host result in this slice.
+
+## 22. CURRENT_STATE
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
 Last accepted slice: SPX-04B.1, 355c6e23d8aafaca20d3d54a5c054a05dcb24ac7, CI 49355883976 SUCCESS.
-Current slice: SPX-04B.1b offline allocation-stack analysis; symbol-quality correction staged.
-Open PR: no experimental PR at last verified state.
-Last accepted CI: 49355883976 SUCCESS; 49392695536 in progress at preparation.
-Acceptance: SPX-04A and SPX-04B.1 diagnostic ACCEPT; SPX-04B.1b HOLD pending exact-head CI and stack review; weighted public API HOLD.
-Known blockers: actual decoded allocation stacks and symbol-quality review, controlled-host paired evidence.
-Next allowed action: inspect active SPX-04B.1b CI; activate same-slice symbol-quality correction after review (on failure, correct without weakening gates; on success, retain original evidence). Require corrected exact-head CI and review decoded stacks before selecting one optimization or STOP.
+Current slice: SPX-04B.1b corrected analyzer active; SPX-04B.2a paired protocol staged.
+Open PR: no experimental PR created.
+Last CI: 49448885484 in progress at preparation; original 49392695536 SUCCESS.
+Acceptance: original allocation evidence verified; corrected SPX-04B.1b HOLD pending exact-head CI and stack review. SPX-04B.2a staged, no production candidate. Weighted public API HOLD.
+Known blockers: corrected exact-head CI, confirmed candidate attribution, controlled-host paired evidence.
+Next allowed action: review corrected CI and raw stacks, activate paired protocol after predecessor acceptance, implement one equivalent runtime candidate only if evidence confirms it.
 Last updated from repository: 2026-12-15.

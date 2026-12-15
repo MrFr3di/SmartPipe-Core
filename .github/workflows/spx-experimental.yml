@@ -615,6 +615,10 @@ jobs:
             --dll benchmarks/SmartPipe.Benchmarks/bin/Release/net10.0/SmartPipe.Benchmarks.dll \
             --output artifacts/spx-baseline/runtime-profile
 
+      - name: Verify paired runtime screening oracle
+        shell: bash
+        run: python benchmarks/SmartPipe.Benchmarks/run-spx-runtime-ab.py --self-test
+
       - name: Decode marker-filtered allocation stacks
         shell: bash
         run: |
