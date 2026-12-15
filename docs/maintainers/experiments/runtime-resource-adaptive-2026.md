@@ -323,15 +323,21 @@ Protocol commit 625090e8ad54c840d501d71466cac8ba99f6d13e, CI 49512745136 FAILURE
 
 Candidate 1c3764a17884bb2fa7640a45acbafd69a0199a28 remains unactivated. Rebase its isolated change onto the corrected protocol, pin the corrected baseline for hosted A/B and keep NuGet cache outside both clean worktrees (the repository does not ignore .nuget/). Retain strict git cleanliness and the original seven-pair thresholds. Require full corrected protocol CI SUCCESS before candidate activation.
 
-## 23. CURRENT_STATE
+## 23. SPX-04B.2b rebase and clean-worktree correction — 2026-12-15
+
+Re-stage the same runtime candidate from 1c3764a17884bb2fa7640a45acbafd69a0199a28 on corrected protocol eb0278393c6631f032a7f5adc6a6a41e6268bfdf. Preserve all three production files and six regression cases byte-for-byte; no additional runtime optimization. Original candidate was not activated. The corrected protocol is the exact baseline for paired screening. Its production sources, benchmark workload, SDK, package graph and lock files are unchanged from 625090e8ad54c840d501d71466cac8ba99f6d13e.
+
+In the experimental diagnostic job set NUGET_PACKAGES via GITHUB_ENV before setup-dotnet to an external RUNNER_TEMP directory. The old workspace .nuget/packages location is not covered by repository .gitignore and could violate the runner's strict cleanliness gate. Both source builds use the same external cache and locked dependencies; the published comparator retains its independent cache. Do not ignore arbitrary dirty files or relax the clean-worktree oracle. Keep separate builds, exact HEAD/hash checks, seven alternating process pairs and all original benefit/regression thresholds. The original candidate source and tests remain uncompiled on this HEAD. Do not activate until corrected protocol's full CI succeeds.
+
+## 24. CURRENT_STATE
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
 Last accepted slice: SPX-04B.1b, 124ab997b27fd686157487b480f3126070971dd2, CI 49448885484 SUCCESS.
-Current slice: SPX-04B.2a protocol recovery; SPX-04B.2b candidate remains staged.
+Current slice: SPX-04B.2a protocol recovery active; SPX-04B.2b rebased candidate staged.
 Open PR: no experimental PR created.
-Last CI: 49512745136 FAILURE (historical link HTTP 404; diagnostic oracle SUCCESS).
-Acceptance: SPX-04B.1b ACCEPT; protocol HOLD until corrected exact-head CI; candidate HOLD; weighted public API HOLD.
-Known blockers: corrected full CI including downstream package replay, candidate compilation/correctness and hosted screening, dedicated-host paired evidence.
-Next allowed action: activate documentation-only protocol recovery via exact-base fast-forward; review full CI; activate rebased candidate only after SUCCESS.
+Last CI: 49512745136 FAILURE; corrected protocol CI pending verification.
+Acceptance: diagnostic SPX-04B.1b ACCEPT; corrected protocol and candidate HOLD; weighted public API HOLD.
+Known blockers: corrected full CI, candidate compilation/correctness and hosted screening, dedicated-host paired evidence.
+Next allowed action: review corrected protocol CI; activate candidate only after SUCCESS; audit exact-head tests and paired raw reports.
 Last updated from repository: 2026-12-15.

@@ -733,7 +733,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
             ShouldStopAccepting,
             _metrics.RecordActivity);
         _worker = new PipelineWorker<TInput>(
-            ProcessEnvelopeWithAdaptiveAdmissionAsync,
+            ProcessEnvelopeForWorkerAsync,
             RequestParallelStopAccepting);
         _stageExecutor = new StageExecutor(
             _spec.PipelineId,
@@ -1596,8 +1596,6 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         _metrics.RecordObserverEventDropped();
     }
 
-    private readonly record struct EnvelopeProcessingOutcome(FailureAction? FailureAction, bool Failed);
-
     internal int? CurrentAdaptiveConcurrency => _adaptiveParallelism?.CurrentLimit;
 
     private async ValueTask<EnvelopeProcessingOutcome> ProcessEnvelopeAsync(
@@ -1636,15 +1634,22 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         return new EnvelopeProcessingOutcome(null, Failed: false);
     }
 
-    private async ValueTask<FailureAction?> ProcessEnvelopeWithAdaptiveAdmissionAsync(
+    // Forward the existing outcome without another async state machine when
+    // adaptive admission is disabled. The same executor and sink remain in use.
+    private ValueTask<EnvelopeProcessingOutcome> ProcessEnvelopeForWorkerAsync(
         ProcessingEnvelope<TInput> sourceEnvelope,
         CancellationToken ct
+    ) =>
+        _adaptiveParallelism is { } adaptiveParallelism
+            ? ProcessEnvelopeWithAdaptiveAdmissionAsync(sourceEnvelope, ct, adaptiveParallelism)
+            : ProcessEnvelopeAsync(sourceEnvelope, ct);
+
+    private async ValueTask<EnvelopeProcessingOutcome> ProcessEnvelopeWithAdaptiveAdmissionAsync(
+        ProcessingEnvelope<TInput> sourceEnvelope,
+        CancellationToken ct,
+        AdaptiveParallelismRuntimeState adaptiveParallelism
     )
     {
-        var adaptiveParallelism = _adaptiveParallelism;
-        if (adaptiveParallelism is null)
-            return (await ProcessEnvelopeAsync(sourceEnvelope, ct).ConfigureAwait(false)).FailureAction;
-
         AdaptiveConcurrencyLimiter.Lease lease;
         try
         {
@@ -1662,7 +1667,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         {
             var outcome = await ProcessEnvelopeAsync(sourceEnvelope, ct).ConfigureAwait(false);
             failed = outcome.Failed;
-            return outcome.FailureAction;
+            return outcome;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

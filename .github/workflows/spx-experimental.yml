@@ -354,6 +354,13 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Keep NuGet package cache outside measured worktrees
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "NUGET_PACKAGES=$RUNNER_TEMP/spx-nuget-packages" >> "$GITHUB_ENV"
 
       - name: Setup .NET
         uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
@@ -378,6 +385,12 @@ jobs:
           dotnet build tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj -c Release --no-restore -warnaserror
           dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj -c Release --no-build --filter-class SmartPipe.Core.Tests.Engine.WeightedInputQueueTests --minimum-expected-tests 14
           dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj -c Release --no-build --filter-class SmartPipe.Core.Tests.Engine.WeightedInputRuntimeTests --minimum-expected-tests 20
+
+      - name: Qualify worker outcome forwarding
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj -c Release --no-build --filter-class SmartPipe.Core.Tests.Engine.EnvelopeProcessingWorkerTests --minimum-expected-tests 6
 
       - name: Qualify application-owned shared physical resource limit
         shell: bash
@@ -630,6 +643,27 @@ jobs:
             dotnet "$dll" --spx-allocation-stacks "$root/$cohort-allocations.nettrace" "$root/$cohort-allocations-stacks.json"
           done
           python benchmarks/SmartPipe.Benchmarks/verify-spx-allocation-stacks.py --profile-dir "$root"
+
+      - name: Screen one runtime candidate in paired unprofiled processes
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=eb0278393c6631f032a7f5adc6a6a41e6268bfdf
+          baseline="$RUNNER_TEMP/spx-ab-baseline"
+          out="$RUNNER_TEMP/spx-runtime-ab"
+          git merge-base --is-ancestor "$base" HEAD
+          git worktree add --detach "$baseline" "$base"
+          (
+            cd "$baseline"
+            dotnet restore benchmarks/SmartPipe.Benchmarks/SmartPipe.Benchmarks.csproj --locked-mode -p:DisableImplicitLibraryPacksFolder=true
+            dotnet build benchmarks/SmartPipe.Benchmarks/SmartPipe.Benchmarks.csproj -c Release --no-restore -warnaserror
+          )
+          trap 'if [[ -d "$out" ]]; then cp -a "$out" artifacts/spx-baseline/runtime-ab; fi' EXIT
+          python benchmarks/SmartPipe.Benchmarks/run-spx-runtime-ab.py \
+            --baseline-root "$baseline" --candidate-root "$GITHUB_WORKSPACE" \
+            --baseline-head "$base" --candidate-head "$GITHUB_SHA" \
+            --host-label github-hosted-screening --output "$out"
+          cat "$out/summary.json"
 
       - name: Upload practical baseline evidence
         if: always()
