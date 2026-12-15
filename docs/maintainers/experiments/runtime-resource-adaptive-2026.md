@@ -315,15 +315,23 @@ python benchmarks/SmartPipe.Benchmarks/run-spx-runtime-ab.py --baseline-root /pa
 ```
 Positive benefit, no-benefit, regression and five negative fixtures added. No production change or controlled-host result in this slice.
 
-## 22. CURRENT_STATE
+## 22. Corrected SPX-04B.1b acceptance and SPX-04B.2b candidate — 2026-12-15
+
+Corrected analyzer 124ab997b27fd686157487b480f3126070971dd2, [CI 49448885484](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49448885484) SUCCESS, 16 successful jobs, one planned skip; diagnostic job 152217127141 and Windows replay 152222391875 SUCCESS. Original artifact 16836209858 independently downloaded: 3099227 bytes, SHA256 fadc182fcb3f8083707f759d9581c25df28b8d0dd61e6106da8c3f6015448921; all 150 entries CRC verified, four trace/child hashes and trace sizes matched, group totals recomputed. Sequential 1243 ticks, 134723616 interval bytes, 36 groups; parallel 7688 ticks, 821964752 interval bytes, 176 groups, one missing stack representing 0.0127285% interval weight; no unknown frames and zero reader-reported lost events. Unprofiled sequential 209.96 B/item, parallel 1291.51 B/item. Parallel sampled type weights: main processing box 27.436%, adaptive projection box 15.574%, sink box 11.372%, semaphore wait box 10.075%. The adaptive projection signal reproduces; ACCEPT diagnostic SPX-04B.1b, not performance promotion.
+
+Protocol 625090e8ad54c840d501d71466cac8ba99f6d13e activated after diagnostic acceptance; CI 49512745136 running at preparation. The candidate is staged only until the protocol's exact-head CI succeeds. Implement one internal change: move the existing readonly EnvelopeProcessingOutcome to an internal shared type and have both PipelineWorker paths await it directly; a non-async forwarding method returns ProcessEnvelopeAsync directly when the readonly adaptive state is null, otherwise calls the existing adaptive method with the same state and returns the original outcome. No new executor or changed sink gate, stage execution, cancellation classification, failure accounting, adaptive lease acquisition/release, source stop request, queue accounting or ownership. Sequential processing already consumes this outcome and is unchanged. No public API change.
+
+Add six worker regression cases for bounded and weighted queues: suspended StopPipeline outcome drains accepted items, Skip does not request stop, fault and cancellation preserve the exception/token and failure reporting. Existing adaptive failure accounting, weighted runtime/queue, shared resource and full release gates retained. Hosted screening builds the exact protocol commit in a separate clean worktree on the same runner, using the same locked Release build and the predeclared seven-pair runner; archives raw reports and summary even if the runner fails after output creation. Hosted timing is a screen, never controlled-host acceptance. No automatic promotion on PASS_REVIEW_REQUIRED; HOLD on no benefit or guard breach. Dedicated-host comparison and manual review remain necessary. Candidate is not yet compiled or measured at preparation.
+
+## 23. CURRENT_STATE
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
-Last accepted slice: SPX-04B.1, 355c6e23d8aafaca20d3d54a5c054a05dcb24ac7, CI 49355883976 SUCCESS.
-Current slice: SPX-04B.1b corrected analyzer active; SPX-04B.2a paired protocol staged.
+Last accepted slice: SPX-04B.1b, 124ab997b27fd686157487b480f3126070971dd2, CI 49448885484 SUCCESS.
+Current slice: SPX-04B.2a protocol active; SPX-04B.2b non-adaptive projection elimination staged.
 Open PR: no experimental PR created.
-Last CI: 49448885484 in progress at preparation; original 49392695536 SUCCESS.
-Acceptance: original allocation evidence verified; corrected SPX-04B.1b HOLD pending exact-head CI and stack review. SPX-04B.2a staged, no production candidate. Weighted public API HOLD.
-Known blockers: corrected exact-head CI, confirmed candidate attribution, controlled-host paired evidence.
-Next allowed action: review corrected CI and raw stacks, activate paired protocol after predecessor acceptance, implement one equivalent runtime candidate only if evidence confirms it.
+Last CI: 49512745136 in progress at preparation.
+Acceptance: diagnostic SPX-04B.1b ACCEPT; protocol and candidate HOLD pending exact-head CI; weighted public API HOLD.
+Known blockers: protocol CI, candidate compilation/correctness and hosted screening, dedicated-host paired evidence.
+Next allowed action: after successful protocol CI, activate candidate by exact-base fast-forward; review exact-head gates and paired evidence, then dedicated-host comparison or STOP.
 Last updated from repository: 2026-12-15.

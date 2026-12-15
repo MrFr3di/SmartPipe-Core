@@ -6,12 +6,12 @@ namespace SmartPipe.Core;
 
 internal sealed class PipelineWorker<TInput>
 {
-    private readonly Func<ProcessingEnvelope<TInput>, CancellationToken, ValueTask<FailureAction?>>
+    private readonly Func<ProcessingEnvelope<TInput>, CancellationToken, ValueTask<EnvelopeProcessingOutcome>>
         _processEnvelope;
     private readonly Action _requestStopAccepting;
 
     public PipelineWorker(
-        Func<ProcessingEnvelope<TInput>, CancellationToken, ValueTask<FailureAction?>> processEnvelope,
+        Func<ProcessingEnvelope<TInput>, CancellationToken, ValueTask<EnvelopeProcessingOutcome>> processEnvelope,
         Action requestStopAccepting)
     {
         _processEnvelope = processEnvelope ?? throw new ArgumentNullException(nameof(processEnvelope));
@@ -33,8 +33,8 @@ internal sealed class PipelineWorker<TInput>
         {
             await foreach (var envelope in reader.ReadAllAsync(ct).ConfigureAwait(false))
             {
-                var action = await _processEnvelope(envelope, ct).ConfigureAwait(false);
-                if (action == FailureAction.StopPipeline)
+                var outcome = await _processEnvelope(envelope, ct).ConfigureAwait(false);
+                if (outcome.FailureAction == FailureAction.StopPipeline)
                     _requestStopAccepting();
             }
         }
@@ -57,8 +57,8 @@ internal sealed class PipelineWorker<TInput>
             {
                 while (queue.TryRead(out var envelope))
                 {
-                    var action = await _processEnvelope(envelope, ct).ConfigureAwait(false);
-                    if (action == FailureAction.StopPipeline)
+                    var outcome = await _processEnvelope(envelope, ct).ConfigureAwait(false);
+                    if (outcome.FailureAction == FailureAction.StopPipeline)
                         _requestStopAccepting();
                 }
             }
