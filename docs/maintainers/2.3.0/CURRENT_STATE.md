@@ -5,9 +5,11 @@ Checked 12 December 2026. The integration branch at
 The comparison commit on `main` is `693b04e5f2a7e63344eaa092b29c398478cf41e7`.
 
 CI, CodeQL and Documentation passed on that integration commit. The
-[manual CI run](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/47990024853)
-also passed Linux and Windows package validation and PostgreSQL integration
-on versions 17.11 and 18.6. See [candidate validation](release-acceptance.md).
+historical manual CI run `47990024853` was recorded as passing Linux and
+Windows package validation and PostgreSQL integration on versions 17.11 and
+18.6. The original run is no longer retrievable (HTTP 404 verified on
+15 December 2026); the historical result has not been reverified from its
+original logs. See [candidate validation](release-acceptance.md).
 
 The final review added breaker, tracing, logging and TTL fixes after #210.
 The local Linux validation passed 3,745 tests with PostgreSQL 18.6. All

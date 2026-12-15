@@ -315,15 +315,23 @@ python benchmarks/SmartPipe.Benchmarks/run-spx-runtime-ab.py --baseline-root /pa
 ```
 Positive benefit, no-benefit, regression and five negative fixtures added. No production change or controlled-host result in this slice.
 
-## 22. CURRENT_STATE
+## 22. SPX-04B.2a protocol CI recovery — 2026-12-15
+
+Corrected analyzer 124ab997b27fd686157487b480f3126070971dd2, CI 49448885484 SUCCESS (16 successful jobs, one planned skip). Original diagnostic job 152217127141 reported 1243 sequential and 7688 parallel allocation ticks; one parallel missing stack (0.0127285% interval weight), zero unknown frames and both reports verified. SPX-04B.1b diagnostic ACCEPT, not performance promotion.
+
+Protocol commit 625090e8ad54c840d501d71466cac8ba99f6d13e, CI 49512745136 FAILURE. Original diagnostic job 152431535429 SUCCESS: paired screening positive benefit, no-benefit, regression and five negative fixtures passed; both allocation-stack reports verified. Unprofiled sequential 209.96 B/item and parallel 1296.62 B/item. Original producer job 152431535516 passed locked restore, formatting, build, correctness/concurrency/stress, integrations, package checks and vulnerability scan, but failed Docs link check: exactly one HTTP 404 in 404 checked inputs, historical manual run 47990024853 in docs/maintainers/2.3.0/CURRENT_STATE.md. Direct GitHub API GET for that run also returned 404 on 2026-12-15. Windows replay and PostgreSQL consumers were skipped downstream. Do not classify the full run as accepted. Preserve the historical run ID and recorded result as text with availability qualification and retain the existing relative candidate-validation link. Do not modify stable gates, allowlists, retry policy, package versions or production code. This correction is confined to the experimental branch; main remains unchanged.
+
+Candidate 1c3764a17884bb2fa7640a45acbafd69a0199a28 remains unactivated. Rebase its isolated change onto the corrected protocol, pin the corrected baseline for hosted A/B and keep NuGet cache outside both clean worktrees (the repository does not ignore .nuget/). Retain strict git cleanliness and the original seven-pair thresholds. Require full corrected protocol CI SUCCESS before candidate activation.
+
+## 23. CURRENT_STATE
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
-Last accepted slice: SPX-04B.1, 355c6e23d8aafaca20d3d54a5c054a05dcb24ac7, CI 49355883976 SUCCESS.
-Current slice: SPX-04B.1b corrected analyzer active; SPX-04B.2a paired protocol staged.
+Last accepted slice: SPX-04B.1b, 124ab997b27fd686157487b480f3126070971dd2, CI 49448885484 SUCCESS.
+Current slice: SPX-04B.2a protocol recovery; SPX-04B.2b candidate remains staged.
 Open PR: no experimental PR created.
-Last CI: 49448885484 in progress at preparation; original 49392695536 SUCCESS.
-Acceptance: original allocation evidence verified; corrected SPX-04B.1b HOLD pending exact-head CI and stack review. SPX-04B.2a staged, no production candidate. Weighted public API HOLD.
-Known blockers: corrected exact-head CI, confirmed candidate attribution, controlled-host paired evidence.
-Next allowed action: review corrected CI and raw stacks, activate paired protocol after predecessor acceptance, implement one equivalent runtime candidate only if evidence confirms it.
+Last CI: 49512745136 FAILURE (historical link HTTP 404; diagnostic oracle SUCCESS).
+Acceptance: SPX-04B.1b ACCEPT; protocol HOLD until corrected exact-head CI; candidate HOLD; weighted public API HOLD.
+Known blockers: corrected full CI including downstream package replay, candidate compilation/correctness and hosted screening, dedicated-host paired evidence.
+Next allowed action: activate documentation-only protocol recovery via exact-base fast-forward; review full CI; activate rebased candidate only after SUCCESS.
 Last updated from repository: 2026-12-15.
