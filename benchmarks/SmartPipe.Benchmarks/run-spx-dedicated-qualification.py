@@ -165,6 +165,7 @@ def main():
     identities = {role: binaries(root) for role, root in roots.items()}
     require(identities["baseline"][0] != identities["candidate"][0], "Core binary did not change")
     results = {}
+    common_runtime = None
     for mode in ("aa", "ab"):
         other = "baseline" if mode == "aa" else "candidate"
         phase = evidence / mode
@@ -179,6 +180,10 @@ def main():
         summary = json.loads((phase / "summary.json").read_text(encoding="utf-8"))
         require(summary["hashes"] == {"baseline": identities["baseline"], "candidate": identities[other]},
                 "Binary identity changed across phases")
+        runtime = summary["runtimeEnvironment"]
+        if common_runtime is None:
+            common_runtime = runtime
+        require(runtime == common_runtime, "Runtime environment changed across phases")
         archive = evidence / f"{mode}.zip"
         sha = package(phase, archive, "runtime-ab/")
         replay = evidence / f"{mode}-replay.json"

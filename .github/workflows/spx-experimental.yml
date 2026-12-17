@@ -630,7 +630,9 @@ jobs:
 
       - name: Verify paired runtime screening oracle
         shell: bash
-        run: python benchmarks/SmartPipe.Benchmarks/run-spx-runtime-ab.py --self-test
+        run: |
+          python benchmarks/SmartPipe.Benchmarks/run-spx-runtime-ab.py --self-test
+          python benchmarks/SmartPipe.Benchmarks/run-spx-dedicated-qualification.py --self-test
 
       - name: Decode marker-filtered allocation stacks
         shell: bash
