@@ -664,6 +664,19 @@ jobs:
             --baseline-head "$base" --candidate-head "$GITHUB_SHA" \
             --host-label github-hosted-screening --output "$out"
           cat "$out/summary.json"
+          python - "$out" "$RUNNER_TEMP/spx-runtime-ab-replay.zip" <<'PY'
+          import sys, zipfile
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          with zipfile.ZipFile(sys.argv[2], "x", zipfile.ZIP_DEFLATED) as archive:
+              for path in sorted(root.iterdir()):
+                  if path.is_file():
+                      archive.write(path, "runtime-ab/" + path.name)
+          PY
+          replay="$RUNNER_TEMP/spx-runtime-ab-replay.zip"
+          python benchmarks/SmartPipe.Benchmarks/verify-spx-runtime-ab-evidence.py \
+            --zip "$replay" --sha256 "$(sha256sum "$replay" | cut -d' ' -f1)" \
+            --baseline-head "$base" --candidate-head "$GITHUB_SHA" > "$out/replay.json"
 
       - name: Upload practical baseline evidence
         if: always()

@@ -113,6 +113,17 @@ def summarize(pairs):
             "primaryBenefit": benefit, "medianGuardBreaches": regressions, "cohorts": summary}
 
 
+def summarize_noise(pairs):
+    """Same-binary A/A calibration, never a performance acceptance."""
+    cohorts = summarize(pairs)["cohorts"]
+    excursions = [
+        f"{n}/{m}" for n in COHORTS for m in METRICS
+        if not .95 <= cohorts[n][m]["median"] <= 1.05
+    ]
+    return {"screen": "AA_NOISY_HOLD" if excursions else "AA_MEDIANS_WITHIN_BAND_REVIEW_REQUIRED",
+            "medianNoiseExcursions": excursions, "cohorts": cohorts}
+
+
 def self_test():
     from copy import deepcopy
     rows = []
@@ -151,12 +162,23 @@ def self_test():
         except ValueError:
             continue
         raise AssertionError(f"Mutation escaped: {kind}")
-    print("Paired screening: benefit, no-benefit, regression and five negative fixtures passed.")
+    same = [paired_ratios(baseline, baseline)] * 7
+    require(summarize_noise(same)["screen"] == "AA_MEDIANS_WITHIN_BAND_REVIEW_REQUIRED",
+            "A/A identical fixture failed")
+    for factor in (.94, 1.06):
+        noisy = deepcopy(baseline)
+        noisy["seq1-explicit"]["itemsPerSecond"] *= factor
+        result = summarize_noise([paired_ratios(baseline, noisy)] * 7)
+        require(result["screen"] == "AA_NOISY_HOLD" and
+                result["medianNoiseExcursions"] == ["seq1-explicit/itemsPerSecond"],
+                "A/A symmetric noise fixture failed")
+    print("Paired screening: benefit, no-benefit, regression and five negative fixtures passed; A/A three fixtures passed.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--aa", action="store_true", help="Same exact root, HEAD and binaries; noise calibration only")
     parser.add_argument("--baseline-root", type=Path)
     parser.add_argument("--candidate-root", type=Path)
     parser.add_argument("--baseline-head")
@@ -173,8 +195,12 @@ def main():
     require(7 <= args.pairs <= 21 and args.pairs % 2 == 1, "Require 7..21 odd pairs")
     roots = {"baseline": args.baseline_root.resolve(strict=True), "candidate": args.candidate_root.resolve(strict=True)}
     heads = {"baseline": args.baseline_head, "candidate": args.candidate_head}
-    require(roots["baseline"] != roots["candidate"], "Separate worktrees required")
-    require(heads["baseline"] != heads["candidate"], "Distinct commits required")
+    if args.aa:
+        require(roots["baseline"] == roots["candidate"] and heads["baseline"] == heads["candidate"],
+                "A/A requires the same exact root and HEAD")
+    else:
+        require(roots["baseline"] != roots["candidate"], "Separate worktrees required")
+        require(heads["baseline"] != heads["candidate"], "Distinct commits required")
     dlls = {}
     hashes = {}
     path = Path("benchmarks/SmartPipe.Benchmarks/bin/Release/net10.0/SmartPipe.Benchmarks.dll")
@@ -183,7 +209,10 @@ def main():
         require(not git(root, "status", "--porcelain", "--untracked-files=normal"), f"Dirty {role} worktree")
         dlls[role] = (root / path).resolve(strict=True)
         hashes[role] = (digest(dlls[role].with_name("SmartPipe.Core.dll")), digest(dlls[role]))
-    require(hashes["baseline"][0] != hashes["candidate"][0], "Core binary did not change")
+    if args.aa:
+        require(hashes["baseline"] == hashes["candidate"], "A/A binary identity mismatch")
+    else:
+        require(hashes["baseline"][0] != hashes["candidate"][0], "Core binary did not change")
     # Compare committed workload bytes, not benchmark DLL hashes: deterministic
     # binaries may carry commit-specific metadata and project references.
     for rel in ("benchmarks/SmartPipe.Benchmarks/RuntimeIoBenchmarks.cs",
@@ -225,10 +254,11 @@ def main():
                 "Worktree changed during measurement")
         require((digest(dlls[role].with_name("SmartPipe.Core.dll")), digest(dlls[role])) == hashes[role],
                 "Binaries changed during comparison")
-    result = summarize(pairs)
+    result = summarize_noise(pairs) if args.aa else summarize(pairs)
     result.update({"heads": heads, "hashes": hashes, "hostLabel": args.host_label,
                    "host": platform.platform(), "logicalCpuCount": os.cpu_count(),
                    "runtimeEnvironment": dict(zip(ENV_FIELDS, common_env)), "reports": reports,
+                   "mode": "aa" if args.aa else "ab",
                    "measurement": "Median of paired process medians, candidate/baseline. Unprofiled screening only."})
     with (out / "summary.json").open("x", encoding="utf-8") as stream:
         json.dump(result, stream, indent=2)

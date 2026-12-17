@@ -329,15 +329,36 @@ Re-stage the same runtime candidate from 1c3764a17884bb2fa7640a45acbafd69a0199a2
 
 In the experimental diagnostic job set NUGET_PACKAGES via GITHUB_ENV before setup-dotnet to an external RUNNER_TEMP directory. The old workspace .nuget/packages location is not covered by repository .gitignore and could violate the runner's strict cleanliness gate. Both source builds use the same external cache and locked dependencies; the published comparator retains its independent cache. Do not ignore arbitrary dirty files or relax the clean-worktree oracle. Keep separate builds, exact HEAD/hash checks, seven alternating process pairs and all original benefit/regression thresholds. The original candidate source and tests remain uncompiled on this HEAD. Do not activate until corrected protocol's full CI succeeds.
 
-## 24. CURRENT_STATE
+## 24. SPX-04B.2c hosted evidence decision and dedicated-host protocol — 2026-12-17
+
+Baseline eb0278393c6631f032a7f5adc6a6a41e6268bfdf, CI 49571853460 SUCCESS, 16 successful jobs and one planned skip. Candidate 584bd7613265d654466400f64639f1d427975c62, CI 49711070850 SUCCESS, 16 successful jobs and one planned skip, diagnostic job 153131536825, Windows replay 153136132252. Correctness PASS, hosted performance HOLD. Original artifact 16959796733: 2564462 bytes, SHA256 f10d9daeb617e1ffe70fe0787e9791d9537426123a94f61cd525d12935049964. Independent local Python replay verified CRC all 180 entries, all 14 report hashes, 378 runtime rows, 210 micro rows and all 189 paired ratios; four trace/child hashes, two stack report hashes, allocation group sums. Baseline artifact 16896231406 SHA256 87f97c1f0687dd852c57d7ef6b332553956f5e6bb2c436d278ae91b30ce987f0 independently verified. Original profile parallel 7704 ticks / 823371856 interval bytes; candidate 6473 ticks / 692332616 interval bytes, one missing stack, zero reader-reported loss. Adaptive projection box sampled type absent in candidate; baseline 16.152% weight. Profiled interval weight is not exact allocated bytes. Candidate separate unprofiled par1 1082.78 B/item.
+
+Median paired ratios (allocation, throughput, p99): par1-explicit 0.8418316396192799, 1.0477053028482708, 0.7856207173223779. Allocation target achieved in all seven pairs (ratio range 0.828185464185736..0.8444189161426132). seq1-explicit 1.0, 0.8534772527097226, 1.0630252100840336; both timing guards breached. Sequential allocation unchanged does not prove timing equivalence: moved outcome type and resulting JIT/code layout could matter, as could hosted noise. seq1-output pair 0 p99 ratio 261.76 (4.026 to 1053.853 us), retained, no post-hoc outlier deletion. No additional runtime change or promotion. Do not select a favorable rerun to erase original HOLD.
+
+Next qualification: freeze the exact original baseline and candidate HEADs above. On a dedicated quiet host with pinned global.json SDK, locked Release builds and external NuGet cache, record CPU/OS, power configuration, runtime environment and any background load; no debugger, profiler, concurrent builds or workload. Predeclare eleven A/A pairs on the same baseline binary, then eleven A/B pairs using the original baseline and candidate clean worktrees, alternating role order within each phase; retain all reports, no automatic retries, no dropping pairs, identical existing nine cohorts and thresholds. Run using the updated runner from a separate tools checkout (or this commit), not a changed benchmark worktree. A/A symmetric median band [0.95,1.05] on all 27 metrics is a conservative host calibration screen; any breach means HOLD, even if A/B passes. A/A within band does not prove low variance or absence of bias: inspect full ratios, extremes, timing guards, and original hosted anomaly. A/A is not an excuse to widen A/B gates. If dedicated A/B still breaches guards or measurements are inconclusive, HOLD; investigate sequential JIT/codegen or STOP, no second optimization. If both screens pass, manual review of all evidence and prior hosted failure is still required. Separate host run is not yet executed.
+
+Example (PowerShell; set paths to existing clean, locked Release-built worktrees; outputs outside them):
+```powershell
+$base = "eb0278393c6631f032a7f5adc6a6a41e6268bfdf"
+$cand = "584bd7613265d654466400f64639f1d427975c62"
+# $runner = absolute path to the updated run-spx-runtime-ab.py
+# $baselineRoot and $candidateRoot = exact clean worktree directories
+# $outputRoot = fresh directory outside both worktrees
+python $runner --aa --baseline-root $baselineRoot --candidate-root $baselineRoot --baseline-head $base --candidate-head $base --host-label dedicated-local-aa --pairs 11 --output "$outputRoot/aa"
+python $runner --baseline-root $baselineRoot --candidate-root $candidateRoot --baseline-head $base --candidate-head $cand --host-label dedicated-local-ab --pairs 11 --output "$outputRoot/ab"
+```
+
+Add explicit same-root/same-HEAD/same-binary A/A mode, symmetric noise summaries and three synthetic fixtures. A/B benefit and regression logic remains byte-identical. Add offline ZIP replay tool that verifies exact artifact digest, HEADs, pair/report coverage, binary hashes, environment and the complete summary from raw JSON; compatible with original summary without mode. CI adds replay of its freshly generated A/B output as an independent report-integrity check. Future hosted runs are diagnostics only and cannot replace original HOLD. No production files or package graph changes.
+
+## 25. CURRENT_STATE
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
-Last accepted slice: SPX-04B.1b, 124ab997b27fd686157487b480f3126070971dd2, CI 49448885484 SUCCESS.
-Current slice: SPX-04B.2a protocol recovery active; SPX-04B.2b rebased candidate staged.
+Last accepted slice: SPX-04B.2a, eb0278393c6631f032a7f5adc6a6a41e6268bfdf, CI 49571853460 SUCCESS.
+Current slice: SPX-04B.2c hosted evidence and dedicated-host qualification.
 Open PR: no experimental PR created.
-Last CI: 49512745136 FAILURE; corrected protocol CI pending verification.
-Acceptance: diagnostic SPX-04B.1b ACCEPT; corrected protocol and candidate HOLD; weighted public API HOLD.
-Known blockers: corrected full CI, candidate compilation/correctness and hosted screening, dedicated-host paired evidence.
-Next allowed action: review corrected protocol CI; activate candidate only after SUCCESS; audit exact-head tests and paired raw reports.
-Last updated from repository: 2026-12-15.
+Last CI: 49711070850 SUCCESS for candidate 584bd7613265d654466400f64639f1d427975c62.
+Acceptance: correctness PASS; allocation benefit PASS; hosted performance HOLD (seq1-explicit throughput and p99); dedicated-host evidence missing; weighted public API HOLD.
+Known blockers: two timing guard breaches, dedicated-host A/A and A/B, manual qualification.
+Next allowed action: review evidence-only successor CI, run fixed dedicated-host phases on original exact commits, audit original ZIPs, preserve HOLD until justified. No second runtime optimization.
+Last updated from repository: 2026-12-17.
