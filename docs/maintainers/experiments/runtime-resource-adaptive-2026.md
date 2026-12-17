@@ -350,15 +350,29 @@ python $runner --baseline-root $baselineRoot --candidate-root $candidateRoot --b
 
 Add explicit same-root/same-HEAD/same-binary A/A mode, symmetric noise summaries and three synthetic fixtures. A/B benefit and regression logic remains byte-identical. Add offline ZIP replay tool that verifies exact artifact digest, HEADs, pair/report coverage, binary hashes, environment and the complete summary from raw JSON; compatible with original summary without mode. CI adds replay of its freshly generated A/B output as an independent report-integrity check. Future hosted runs are diagnostics only and cannot replace original HOLD. No production files or package graph changes.
 
-## 25. CURRENT_STATE
+## 25. SPX-04B.2c second hosted screen and dedicated launcher — 2026-12-17
+
+Evidence-only successor 9903fd1e8b854283a8c34d1458e8cdfb8a45f072, CI 50081134597 diagnostic job 154402018773 SUCCESS. Full CI still running at preparation. Original artifact 17129592155, 2890668 bytes, SHA256 d4e4c7ba1b14b8a3a4ce4dae685cbb4e2edba1065c5ca216a10588567f1792ed, 181 ZIP entries, CRC verified. Both original hosted ZIPs replayed locally from raw JSON: 28 report hashes, 756 runtime rows, 420 micro rows, 378 paired ratios; new replay.json matches all 189 new ratios and verdict. Four raw trace/child hashes and both stack report hashes per ZIP verified, group totals recomputed. New parallel profile 6451 ticks / 689908016 interval bytes, no missing stacks and no sampled adaptive projection box. New hosted candidate is a different diagnostic HEAD with unchanged production sources; not a substitute for exact frozen dedicated A/B.
+
+New paired median ratios: par1-explicit allocations 0.8383852003500754, throughput 1.1770255370607483, p99 0.6759959787897802. All seven allocation ratios <=0.85 (range 0.8358095732293047..0.8497958634331616); both hosted screens meet the primary allocation target in all fourteen pairs. seq1-explicit throughput 0.9414639138332438, p99 1.029233870967742; throughput guard breached again. The new result is HOLD; do not combine or replace the original HOLD with the new run. Repeated sequential timing concern motivates dedicated-host evidence, not a change to thresholds.
+
+Add run-spx-dedicated-qualification.py as a cross-platform launcher, no runtime changes. It creates fresh detached worktrees of the original baseline and candidate, pins SDK 10.0.404 and existing oracle sources from 9903fd1e8b854283a8c34d1458e8cdfb8a45f072, restores locked packages into an external cache, builds Release with warnings as errors, shuts down build servers, captures operator declaration and host metadata, runs the fixed eleven A/A then eleven A/B pairs without retries, checks binary identities across phases, replays both phase ZIPs, and preserves raw logs and a single evidence bundle plus SHA256. A/A HOLD does not suppress the planned A/B; combined decision remains HOLD. Operator declaration and host metadata are not proof of isolation. Any command failure stops the sequence and preserves partial files; do not rerun selectively. No automatic promotion.
+
+Example on Windows (Python 3.11+, Git, pinned SDK installed; existing clone must contain all frozen commits; close other workloads):
+```powershell
+python benchmarks/SmartPipe.Benchmarks/run-spx-dedicated-qualification.py --repo . --output C:/SPX-Lab/qualification-01 --host-note "CPU and power mode: RECORD; background workload: RECORD; dedicated quiet host: RECORD"
+```
+Replace the declaration with actual conditions. Output must be a new directory outside the clone. Return spx-dedicated-evidence.zip and spx-dedicated-evidence.sha256 for independent replay; keep worktrees and logs. A local digest is transport integrity, not independent provenance. The launcher is staged pending predecessor CI and has not run on the dedicated host. New self-tests cover combined decision, invalid phases and archive/no-overwrite behavior.
+
+## 26. CURRENT_STATE
 
 Stable main base: 10f86e3b79479b96e381ab29b8ec10346ac64fbd.
 Current milestone: SPX-26 R2 practical implementation.
 Last accepted slice: SPX-04B.2a, eb0278393c6631f032a7f5adc6a6a41e6268bfdf, CI 49571853460 SUCCESS.
-Current slice: SPX-04B.2c hosted evidence and dedicated-host qualification.
+Current slice: SPX-04B.2c dedicated qualification launcher staged.
 Open PR: no experimental PR created.
-Last CI: 49711070850 SUCCESS for candidate 584bd7613265d654466400f64639f1d427975c62.
-Acceptance: correctness PASS; allocation benefit PASS; hosted performance HOLD (seq1-explicit throughput and p99); dedicated-host evidence missing; weighted public API HOLD.
-Known blockers: two timing guard breaches, dedicated-host A/A and A/B, manual qualification.
-Next allowed action: review evidence-only successor CI, run fixed dedicated-host phases on original exact commits, audit original ZIPs, preserve HOLD until justified. No second runtime optimization.
+Last CI: 50081134597 diagnostic SUCCESS, full workflow in progress at preparation.
+Acceptance: candidate correctness PASS; allocation benefit reproduced; both hosted performance screens HOLD; dedicated host evidence missing; weighted public API HOLD.
+Known blockers: repeated sequential throughput guard breach, full infrastructure CI, dedicated-host A/A and A/B, manual qualification.
+Next allowed action: review full CI; activate launcher-only successor after SUCCESS; run frozen dedicated-host phases and audit bundle, or HOLD/STOP. No second runtime optimization.
 Last updated from repository: 2026-12-17.
