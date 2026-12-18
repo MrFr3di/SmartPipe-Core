@@ -8,6 +8,13 @@ namespace SmartPipe.Core;
 /// Thread-safe object pool that retains reusable objects up to a configured maximum retained capacity.
 /// </summary>
 /// <typeparam name="T">Type of pooled objects.</typeparam>
+/// <remarks>
+/// Capacity limits idle objects. It does not bound concurrent rentals.
+/// The factory must supply independent instances. Factory and reset callbacks
+/// can run concurrently. Return a rental at most once to its original pool,
+/// after all users have finished, and do not access it after return.
+/// The pool does not dispose objects discarded when full.
+/// </remarks>
 public class ObjectPool<T>
     where T : class
 {

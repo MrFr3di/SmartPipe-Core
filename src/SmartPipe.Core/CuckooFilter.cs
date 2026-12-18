@@ -89,7 +89,12 @@ public class CuckooFilter
     /// <summary>Remove one matching item fingerprint from the filter.</summary>
     /// <param name="fp">Input value used to derive the item fingerprint.</param>
     /// <returns>True if removed successfully.</returns>
-    /// <remarks>Remove deletes one fingerprint entry. Duplicate adds may require multiple removes.</remarks>
+    /// <remarks>
+/// Remove only an outstanding successful insertion. A positive membership
+/// query alone is insufficient. Removing an absent value can delete another
+/// item's matching fingerprint and cause a false negative. Duplicate adds
+/// may require multiple removes.
+/// </remarks>
     public bool Remove(ulong fp)
     {
         GetBucketPair(fp, out var primaryBucket, out var alternateBucket, out var fingerprint);

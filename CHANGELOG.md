@@ -14,6 +14,7 @@
 - Exercise host shutdown with both queues full, an outstanding late attempt, a pending retry, a half-open probe and a blocked sink.
 - Use published 2.3.0 packages as the compatibility baseline and preserve release evidence.
 - Clarify HyperLogLog precision and incremental TTL cleanup. Correct the Cuckoo Filter citation.
+- Document safe Cuckoo filter removal, HyperLogLog synchronization, concurrent histogram reads and object pool ownership. Verify HTTP authorization privacy on transport failure.
 
 ## [2.3.0] - 2026-12-12
 

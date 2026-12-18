@@ -44,6 +44,39 @@ public class HyperLogLogEstimatorTests
         actual.Should().BeApproximately(expected, expected * 1e-12);
     }
 
+    [Theory]
+    [InlineData(4)]
+    [InlineData(12)]
+    [InlineData(16)]
+    public void Merge_OverlappingPartitionsMatchSinglePassAndDoNotAliasInputs(int precision)
+    {
+        var all = new HyperLogLogEstimator(precision);
+        var left = new HyperLogLogEstimator(precision);
+        var right = new HyperLogLogEstimator(precision);
+        for (ulong i = 1; i <= 20_000; i++)
+        {
+            all.Add(i);
+            if (i <= 15_000)
+                left.Add(i);
+            if (i > 5_000)
+                right.Add(i);
+        }
+
+        double expected = all.Estimate();
+        double leftBefore = left.Estimate();
+        double rightBefore = right.Estimate();
+        var merged = HyperLogLogEstimator.Merge(right, left, right);
+        merged.Estimate().Should().Be(expected);
+        left.Estimate().Should().Be(leftBefore);
+        right.Estimate().Should().Be(rightBefore);
+
+        for (ulong i = 20_001; i <= 80_000; i++)
+            left.Add(i);
+
+        left.Estimate().Should().NotBe(leftBefore);
+        merged.Estimate().Should().Be(expected);
+    }
+
     [Fact]
     public void Merge_ShouldCombine()
     {

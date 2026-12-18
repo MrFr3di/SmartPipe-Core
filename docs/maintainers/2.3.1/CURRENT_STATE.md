@@ -80,3 +80,10 @@ are CI 50232027515, Documentation 50232027534 and CodeQL 50232027538.
 [Dependency servicing](dependency-servicing.md) records the consolidated
 .NET 10 and Npgsql update, CI security fixes, deferred major dependencies
 and local package checks. The release gate remains closed.
+
+## SP231-06
+
+[Diagnostics and algorithms](diagnostics-algorithms.md) adds an HTTP
+trace privacy check and HyperLogLog merge checks. All 3,826 local
+Release tests passed on Linux with PostgreSQL 18.6, zero skipped.
+Only comments changed in production sources.
