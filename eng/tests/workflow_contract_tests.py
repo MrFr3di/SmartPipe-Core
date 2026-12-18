@@ -43,13 +43,13 @@ HOSTED_WINDOWS = "windows-latest"
 HOSTED_WINDOWS_JSON = '["windows-latest"]'
 VALIDATION_BRANCHES = ["main", "integration/2.3.1"]
 CODEQL_ACTION_REF = (
-    "github/codeql-action/init@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2"
+    "github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c"
 )
 CODEQL_ANALYZE_ACTION_REF = (
-    "github/codeql-action/analyze@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2"
+    "github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c"
 )
 DEPENDENCY_REVIEW_ACTION_REF = (
-    "actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294"
+    "actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec"
 )
 SAME_REPOSITORY_PR_GUARD = (
     "github.event_name != 'pull_request' || "
@@ -547,7 +547,7 @@ def assert_documentation_site_contract(document: dict) -> None:
             "Documentation workflow must fail on DocFX warnings.")
     upload = named_step(job_steps, "Upload documentation preview")
     require(upload.get("uses") ==
-            "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f",
+            "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
             "Documentation preview must use the pinned upload-artifact action.")
     require(upload.get("with") == {
         "name": "smartpipe-docs-preview",
