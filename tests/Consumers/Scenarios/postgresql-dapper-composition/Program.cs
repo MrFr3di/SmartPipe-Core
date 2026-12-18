@@ -111,7 +111,7 @@ try
             ConsumerCheck.Require(run.State == PipelineRunState.Faulted && run.Metrics.ItemsRetried == 0,
                 "The provider failure must fault the run without a Core retry.");
             ConsumerCheck.Require(run.Outputs.TryRead(out var first) && first.Result.IsSuccess
-                && first.Result.Value!.SequenceEqual(new[] { 1, 2 }) && !run.Outputs.TryRead(out _),
+                && first.Result.Value is [1, 2] && !run.Outputs.TryRead(out _),
                 "Only the first committed batch may publish a success.");
         }
 

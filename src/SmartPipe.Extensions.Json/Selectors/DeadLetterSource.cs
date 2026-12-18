@@ -128,7 +128,7 @@ public class DeadLetterSource<T> : IPipelineSource<T>
     )
     {
         var records = _serializer != null ? ReadCustomSerializerPathAsync(ct) : ReadLegacyPathAsync(ct);
-        await foreach (var envelope in records.ConfigureAwait(false))
+        await foreach (var envelope in records.WithCancellation(ct).ConfigureAwait(false))
         {
             ct.ThrowIfCancellationRequested();
             yield return envelope;
