@@ -40,3 +40,34 @@ explicitly. The local PostgreSQL tests do not qualify Kerberos or SSPI.
   those packages. The local suffix identifies disposable test packages.
 - Hosted release validation still governs the full consumer and AOT
   matrix. This review does not authorize publication.
+
+## Runtime I/O sample before and after servicing
+
+The raw file `benchmarks/SmartPipe.Benchmarks/results/sp231-05/runtime-io.csv`
+records 72 workloads per build. Use the Release benchmark DLL with
+`--runtime-io-latency <out.json>`, Debian 13, .NET 10.0.15,
+`DOTNET_PROCESSOR_COUNT=2` and `DOTNET_TieredCompilation=0`. Use the same
+RuntimeIo harness on v2.3.0 (stable), 68426bd (before) and the dependency
+set in 3f5dab7 (after). Order was stable, before, before, stable, stable,
+before, then three after runs. A third after run that overlapped the
+repository checks was replaced with an isolated run.
+
+Each process records three p99 values per workload, each from 10,000
+items timed from emission to sink write or output read. For each workload
+divide its median of nine p99 values by the matching stable median.
+The table reports the median of those ratios across the 24 workloads
+at each concurrency. Values above one mean higher latency.
+
+| Concurrency | Before / stable | After / stable |
+| --- | ---: | ---: |
+| 1 | 1.016 | 1.052 |
+| 8 | 0.977 | 1.096 |
+| 32 | 0.983 | 1.095 |
+
+Investigate the increase on a controlled host with interleaved runs
+before drawing conclusions. For example, the synchronous 16-stage,
+one-observer output reader at concurrency one had a stable p99 range
+of 35–33,035 microseconds and an after range of 42–8,452. The median
+ratio of 18.86 in that case is sensitive to scheduling. This sample
+does not establish performance parity or justify a runtime optimization.
+SP231-07 still needs throughput, contention and memory measurements.

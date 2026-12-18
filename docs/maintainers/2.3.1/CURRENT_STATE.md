@@ -70,6 +70,11 @@ CSV, Dapper and PostgreSQL changes are test-only. The integration branch
 starts at the qualified SP231-03 commit `14f08ab`. The SP231-02 throughput
 trade-off remains open for performance qualification.
 
+[PR #213](https://github.com/MrFr3di/SmartPipe-Core/pull/213) merged at
+`ed11aea86013bd56fc722780bf0c7ec9f44836f8` after CI 50230072595 and
+50230068524 passed on `b0edeb8`. Post-merge runs on the identical tree
+are CI 50232027515, Documentation 50232027534 and CodeQL 50232027538.
+
 ## SP231-05
 
 [Dependency servicing](dependency-servicing.md) records the consolidated
