@@ -1,6 +1,6 @@
 # SmartPipe 2.3.1 development gate
 
-Reviewed 2026-12-14. **GO for development. No release approval.**
+Reviewed 2026-12-18. **GO for development. No release approval.**
 
 - SP231-00 A–B. [Release evidence](evidence.md) for immutable
   [v2.3.0](https://github.com/MrFr3di/SmartPipe-Core/releases/tag/v2.3.0)
@@ -61,3 +61,11 @@ from the local measurements.
 R01–R08. Both sampling modes exercise cancellation, source faults, breaker
 recovery, retry accounting, detached attempts and output pressure. No
 runtime or public API change was needed.
+
+## SP231-04
+
+[Streaming and data integrity](streaming-integrity.md) covers C09–C11.
+The JSON cancellation regression was reproduced before the fix. Channel,
+CSV, Dapper and PostgreSQL changes are test-only. The integration branch
+starts at the qualified SP231-03 commit `14f08ab`. The SP231-02 throughput
+trade-off remains open for performance qualification.

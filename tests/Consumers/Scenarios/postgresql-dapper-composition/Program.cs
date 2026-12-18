@@ -71,6 +71,56 @@ try
             await ConsumerSql.CountAsync(application, $"SELECT count(*) FROM {Schema}.sink_rows") == 2,
             "The Dapper sink did not commit the rows for the application connection to observe.");
 
+        // A deferred constraint lets every INSERT succeed before COMMIT fails.
+        // Sequence increments survive rollback and expose retries even when no rows remain.
+        await ConsumerSql.ExecuteAsync(application, $"""
+            CREATE SEQUENCE {Schema}.executions;
+            CREATE TABLE {Schema}.deferred_rows (
+                id integer NOT NULL UNIQUE DEFERRABLE INITIALLY DEFERRED,
+                execution bigint DEFAULT nextval('{Schema}.executions')
+            );
+            """);
+        var deferred = BatchDefinitions
+            .FromBatches<int>(new PipelineKey("postgresql-dapper-deferred"), [[1, 2], [3, 3], [4]])
+            .WithRuntimeOptions(new PipelineRuntimeOptions { OutputPolicy = PipelineOutputPolicy.EmitAll })
+            .ToBatchCommand(
+                dataSource,
+                $"INSERT INTO {Schema}.deferred_rows(id) VALUES (@Id)",
+                new DapperBatchSinkOptions
+                {
+                    OperationName = "postgresql-dapper-deferred",
+                    TransactionMode = DapperBatchTransactionMode.PerBatch,
+                    MaxBatchItems = 2,
+                },
+                item => new { Id = item });
+
+        await using (var run = await deferred.StartAsync())
+        {
+            try
+            {
+                await run.Completion.WaitAsync(TimeSpan.FromSeconds(30));
+                throw new InvalidOperationException("The deferred duplicate was reported as committed.");
+            }
+            catch (Exception failure)
+            {
+                var primary = failure is AggregateException aggregate ? aggregate.InnerExceptions[0] : failure;
+                if (primary is not PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+                    throw;
+            }
+
+            ConsumerCheck.Require(run.State == PipelineRunState.Faulted && run.Metrics.ItemsRetried == 0,
+                "The provider failure must fault the run without a Core retry.");
+            ConsumerCheck.Require(run.Outputs.TryRead(out var first) && first.Result.IsSuccess
+                && first.Result.Value!.SequenceEqual(new[] { 1, 2 }) && !run.Outputs.TryRead(out _),
+                "Only the first committed batch may publish a success.");
+        }
+
+        ConsumerCheck.Require(
+            await ConsumerSql.CountAsync(application, $"SELECT last_value FROM {Schema}.executions") == 4 &&
+            await ConsumerSql.CountAsync(application, $"SELECT count(*) FROM {Schema}.deferred_rows") == 2 &&
+            await ConsumerSql.CountAsync(application, $"SELECT count(*) FROM {Schema}.deferred_rows WHERE id IN (1, 2)") == 2,
+            "The transaction failure must preserve earlier commits with no replay or disposal-time tail write.");
+
         // Leg 2: the PostgreSQL-native binary COPY OUT source on the very same data source.
         var copyBackendIds = new List<int>();
         var copyOutDefinition = PostgreSqlPipelineDefinitionBuilder

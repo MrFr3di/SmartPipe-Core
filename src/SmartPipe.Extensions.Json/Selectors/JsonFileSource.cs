@@ -180,6 +180,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
                 {
                     foreach (var item in batch)
                     {
+                        ct.ThrowIfCancellationRequested();
                         if (item is null)
                         {
                             HandleInvalidNull(0);
@@ -207,6 +208,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
 
                 foreach (var item in batch)
                 {
+                    ct.ThrowIfCancellationRequested();
                     if (item is null)
                     {
                         HandleInvalidNull(recordIndex);
@@ -223,6 +225,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
         {
             await foreach (var item in ReadFramedRecordsAsync(_deserializeItemRecord, stream, ct).ConfigureAwait(false))
             {
+                ct.ThrowIfCancellationRequested();
                 if (item is null)
                 {
                     HandleInvalidNull(0);
@@ -239,6 +242,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
         await foreach (var item in _deserializeItems(itemStream, topLevelValues, ct).ConfigureAwait(false))
         {
             itemIndex++;
+            ct.ThrowIfCancellationRequested();
             if (item is null)
             {
                 HandleInvalidNull(itemIndex);
