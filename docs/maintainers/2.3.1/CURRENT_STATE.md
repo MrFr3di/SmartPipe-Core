@@ -69,3 +69,9 @@ The JSON cancellation regression was reproduced before the fix. Channel,
 CSV, Dapper and PostgreSQL changes are test-only. The integration branch
 starts at the qualified SP231-03 commit `14f08ab`. The SP231-02 throughput
 trade-off remains open for performance qualification.
+
+## SP231-05
+
+[Dependency servicing](dependency-servicing.md) records the consolidated
+.NET 10 and Npgsql update, CI security fixes, deferred major dependencies
+and local package checks. The release gate remains closed.
