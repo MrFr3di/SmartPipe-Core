@@ -42,6 +42,10 @@ before enumeration starts. An empty body fails array JSON validation during
 enumeration; an empty NDJSON body produces an empty sequence. Leading array
 comments follow the frozen metadata's `ReadCommentHandling` option.
 
+Both readers observe cancellation between buffered items. Pass the caller
+token to the reader or the async enumerator. When using the reader directly,
+dispose the enumerator on early exit and dispose the response you own.
+
 ## Limits and policies
 
 | Option | Default | Contract |

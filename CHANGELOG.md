@@ -2,6 +2,8 @@
 
 ## [2.3.1] — Development
 
+- Stop JSON file sources, dead-letter replay and HTTP JSON readers from delivering another buffered item after cancellation between records.
+- Verify bounded channel accounting, CSV and NDJSON framing, PostgreSQL COPY interruption and deferred Dapper commit failures.
 - Accelerate bulk expiry in the default Exact circuit breaker window and release oversized sample buffers after full expiry or reset. Preserve the inclusive boundary and permit API.
 - Prevent a reentrant clock reset from shifting the next Bucketed window. Clarify legacy UTC timing and the lifetime of closed and half-open permits.
 - Preserve the original sink write exception when failure notification also fails. A distinct critical observer error follows the write error in an `AggregateException`. A failed write emits no success output.

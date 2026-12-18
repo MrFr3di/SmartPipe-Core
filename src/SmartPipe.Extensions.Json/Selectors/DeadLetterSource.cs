@@ -127,15 +127,12 @@ public class DeadLetterSource<T> : IPipelineSource<T>
         [EnumeratorCancellation] CancellationToken ct = default
     )
     {
-        if (_serializer != null)
+        var records = _serializer != null ? ReadCustomSerializerPathAsync(ct) : ReadLegacyPathAsync(ct);
+        await foreach (var envelope in records.WithCancellation(ct).ConfigureAwait(false))
         {
-            await foreach (var envelope in ReadCustomSerializerPathAsync(ct).ConfigureAwait(false))
-                yield return envelope;
-            yield break;
-        }
-
-        await foreach (var envelope in ReadLegacyPathAsync(ct).ConfigureAwait(false))
+            ct.ThrowIfCancellationRequested();
             yield return envelope;
+        }
     }
 
     private async IAsyncEnumerable<ProcessingEnvelope<T>> ReadCustomSerializerPathAsync(

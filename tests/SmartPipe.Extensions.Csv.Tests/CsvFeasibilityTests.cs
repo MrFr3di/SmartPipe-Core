@@ -8,6 +8,47 @@ namespace SmartPipe.Extensions.Csv.Tests;
 
 public sealed class CsvFeasibilityTests
 {
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(255)]
+    public async Task SeededQuotedCorpus_AgreesWithCsvHelperAcrossReadAndLimitBoundaries(int chunk)
+    {
+        const int limit = 256;
+        var random = new Random(23104);
+        var tokens = new[] { "é", "漢", "🙂", ",", "\"\"", "\n", "\r\n" };
+        var records = new List<string>();
+        for (var i = 0; i < 96; i++)
+        {
+            var prefix = $"row{i},\"" + string.Concat(Enumerable.Range(0, 12).Select(_ => tokens[random.Next(tokens.Length)]));
+            var suffix = i == 95 ? "\"" : i % 2 == 0 ? "\"\r\n" : "\"\n";
+            records.Add(prefix + new string('x', limit + i % 3 - 1 - prefix.Length - suffix.Length) + suffix);
+        }
+
+        var ct = TestContext.Current.CancellationToken;
+        var csv = "Name,Note\r\n" + string.Concat(records);
+        var expected = await ParseDirectAsync(csv);
+        using var input = new TrackingTextReader(csv, chunk);
+        using var bridge = CreateBridge(input, ct);
+        using var reader = new CsvReader(bridge, CreateConfiguration(), leaveOpen: true);
+        var actual = new List<CsvRow>();
+        await foreach (var row in reader.GetRecordsAsync<CsvRow>(ct))
+            actual.Add(row);
+        Assert.Equal(records.Count, expected.Count);
+        Assert.Equal(expected.Select(row => (row.Name, row.Note)), actual.Select(row => (row.Name, row.Note)));
+
+        using var bounded = new TrackingTextReader(string.Concat(records), chunk);
+        var framer = new CsvLogicalRecordFramer(bounded, ',', '"', limit, limit, 2, ct);
+        foreach (var record in records)
+        {
+            if (record.Length <= limit)
+                Assert.Equal(record, (await framer.ReadAsync())!.Value.Text);
+            else
+                await Assert.ThrowsAsync<InvalidDataException>(async () => await framer.ReadAsync());
+        }
+        Assert.Null(await framer.ReadAsync());
+    }
+
     [Fact]
     public async Task CsvHelperAsyncRead_UsesOnlyBridgeAsyncReadsAndOnePersistentContext()
     {
