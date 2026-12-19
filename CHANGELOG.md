@@ -2,6 +2,8 @@
 
 ## [2.3.1] — Development
 
+- Update Microsoft.Extensions, EF Core and SQLite packages to 10.0.16 and the Npgsql family to 10.0.4.
+- Update CodeQL Action to 4.39.7 (GHSA-r4rr-x8p7-qv2x), dependency review and artifact actions.
 - Stop JSON file sources, dead-letter replay and HTTP JSON readers from delivering another buffered item after cancellation between records.
 - Verify bounded channel accounting, CSV and NDJSON framing, PostgreSQL COPY interruption and deferred Dapper commit failures.
 - Accelerate bulk expiry in the default Exact circuit breaker window and release oversized sample buffers after full expiry or reset. Preserve the inclusive boundary and permit API.
