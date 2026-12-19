@@ -92,3 +92,10 @@ and local package checks. The release gate remains closed.
 trace privacy check and HyperLogLog merge checks. All 3,826 local
 Release tests passed on Linux with PostgreSQL 18.6, zero skipped.
 Only comments changed in production sources.
+
+## SP231-07
+
+[Performance and experiment review](performance.md) records the fifteen
+experiment refs as of 2026-12-19, both hosted replays and local comparisons.
+Retain the production worker and count-based queue. Carry forward only
+the application recipe and lifetime regressions. No publication.

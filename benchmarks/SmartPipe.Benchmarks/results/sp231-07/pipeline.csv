@@ -1,0 +1,19 @@
+build,run,Method,Mean,Error,StdDev,Completed Work Items,Lock Contentions,Allocated
+candidate,1,TypedPipeline_Sequential_10kItems,15.84 ms,1.377 ms,0.357 ms,6.0000,0.0000,4.75 MB
+candidate,1,TypedPipeline_Parallel_10kItems_MaxConcurrency4,27.73 ms,19.665 ms,3.043 ms,12381.8125,19.3125,13.83 MB
+candidate,1,TypedPipeline_Parallel_10kItems_MaxConcurrency16,28.91 ms,20.921 ms,5.433 ms,12533.9375,11.1250,13.97 MB
+candidate,2,TypedPipeline_Sequential_10kItems,16.72 ms,2.130 ms,0.553 ms,6.0000,0.0000,4.75 MB
+candidate,2,TypedPipeline_Parallel_10kItems_MaxConcurrency4,26.50 ms,10.355 ms,2.689 ms,12194.0000,4.1250,13.69 MB
+candidate,2,TypedPipeline_Parallel_10kItems_MaxConcurrency16,32.99 ms,15.414 ms,4.003 ms,10446.9375,6.6875,12.44 MB
+candidate,3,TypedPipeline_Sequential_10kItems,15.41 ms,0.925 ms,0.143 ms,6.0000,0.0000,4.75 MB
+candidate,3,TypedPipeline_Parallel_10kItems_MaxConcurrency4,23.37 ms,9.798 ms,1.516 ms,12595.1875,19.8125,13.94 MB
+candidate,3,TypedPipeline_Parallel_10kItems_MaxConcurrency16,31.06 ms,27.118 ms,7.043 ms,12639.0625,6.1875,13.94 MB
+stable,1,TypedPipeline_Sequential_10kItems,16.86 ms,2.724 ms,0.707 ms,6.0000,0.0000,4.75 MB
+stable,1,TypedPipeline_Parallel_10kItems_MaxConcurrency4,31.53 ms,12.347 ms,3.207 ms,9805.3750,14.7500,12.21 MB
+stable,1,TypedPipeline_Parallel_10kItems_MaxConcurrency16,30.57 ms,20.897 ms,5.427 ms,12529.1875,13.3750,13.86 MB
+stable,2,TypedPipeline_Sequential_10kItems,16.85 ms,6.661 ms,1.031 ms,6.1875,0.0000,4.75 MB
+stable,2,TypedPipeline_Parallel_10kItems_MaxConcurrency4,31.18 ms,18.601 ms,4.831 ms,12459.6250,24.8750,13.93 MB
+stable,2,TypedPipeline_Parallel_10kItems_MaxConcurrency16,26.98 ms,6.970 ms,1.810 ms,11267.3125,31.2500,13.22 MB
+stable,3,TypedPipeline_Sequential_10kItems,16.60 ms,1.177 ms,0.182 ms,6.0625,0.0000,4.75 MB
+stable,3,TypedPipeline_Parallel_10kItems_MaxConcurrency4,26.53 ms,16.070 ms,2.487 ms,12476.1875,34.1250,13.91 MB
+stable,3,TypedPipeline_Parallel_10kItems_MaxConcurrency16,38.37 ms,20.825 ms,5.408 ms,11681.0625,12.8750,13.32 MB

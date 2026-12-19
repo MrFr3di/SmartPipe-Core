@@ -71,3 +71,10 @@ of 35–33,035 microseconds and an after range of 42–8,452. The median
 ratio of 18.86 in that case is sensitive to scheduling. This sample
 does not establish performance parity or justify a runtime optimization.
 SP231-07 still needs throughput, contention and memory measurements.
+
+## Dependabot refresh on 2026-12-19
+
+#218 and #219 propose the same EF Core 10.0.16 versions already selected.
+#215 uses OpenTelemetry 1.22.0 and #217 uses SQLite 11.0.1. The major
+dependency decisions above still apply. Keep CsvHelper at 33.1.0 until
+#216 (34.1.0) has separate parser, dialect and compatibility qualification.
