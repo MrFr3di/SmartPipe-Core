@@ -94,7 +94,8 @@
         "postgresql-di-composition",
         "postgresql-opentelemetry-composition",
         "postgresql-trim",
-        "postgresql-nativeaot"
+        "postgresql-nativeaot",
+        "postgresql-system-validation"
       ]
     },
     {
@@ -244,7 +245,8 @@
         "json-trim",
         "json-dependency-injection-direct",
         "dependency-injection-facade-binary-2.1.2",
-        "hosting-facade-binary-2.1.2"
+        "hosting-facade-binary-2.1.2",
+        "postgresql-system-validation"
       ]
     },
     {
@@ -286,7 +288,8 @@
       "consumerScenarios": [
         "csv-direct",
         "csv-di-composition",
-        "csv-trim-diagnostic"
+        "csv-trim-diagnostic",
+        "postgresql-system-validation"
       ]
     },
     {
@@ -329,7 +332,8 @@
         "dapper-direct",
         "dapper-di-composition",
         "dapper-trim-diagnostic",
-        "postgresql-dapper-composition"
+        "postgresql-dapper-composition",
+        "postgresql-system-validation"
       ]
     },
     {
@@ -451,7 +455,8 @@
       "consumerScenarios": [
         "polly-direct",
         "polly-trim",
-        "polly-nativeaot"
+        "polly-nativeaot",
+        "postgresql-system-validation"
       ]
     },
     {
@@ -498,7 +503,8 @@
         "http-nativeaot",
         "http-json-direct",
         "http-json-trim",
-        "http-json-nativeaot"
+        "http-json-nativeaot",
+        "postgresql-system-validation"
       ]
     },
     {
@@ -572,7 +578,8 @@
       "consumerScenarios": [
         "http-json-direct",
         "http-json-trim",
-        "http-json-nativeaot"
+        "http-json-nativeaot",
+        "postgresql-system-validation"
       ]
     },
     {
@@ -629,7 +636,8 @@
         "health-checks-aspnet",
         "health-checks-trim",
         "health-checks-nativeaot",
-        "postgresql-di-composition"
+        "postgresql-di-composition",
+        "postgresql-system-validation"
       ]
     },
     {
@@ -671,7 +679,8 @@
         "opentelemetry-otlp",
         "opentelemetry-trim",
         "opentelemetry-nativeaot",
-        "postgresql-opentelemetry-composition"
+        "postgresql-opentelemetry-composition",
+        "postgresql-system-validation"
       ]
     },
     {
@@ -719,7 +728,8 @@
         "hosting-facade-source",
         "hosting-facade-binary-2.1.2",
         "hosting-trim",
-        "hosting-nativeaot"
+        "hosting-nativeaot",
+        "postgresql-system-validation"
       ]
     },
     {
@@ -768,7 +778,8 @@
         "health-checks-direct",
         "health-checks-aspnet",
         "health-checks-trim",
-        "health-checks-nativeaot"
+        "health-checks-nativeaot",
+        "postgresql-system-validation"
       ]
     },
     {
@@ -972,7 +983,8 @@
         "postgresql-di-composition",
         "postgresql-opentelemetry-composition",
         "postgresql-trim",
-        "postgresql-nativeaot"
+        "postgresql-nativeaot",
+        "postgresql-system-validation"
       ]
     }
   ]

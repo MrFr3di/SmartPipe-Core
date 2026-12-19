@@ -1,6 +1,6 @@
 # SmartPipe 2.3.1 development gate
 
-Reviewed 2026-12-18. **GO for development. No release approval.**
+Reviewed 2026-12-19. **GO for development. No release approval.**
 
 - SP231-00 A–B. [Release evidence](evidence.md) for immutable
   [v2.3.0](https://github.com/MrFr3di/SmartPipe-Core/releases/tag/v2.3.0)
@@ -73,7 +73,7 @@ trade-off remains open for performance qualification.
 [PR #213](https://github.com/MrFr3di/SmartPipe-Core/pull/213) merged at
 `ed11aea86013bd56fc722780bf0c7ec9f44836f8` after CI 50230072595 and
 50230068524 passed on `b0edeb8`. Post-merge runs on the identical tree
-are CI 50232027515, Documentation 50232027534 and CodeQL 50232027538.
+all passed (CI 50232027515, Documentation 50232027534 and CodeQL 50232027538).
 
 ## SP231-05
 
@@ -83,7 +83,7 @@ and local package checks. The release gate remains closed.
 
 [PR #214](https://github.com/MrFr3di/SmartPipe-Core/pull/214) passed CI
 50232063253 and 50232099195 on `072017d` and merged into integration at
-`58dfff4ca6665e964f969c2e7b0401223ce9bba8`. Post-merge runs are CI
+`58dfff4ca6665e964f969c2e7b0401223ce9bba8`. Post-merge checks passed in CI
 50451049614, CodeQL 50451049540 and Documentation 50451049539.
 
 ## SP231-06
@@ -99,3 +99,11 @@ Only comments changed in production sources.
 experiment refs as of 2026-12-19, both hosted replays and local comparisons.
 Retain the production worker and count-based queue. Carry forward only
 the application recipe and lifetime regressions. No publication.
+
+## SP231-08
+
+[System validation](system-validation.md) covers W1–W6 in the packaged
+PostgreSQL consumer category. Local Release build, 3,836 tests without
+skips, 20 package checks, 157 ownership entries and 100 rounds passed.
+The package version used for this local run is disposable. Keep the
+changelog in development and stop before publication.

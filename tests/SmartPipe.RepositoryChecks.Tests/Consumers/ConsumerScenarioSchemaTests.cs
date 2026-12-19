@@ -366,6 +366,7 @@ public sealed class ConsumerScenarioSchemaTests
                 "polly-nativeaot",
                 "postgresql-direct",
                 "postgresql-dapper-composition",
+                "postgresql-system-validation",
                 "postgresql-efcore-composition",
                 "postgresql-di-composition",
                 "postgresql-opentelemetry-composition",
