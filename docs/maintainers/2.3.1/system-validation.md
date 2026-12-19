@@ -41,7 +41,11 @@ Look for lines starting with `SYSTEM` in the scenario's stdout log under
 counts, pool recovery, process peak working set and managed heap size.
 The unaccounted count is inputs minus results and filtered items.
 A recovered W6 error also has a result. Retries are additional attempts.
-Only repeated runs request a full collection for the heap sample.
+The consumer reads GC.GetGCMemoryInfo without forcing collection.
+The heap column subtracts fragmented bytes from heap size at the last
+collection. Zero index means no sample. Repeated indices are the same
+sample. A young-generation collection cannot determine the size of the
+live set across all generations.
 
 The process peak includes the runtime and preceding workloads. This short
 run checks repeated cleanup and gross retention. It cannot rule out a
@@ -59,7 +63,13 @@ retries preceded SQL writes. Each of the 100 deliberate permanent
 errors produced one dead letter and one successful explicit replay.
 No unaccounted items or pool acquisition failures occurred.
 
-Peak observed working set was 105,050,112 bytes. At the end of rounds
-80, 90 and 100 the managed heap measured 1,635,864, 1,631,576 and
-1,631,816 bytes respectively. This is a local observation after
-collection, without a cross-machine performance threshold.
+Peak observed working set was 120,238,080 bytes. The last collection
+indices at the end of rounds 80, 90 and 100 were 19, 21 and 24. Heap
+observations were 2,196,280, 2,232,992 and 2,466,640 bytes. Those three
+collections covered generation zero. This increase merits observation
+during longer runs. It cannot establish a leak.
+
+An earlier diagnostic run at c472952 used forced collections. The
+corresponding observations were 1,635,864, 1,631,576 and 1,631,816
+bytes. The final consumer avoids forcing collections so the two series
+must be evaluated independently.
