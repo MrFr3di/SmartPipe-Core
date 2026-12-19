@@ -218,9 +218,9 @@ public class CircuitBreaker
     /// <param name="breakDuration">Duration to stay open before half-open.</param>
     /// <param name="maxHalfOpenRequests">Max requests in half-open state.</param>
     /// <param name="clock">
-    /// Legacy clock used exactly as supplied. When null, the breaker uses <see cref="TimeProvider.System" />
-    /// and its monotonic timestamp source. Custom UTC-based clocks remain responsible for elapsed-time
-    /// semantics; new code should prefer <see cref="CircuitBreaker(CircuitBreakerOptions, TimeProvider)" />.
+    /// A supplied legacy clock measures both sampling and break durations using UTC ticks.
+    /// Wall-clock adjustments affect expiry and recovery. Null selects the monotonic timestamps of
+    /// <see cref="TimeProvider.System" />. Prefer <see cref="CircuitBreaker(CircuitBreakerOptions, TimeProvider)" />.
     /// </param>
 #pragma warning disable RS0027 // Existing 2.1.0 optional constructor preserved for source compatibility.
     public CircuitBreaker(
@@ -535,14 +535,15 @@ public class CircuitBreaker
         return true;
     }
 
-    /// <summary>Manually isolates the circuit (blocks all requests).</summary>
+    /// <summary>Denies new requests until reset and invalidates half-open probes without clearing history.</summary>
     public void Isolate()
     {
         lock (_samplingWindow.Gate)
             Volatile.Write(ref _snapshot, _snapshot with { State = CircuitState.Isolated, Probes = null });
     }
 
-    /// <summary>Resets the circuit to Closed state and clears history.</summary>
+    /// <summary>Closes the circuit, clears history and invalidates outstanding half-open probes.</summary>
+    /// <remarks>Previously admitted closed requests can still report outcomes into the new window.</remarks>
     public void Reset()
     {
         lock (_samplingWindow.Gate)

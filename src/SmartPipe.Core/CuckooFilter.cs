@@ -6,7 +6,7 @@ using System.Threading;
 namespace SmartPipe.Core;
 
 /// <summary>Cuckoo Filter — deduplication with deletion support.
-/// Based on "Cuckoo Filter: Better Than Bloom" (NSDI, 2025).
+/// Based on Fan, Andersen, Kaminsky and Mitzenmacher, "Cuckoo Filter: Practically Better Than Bloom" (CoNEXT 2014), DOI 10.1145/2674005.2674994.
 /// Thread-safe: all public methods synchronize access to the internal bucket array.</summary>
 public class CuckooFilter
 {
@@ -89,7 +89,12 @@ public class CuckooFilter
     /// <summary>Remove one matching item fingerprint from the filter.</summary>
     /// <param name="fp">Input value used to derive the item fingerprint.</param>
     /// <returns>True if removed successfully.</returns>
-    /// <remarks>Remove deletes one fingerprint entry. Duplicate adds may require multiple removes.</remarks>
+    /// <remarks>
+    /// Remove only an outstanding successful insertion. A positive membership
+    /// query alone is insufficient. Removing an absent value can delete another
+    /// item's matching fingerprint and cause a false negative. Duplicate adds
+    /// may require multiple removes.
+    /// </remarks>
     public bool Remove(ulong fp)
     {
         GetBucketPair(fp, out var primaryBucket, out var alternateBucket, out var fingerprint);

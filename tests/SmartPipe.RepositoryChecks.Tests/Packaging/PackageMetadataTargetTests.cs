@@ -20,8 +20,9 @@ public sealed class PackageMetadataTargetTests
         Assert.Contains("<SmartPipePackageBaselinePolicy Condition=", content, StringComparison.Ordinal);
         Assert.Contains(">previous-stable</SmartPipePackageBaselinePolicy>", content, StringComparison.Ordinal);
         Assert.Contains("$(SmartPipePreviousStableVersion)</PackageValidationBaselineVersion>", content, StringComparison.Ordinal);
-        Assert.Contains("$(SmartPipeVersionPrefix) includes intentional breaking changes from $(SmartPipePreviousStableVersion)", content, StringComparison.Ordinal);
-        Assert.Contains("/docs/migration/2.3.0-integration-packages.md", content, StringComparison.Ordinal);
+        Assert.Contains("$(SmartPipeVersionPrefix) release notes:", content, StringComparison.Ordinal);
+        Assert.Contains("/blob/main/CHANGELOG.md", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("intentional breaking changes", content, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -9,6 +9,51 @@ public class ModernPipelineRuntimeTests
 {
     private static readonly TimeSpan MinimalRetryDelay = TimeSpan.FromTicks(1);
 
+    private sealed class SinkFailureObserver : IPipelineObserver
+    {
+        public InvalidOperationException Failure { get; } = new("secondary observer failure");
+        public Exception? Observed { get; private set; }
+
+        public ValueTask OnEventAsync(PipelineEvent pipelineEvent, CancellationToken ct = default)
+        {
+            if (pipelineEvent is SinkWriteFailedEvent failed)
+            {
+                Observed = failed.Exception;
+                throw Failure;
+            }
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task SinkFault_RemainsPrimary_WhenFailureObserverThrows(int concurrency)
+    {
+        var observer = new SinkFailureObserver();
+        var sink = new ThrowingEnvelopeSink<int>();
+        var run = PipelineBuilder
+            .From(new EnvelopeSource<int>(1))
+            .Transform(new EnvelopeTransformer<int, int>(x => x))
+            .WithRuntimeOptions(new PipelineRuntimeOptions
+            {
+                MaxConcurrency = concurrency,
+                OutputPolicy = PipelineOutputPolicy.EmitAll,
+            })
+            .WithObserver(observer, ObserverReliability.Critical, ObserverFailurePolicy.FaultPipeline)
+            .To(sink);
+
+        var error = await Assert.ThrowsAsync<AggregateException>(() =>
+            run.Completion.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.Collection(error.InnerExceptions,
+            primary => Assert.Same(sink.Failure, primary),
+            secondary => Assert.Same(observer.Failure, secondary));
+        Assert.Same(sink.Failure, observer.Observed);
+        Assert.Equal(1, sink.Writes);
+        Assert.False(run.Outputs.TryRead(out _));
+        Assert.Equal(PipelineRunState.Faulted, run.State);
+    }
+
     [Fact]
     public async Task PipelineBuilder_ModernApi_ShouldRunTypedStagesThroughSingleOutput()
     {
@@ -94,6 +139,7 @@ public class ModernPipelineRuntimeTests
         envelope.Should().NotBeNull();
         envelope!.TraceId.Should().Be(42);
         envelope.Attempt.Should().Be(0);
+        Assert.Equal(0, run.Metrics.ItemsRetried);
         envelope.Metadata.GetString("tenant").Should().Be("alpha");
         envelope.Lineage.Should().NotBeEmpty();
     }
@@ -764,6 +810,38 @@ public class ModernPipelineRuntimeTests
         result.IsSuccess.Should().BeFalse();
         result.Error!.Value.Category.Should().Be("Timeout");
         observer.Events.OfType<StageFailedEvent>().Single().Error.Category.Should().Be("Timeout");
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RetryMetrics_CountOnlyStartedInvocations(bool admitted, bool failCallback)
+    {
+        var transformer = new FlakyStageTransformer<int, int>(failuresBeforeSuccess: 1, value => value);
+        var run = PipelineBuilder.From(new EnvelopeSource<int>(1))
+            .Transform(transformer, new StageFailureOptions
+            {
+                Retry = new RetryPolicy(1, MinimalRetryDelay, onRetry: (_, _, _) =>
+                {
+                    if (failCallback)
+                        throw new InvalidOperationException("retry callback failed");
+                }),
+                Timeout = admitted ? new TimeoutPolicy { AttemptTimeout = TimeSpan.FromMinutes(1) } : null,
+            })
+            .WithRuntimeOptions(new PipelineRuntimeOptions
+            {
+                RetryBudget = admitted ? new RetryBudgetOptions(1, 0) : null,
+            })
+            .Run();
+
+        if (failCallback)
+            await Assert.ThrowsAsync<InvalidOperationException>(() => run.Completion);
+        else
+            await run.Completion;
+        Assert.Equal(failCallback ? 1 : 2, transformer.Calls);
+        Assert.Equal(transformer.Calls - 1, run.Metrics.ItemsRetried);
     }
 
     [Fact]
@@ -1558,11 +1636,15 @@ public class ModernPipelineRuntimeTests
 
     private sealed class ThrowingEnvelopeSink<T> : IPipelineSink<T>
     {
+        public InvalidOperationException Failure { get; } = new("sink boom");
+        public int Writes { get; private set; }
+
         public ValueTask InitializeAsync(CancellationToken ct = default) => ValueTask.CompletedTask;
 
         public ValueTask WriteAsync(ProcessingEnvelope<T> envelope, CancellationToken ct = default)
         {
-            throw new InvalidOperationException("sink boom");
+            Writes++;
+            throw Failure;
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

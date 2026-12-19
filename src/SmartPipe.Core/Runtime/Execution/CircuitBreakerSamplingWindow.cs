@@ -17,57 +17,145 @@ internal interface ICircuitBreakerSamplingWindow
 internal sealed class ExactCircuitBreakerSamplingWindow(TimeSpan samplingDuration, ICircuitBreakerTimeSource timeSource)
     : ICircuitBreakerSamplingWindow
 {
-    private readonly Queue<(long Timestamp, bool IsSuccess)> _samples = new();
+    // Prefix counts make removing a range independent of its number of failures.
+    // Differences are bounded by the array length, even if the sequence wraps.
+    private readonly record struct Sample(long Timestamp, long FailuresBefore);
+    private Sample[] _samples = [];
+    private int _head, _count, _version, _resetVersion;
+    private long _failureSequence;
+    private bool _ordered = true;
     public Lock Gate { get; } = new();
-    private int _resetVersion;
-    private long _failures;
 
     public CircuitWindowStatistics AddSample(bool isSuccess)
     {
-        lock (Gate)
-        {
-            var version = _resetVersion;
-            var now = timeSource.GetTimestamp();
-            Expire(now);
-            // Reset can be called reentrantly by either clock operation.
-            if (version != _resetVersion)
-                return default;
+        // The breaker already holds this gate across sampling and state publication.
+        if (Gate.IsHeldByCurrentThread) return AddUnderLock(isSuccess);
+        lock (Gate) return AddUnderLock(isSuccess);
+    }
 
-            _samples.Enqueue((now, isSuccess));
-            if (!isSuccess) _failures++;
-            return new CircuitWindowStatistics(_samples.Count, _failures);
-        }
+    private CircuitWindowStatistics AddUnderLock(bool isSuccess)
+    {
+        var generation = _resetVersion;
+        var now = timeSource.GetTimestamp();
+        if (generation != _resetVersion) return default;
+        // A nested observation can finish cleanup itself. Only a reset
+        // invalidates the outcome being registered by the outer operation.
+        Expire(now, _version);
+        if (generation != _resetVersion) return default;
+
+        if (_count == _samples.Length)
+            Grow();
+        if (_count != 0 && now < At(_count - 1).Timestamp)
+            _ordered = false;
+        _samples[Index(_count)] = new Sample(now, _failureSequence);
+        _count++;
+        _version++;
+        if (!isSuccess) _failureSequence = unchecked(_failureSequence + 1);
+        return Statistics();
+    }
+
+    private int Index(int offset)
+    {
+        var index = (uint)_head + (uint)offset;
+        return (int)(index < _samples.Length ? index : index - (uint)_samples.Length);
+    }
+
+    private Sample At(int offset) => _samples[Index(offset)];
+
+    private void Grow()
+    {
+        var capacity = _samples.Length == 0 ? 4 : (int)Math.Min(Array.MaxLength, 2L * _samples.Length);
+        if (capacity <= _count) throw new OutOfMemoryException();
+        var next = new Sample[capacity];
+        var first = _count - _head; // Growth only occurs when the ring is full.
+        Array.Copy(_samples, _head, next, 0, first);
+        Array.Copy(_samples, 0, next, first, _head);
+        _samples = next;
+        _head = 0;
     }
 
     public CircuitWindowStatistics ExpireAndGetStatistics()
     {
         lock (Gate)
         {
-            Expire(timeSource.GetTimestamp());
-            return new CircuitWindowStatistics(_samples.Count, _failures);
+            var version = _version;
+            var now = timeSource.GetTimestamp();
+            if (_version == version) Expire(now, version);
+            return Statistics();
         }
     }
 
-    private void Expire(long now)
+    private bool Expired(int offset, long now) =>
+        timeSource.GetElapsedTime(At(offset).Timestamp, now) > samplingDuration;
+
+    private void Expire(long now, int version)
     {
-        while (_samples.TryPeek(out var sample)
-            && timeSource.GetElapsedTime(sample.Timestamp, now) > samplingDuration)
+        if (_count == 0 || !Expired(0, now)) return;
+        if (_version != version) return;
+
+        // The usual steady-state case expires just one sample. Only search
+        // for the cutoff when a second sample is also expired.
+        var expired = 1;
+        if (_count > 1 && Expired(1, now))
         {
-            // Custom clocks can reenter even while the lock is held.
-            if (!_samples.TryPeek(out var current) || current != sample) continue;
-            _samples.Dequeue();
-            if (!sample.IsSuccess) _failures--;
+            if (_version != version) return;
+            expired = 2;
+            if (!_ordered)
+            {
+                // A legacy UTC clock can regress. Preserve FIFO prefix semantics.
+                while (expired < _count && Expired(expired, now))
+                {
+                    if (_version != version) return;
+                    expired++;
+                }
+            }
+            else if (expired < _count)
+            {
+                var lastExpired = Expired(_count - 1, now);
+                if (_version != version) return;
+                var high = _count - 1;
+                if (lastExpired) expired = _count;
+                while (expired < high)
+                {
+                    var mid = expired + (high - expired) / 2;
+                    if (Expired(mid, now)) expired = mid + 1;
+                    else high = mid;
+                    if (_version != version) return;
+                }
+            }
+        }
+        if (_version != version) return;
+        _version++;
+        if (expired == _count)
+            Clear();
+        else
+        {
+            _head = Index(expired);
+            _count -= expired;
         }
     }
+
+    private CircuitWindowStatistics Statistics() => _count == 0
+        ? default
+        : new(_count, unchecked(_failureSequence - _samples[_head].FailuresBefore));
 
     public CircuitWindowStatistics GetStatistics()
     {
-        lock (Gate) return new CircuitWindowStatistics(_samples.Count, _failures);
+        lock (Gate) return Statistics();
     }
 
     internal long RetainedStorageBytes
     {
-        get { lock (Gate) return (long)_samples.EnsureCapacity(0) * System.Runtime.CompilerServices.Unsafe.SizeOf<(long, bool)>(); }
+        get { lock (Gate) return (long)_samples.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Sample>(); }
+    }
+
+    private void Clear()
+    {
+        _head = _count = 0;
+        _failureSequence = 0;
+        _ordered = true;
+        // Keep small reusable rings, release peak-sized buffers after a long idle.
+        if (_samples.Length > 4096) _samples = [];
     }
 
     public void Reset()
@@ -75,8 +163,8 @@ internal sealed class ExactCircuitBreakerSamplingWindow(TimeSpan samplingDuratio
         lock (Gate)
         {
             _resetVersion++;
-            _samples.Clear();
-            _failures = 0;
+            _version++;
+            Clear();
         }
     }
 }
@@ -112,38 +200,40 @@ internal sealed class BucketedCircuitBreakerSamplingWindow : ICircuitBreakerSamp
 
     public CircuitWindowStatistics AddSample(bool isSuccess)
     {
-        lock (Gate)
+        // The breaker already holds this gate across sampling and state publication.
+        if (Gate.IsHeldByCurrentThread) return AddUnderLock(isSuccess);
+        lock (Gate) return AddUnderLock(isSuccess);
+    }
+
+    private CircuitWindowStatistics AddUnderLock(bool isSuccess)
+    {
+        if (!TryReadElapsed(out var elapsed))
+            return default;
+        Expire(elapsed);
+        var sequence = elapsed / _widthTicks;
+        ref var bucket = ref _buckets[(int)(sequence % _buckets.Length)];
+        if (bucket.Sequence != sequence)
         {
-            var version = _resetVersion;
-            var elapsed = ReadElapsed();
-            if (version != _resetVersion)
-                return default;
-            Expire(elapsed);
-            var sequence = elapsed / _widthTicks;
-            ref var bucket = ref _buckets[(int)(sequence % _buckets.Length)];
-            if (bucket.Sequence != sequence)
-            {
-                _total -= bucket.Total;
-                _failures -= bucket.Failures;
-                bucket = new Bucket { Sequence = sequence };
-            }
-            var total = checked(_total + 1);
-            var bucketTotal = checked(bucket.Total + 1);
-            var failures = checked(_failures + (isSuccess ? 0 : 1));
-            var bucketFailures = checked(bucket.Failures + (isSuccess ? 0 : 1));
-            _total = total;
-            _failures = failures;
-            bucket.Total = bucketTotal;
-            bucket.Failures = bucketFailures;
-            return new CircuitWindowStatistics(_total, _failures);
+            _total -= bucket.Total;
+            _failures -= bucket.Failures;
+            bucket = new Bucket { Sequence = sequence };
         }
+        var total = checked(_total + 1);
+        var bucketTotal = checked(bucket.Total + 1);
+        var failures = checked(_failures + (isSuccess ? 0 : 1));
+        var bucketFailures = checked(bucket.Failures + (isSuccess ? 0 : 1));
+        _total = total;
+        _failures = failures;
+        bucket.Total = bucketTotal;
+        bucket.Failures = bucketFailures;
+        return new CircuitWindowStatistics(_total, _failures);
     }
 
     public CircuitWindowStatistics ExpireAndGetStatistics()
     {
         lock (Gate)
         {
-            Expire(ReadElapsed());
+            if (TryReadElapsed(out var elapsed)) Expire(elapsed);
             return new CircuitWindowStatistics(_total, _failures);
         }
     }
@@ -153,18 +243,25 @@ internal sealed class BucketedCircuitBreakerSamplingWindow : ICircuitBreakerSamp
         lock (Gate) return new CircuitWindowStatistics(_total, _failures);
     }
 
-    private long ReadElapsed()
+    private bool TryReadElapsed(out long elapsed)
     {
+        // Either clock operation can reset the window while the lock is held.
+        // Never publish the old origin or elapsed time into the new generation.
+        var version = _resetVersion;
+        elapsed = 0;
         var now = _time.GetTimestamp();
+        if (version != _resetVersion) return false;
         if (!_initialized)
         {
             _origin = now;
             _initialized = true;
-            return _lastElapsed = 0;
+            return true;
         }
-        var elapsed = _time.GetElapsedTime(_origin, now).Ticks;
+        elapsed = _time.GetElapsedTime(_origin, now).Ticks;
+        if (version != _resetVersion) return false;
         if (elapsed < _lastElapsed) throw new InvalidOperationException("Bucketed sampling requires a monotonic time source.");
-        return _lastElapsed = elapsed;
+        _lastElapsed = elapsed;
+        return true;
     }
 
     private void Expire(long elapsed)

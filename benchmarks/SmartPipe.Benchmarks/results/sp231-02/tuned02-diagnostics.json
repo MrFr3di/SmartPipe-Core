@@ -1,0 +1,26 @@
+[
+  {
+    "samples": 1000,
+    "bucketed": false,
+    "retainedAfterFillBytes": 16864,
+    "retainedAfterExpiryBytes": 16864,
+    "expiryMicroseconds": 333.9,
+    "notes": "Managed-heap delta including clock, breaker, window, array/object headers; forced collection with breaker kept alive. Separate prototype/resource tests prove the backing-array slot bound."
+  },
+  {
+    "samples": 100000,
+    "bucketed": false,
+    "retainedAfterFillBytes": 2097464,
+    "retainedAfterExpiryBytes": 288,
+    "expiryMicroseconds": 1.1,
+    "notes": "Managed-heap delta including clock, breaker, window, array/object headers; forced collection with breaker kept alive. Separate prototype/resource tests prove the backing-array slot bound."
+  },
+  {
+    "samples": 1000000,
+    "bucketed": false,
+    "retainedAfterFillBytes": 16777528,
+    "retainedAfterExpiryBytes": 288,
+    "expiryMicroseconds": 1.7,
+    "notes": "Managed-heap delta including clock, breaker, window, array/object headers; forced collection with breaker kept alive. Separate prototype/resource tests prove the backing-array slot bound."
+  }
+]

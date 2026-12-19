@@ -10,6 +10,30 @@ namespace SmartPipe.Extensions.Tests.Sources;
 public sealed class JsonFileSourceLimitTests
 {
     [Theory]
+    [InlineData(JsonFileFormat.Auto, "1\n2\n")]
+    [InlineData(JsonFileFormat.Auto, "[1,2]")]
+    [InlineData(JsonFileFormat.Ndjson, "1\n2\n")]
+    [InlineData(JsonFileFormat.Array, "[1,2]")]
+    [InlineData(JsonFileFormat.BatchJsonLines, "[1,2]\n")]
+    public async Task CancellationBetweenBufferedItems_StopsEnumeration(JsonFileFormat format, string content)
+    {
+        var path = await WriteTempAsync(content);
+        try
+        {
+            using var stop = new CancellationTokenSource();
+            await using var source = new JsonFileSource<int>(path, LimitJsonContext.Default.Int32,
+                LimitJsonContext.Default.ListInt32, new JsonFileSourceOptions { Format = format });
+            await using var items = source.ReadEnvelopesAsync().GetAsyncEnumerator(stop.Token);
+            Assert.True(await items.MoveNextAsync());
+            Assert.Equal(1, items.Current.Payload);
+            stop.Cancel();
+            var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => items.MoveNextAsync().AsTask());
+            Assert.Equal(stop.Token, error.CancellationToken);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Theory]
     [InlineData(false, 3)]
     [InlineData(true, 3)]
     public async Task RecordLimit_ExactSizeSucceeds_AndPlusOneHasPathAndIndex(bool sourceGenerated, int limit)

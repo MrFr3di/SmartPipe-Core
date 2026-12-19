@@ -9,7 +9,7 @@ on:
         type: boolean
         default: false
       release-version:
-        description: Optional package version for release validation (for example 2.3.0-rc.1)
+        description: Optional package version for release validation (for example 2.3.1-rc.1)
         required: false
         type: string
         default: ''
@@ -29,9 +29,9 @@ on:
         type: string
         default: ''
   push:
-    branches: [ main, integration/2.3.0 ]
+    branches: [ main, integration/2.3.1 ]
   pull_request:
-    branches: [ main, integration/2.3.0 ]
+    branches: [ main, integration/2.3.1 ]
 
 permissions:
   contents: read
@@ -92,6 +92,9 @@ jobs:
 
       - name: Generic Host ordering and cancellation tests
         run: dotnet test --project tests/SmartPipe.Extensions.Hosting.Tests/SmartPipe.Extensions.Hosting.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Hosting.Tests.Integration.GenericHostIntegrationTests --minimum-expected-tests 1
+
+      - name: Combined shutdown under load
+        run: dotnet test --project tests/SmartPipe.Extensions.Hosting.Tests/SmartPipe.Extensions.Hosting.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Extensions.Hosting.Tests.Integration.CombinedShutdownTests --minimum-expected-tests 1
 
   csv-file-integration:
     name: CSV file integration (${{ matrix.os == 'windows-latest' && 'Windows' || matrix.os }})

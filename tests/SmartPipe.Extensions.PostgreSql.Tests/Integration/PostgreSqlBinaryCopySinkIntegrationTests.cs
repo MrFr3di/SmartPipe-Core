@@ -26,6 +26,57 @@ public sealed class PostgreSqlBinaryCopySinkIntegrationTests(PostgreSqlIntegrati
         Document: "{\"a\":1}");
 
     [Fact]
+    public async Task CopyIn_ConnectionLostAfterLastRow_NoReplayAndSingleSlotPoolRecovers()
+    {
+        database.RequireServer();
+        using var guard = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        guard.CancelAfter(PostgreSqlTestGuard.Short);
+        var ct = guard.Token;
+        var table = await CreateTableAsync(ct);
+        var settings = new NpgsqlConnectionStringBuilder(database.ConnectionString)
+        {
+            Pooling = true,
+            MinPoolSize = 0,
+            MaxPoolSize = 1,
+            ApplicationName = $"copy-boundary-{Guid.NewGuid():N}",
+        };
+        await using var pool = NpgsqlDataSource.Create(settings.ConnectionString);
+        var calls = 0;
+        await using (var sink = await CreateSinkAsync(PostgreSqlCopyShape.CopyFromCommand(table),
+            dataSource: pool,
+            rowWriter: async (importer, row, token) =>
+            {
+                calls++;
+                await PostgreSqlCopyShape.WriteRowAsync(importer, row, token);
+                if (row.Id != 2) return;
+
+                // Only this fixture's active COPY session can match.
+                var pid = await database.ScalarAsync<int>(
+                    "SELECT pid FROM pg_stat_activity WHERE application_name = @app AND state = 'active' AND query LIKE 'COPY %'",
+                    token, ("app", settings.ApplicationName));
+                await database.TerminateBackendAsync(pid, token);
+            }))
+        {
+            await sink.InitializeAsync(ct);
+            await sink.WriteAsync(Batch(Row(1)), ct);
+            using var waiter = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var pending = pool.OpenConnectionAsync(waiter.Token).AsTask();
+            Assert.False(pending.IsCompleted);
+            await waiter.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+
+            var error = await Assert.ThrowsAnyAsync<Exception>(() => sink.WriteAsync(Batch(Row(2)), ct).AsTask());
+            Assert.IsAssignableFrom<NpgsqlException>(PostgreSqlFailureAssert.Primary(error));
+        }
+
+        Assert.Equal(2, calls);
+        Assert.Equal(1, Assert.Single(await ReadRowsAsync(table, ct)).Id);
+        await using var replacement = await pool.OpenConnectionAsync(ct);
+        await using var probe = new NpgsqlCommand("SELECT 1", replacement);
+        Assert.Equal(1, await probe.ExecuteScalarAsync(ct));
+    }
+
+    [Fact]
     public async Task CopyIn_EmptyBatch_IsASuccessfulNoOp()
     {
         database.RequireServer();

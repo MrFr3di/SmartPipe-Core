@@ -12,6 +12,33 @@ namespace SmartPipe.Extensions.Tests.Sources;
 
 public class DeadLetterSourceTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task CancellationBetweenBufferedRecords_StopsReplay(bool custom, bool array)
+    {
+        var records = new[] { CreateDeadLetter("one", 1), CreateDeadLetter("two", 2) };
+        var body = array ? JsonSerializer.Serialize(records) : string.Join("\n", records.Select(r => JsonSerializer.Serialize(r))) + "\n";
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(path, body, TestContext.Current.CancellationToken);
+            using var stop = new CancellationTokenSource();
+            await using var source = custom
+                ? new DeadLetterSource<string>(path, new JsonLinesDeadLetterSerializer<string>(), new DeadLetterSourceOptions())
+                : new DeadLetterSource<string>(path);
+            await using var items = source.ReadEnvelopesAsync(stop.Token).GetAsyncEnumerator();
+            Assert.True(await items.MoveNextAsync());
+            Assert.Equal("one", items.Current.Payload);
+            stop.Cancel();
+            var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => items.MoveNextAsync().AsTask());
+            Assert.Equal(stop.Token, error.CancellationToken);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public async Task Auto_UsesFramedRecordLimitForNdjsonRecords()
     {

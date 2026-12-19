@@ -201,9 +201,9 @@ Key rules:
 See [Package authoring](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/contributing/package-authoring.md) for the complete
 graph/ownership/consumer contract.
 
-## Compatibility with 2.2.1
+## Compatibility with 2.3.0
 
-Validate all 20 packages against the published 2.2.1 set. Check the
+Validate all 20 packages against the published 2.3.0 set. The one-time exception has ended. See the historical
 [API removal ledger](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.3.0/api-removal-ledger.md)
 and [migration guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.0-integration-packages.md)
 when changing public symbols or configuration.
@@ -244,8 +244,8 @@ test/<short-slug>
 ci/<short-slug>
 ```
 
-For 2.3.0, branch from `integration/2.3.0` and target that branch for review.
-See the [candidate validation record](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.3.0/release-acceptance.md).
+For 2.3.1, branch from `integration/2.3.1` and target that branch for review.
+See the [baseline and contract gate](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.3.1/CURRENT_STATE.md).
 
 Historical SP220/2.2 maintainer work follows the stricter checkpoint graph in
 [2.2 branch and review policy](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/governance/2.2.0-branch-and-review-policy.md):
@@ -352,15 +352,15 @@ Package work is graph-driven. A typical current-mode validation sequence
 includes:
 
 ```bash
-dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- pack-packages --mode current --configuration Release --package-version 2.3.0-rc.1 --output artifacts/packages --manifest artifacts/packages/manifest.json
+dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- pack-packages --mode current --configuration Release --package-version 2.3.1-rc.1 --output artifacts/packages --manifest artifacts/packages/manifest.json
 
-dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-graph --mode current --package-version 2.3.0-rc.1 --packages artifacts/packages
+dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-graph --mode current --package-version 2.3.1-rc.1 --packages artifacts/packages
 
-dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-metadata --package-directory artifacts/packages --package-version 2.3.0-rc.1 --mode current
+dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-metadata --package-directory artifacts/packages --package-version 2.3.1-rc.1 --mode current
 
-dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-ownership --baseline eng/baselines/2.1.2 --packages artifacts/packages --package-version 2.3.0-rc.1 --mode current
+dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-ownership --baseline eng/baselines/2.1.2 --packages artifacts/packages --package-version 2.3.1-rc.1 --mode current
 
-dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- run-consumers --set current --package-directory artifacts/packages --package-version 2.3.0-rc.1
+dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- run-consumers --set current --package-directory artifacts/packages --package-version 2.3.1-rc.1
 ```
 
 Use a fresh package version when an ad-hoc consumer restore could otherwise hit

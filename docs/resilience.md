@@ -58,9 +58,13 @@ probe limit is three. See [sampling and recovery](runtime-contracts.md#circuit-b
 If the breaker is open, the item is rejected quickly and deterministically. The
 runtime does not retry an item into an already-open breaker.
 
-Half-open probes are limited by concurrent active probes. A completed probe
-releases its slot. A half-open failure reopens the breaker; enough half-open
-successes close it and emit `CircuitBreakerClosedEvent`.
+Half-open capacity limits concurrently held permits in one generation.
+Dispose a cancelled probe without reporting an outcome. A failed probe
+reopens the breaker. A majority of `MaxHalfOpenRequests` successful reports
+closes it and emits `CircuitBreakerClosedEvent`. Reports from old probe
+generations are ignored. `Isolate()` blocks new calls until `Reset()`.
+Reset clears history but outstanding closed requests can still add new
+samples. See [sampling and recovery](runtime-contracts.md#circuit-breaker-sampling).
 
 Use `CircuitBreaker.AcquirePermit()` to check admission and report an attempt.
 Dispose the permit so the half-open slot can be reused. Report exactly one
@@ -114,10 +118,10 @@ var breaker = new CircuitBreaker(
     timeProvider);
 ```
 
-The legacy constructor's optional `IClock` remains source compatible and uses
-the supplied clock exactly as provided. A custom `IClock` is responsible for
-its own elapsed-time semantics; passing `null` selects the monotonic system
-provider. `CircuitBreakerOptions` plus an explicit, non-null `TimeProvider` is
+The legacy constructor reads a supplied `IClock` through `UtcNow.Ticks`,
+including when the clock wraps a `TimeProvider`. Forward wall-clock steps
+can shorten breaks and expire samples early. Backward steps can delay
+recovery and expiry. Passing `null` selects the monotonic system provider. `CircuitBreakerOptions` plus an explicit, non-null `TimeProvider` is
 the preferred API for new callers. The six `TimeProvider`-first constructor overloads published in
 2.1.1 remain available as binary-compatibility entry points and delegate to the
 same monotonic provider-backed implementation.

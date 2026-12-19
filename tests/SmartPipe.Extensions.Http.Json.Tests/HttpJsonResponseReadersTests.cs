@@ -9,6 +9,24 @@ namespace SmartPipe.Extensions.Http.Json.Tests;
 
 public sealed class HttpJsonResponseReadersTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CancellationAfterFirstItem_StopsAlreadyBufferedBody(bool ndjson)
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var response = Response(ndjson ? "1\n2\n" : "[1,2]");
+        var reader = ndjson
+            ? HttpJsonResponseReaders.Ndjson(TestJsonContext.Default.Int32)
+            : HttpJsonResponseReaders.JsonArray(TestJsonContext.Default.Int32);
+        await using var values = reader(response, cancellation.Token).GetAsyncEnumerator();
+        Assert.True(await values.MoveNextAsync());
+        Assert.Equal(1, values.Current);
+        cancellation.Cancel();
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => values.MoveNextAsync().AsTask());
+        Assert.Equal(cancellation.Token, error.CancellationToken);
+    }
+
     [Fact]
     public async Task JsonArray_HandlesEmptySingletonAndMultipleValues()
     {

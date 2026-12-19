@@ -306,7 +306,7 @@ caller-owned.
 | DI / Hosting | optional leaf packages |
 | Persistence | application/integration responsibility; Core is not a durable queue |
 | Distributed coordination | out of scope |
-| Compatibility baseline | published 2.2.1 packages for 2.3.0 validation, immutable 2.1.2 assets for historical facade checks |
+| Compatibility baseline | published 2.3.0 packages for 2.3.1, immutable 2.1.2 assets for historical facade checks |
 
 ## Repository map
 
@@ -374,6 +374,8 @@ Start with the [documentation index](https://github.com/MrFr3di/SmartPipe-Core/b
 - [Architecture](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/architecture.md)
 - [Package reference](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/packages.md)
 - [AOT and trimming](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/aot-compatibility.md)
+- [2.3.1 release notes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.3.1.md)
+- [2.3.0 → 2.3.1 migration](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.1-integration-packages.md)
 - [2.3.0 release notes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.3.0.md)
 - [2.2.1 → 2.3.0 migration](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.0-integration-packages.md)
 - [Versioning and compatibility](https://github.com/MrFr3di/SmartPipe-Core/blob/main/VERSIONING.md)

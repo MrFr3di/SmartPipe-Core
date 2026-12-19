@@ -13,7 +13,10 @@ namespace SmartPipe.Core;
 /// <remarks>
 /// Non-TTL mode behaves like a standard non-deleting Bloom filter. TTL mode uses per-bit counters so
 /// expiry of one item does not clear bits still held by another tracked item. Expiry uses elapsed
-/// time and begins once an entry's age exceeds the TTL. TTL mode uses a bounded
+/// time. An entry is eligible for cleanup only when its age exceeds the TTL.
+/// Each ContainsAndAdd call scans at most 512 ring positions before testing membership.
+/// An expired entry may still produce a duplicate result until the backlog drains.
+/// Idle time alone does not clear bits. A duplicate hit does not refresh its timestamp. TTL mode uses a bounded
 /// ring sized from expected items; if unique IDs exceed that capacity inside the TTL window, older
 /// entries may be evicted before TTL expiry. Public methods synchronize access to the internal bitset
 /// and TTL counters.
