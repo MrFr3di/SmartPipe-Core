@@ -1,0 +1,17 @@
+name: Read public SonarCloud release findings
+on:
+  push:
+    branches: [sp231/sonar-report]
+permissions: {}
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read public main branch reliability findings
+        run: |
+          set -euo pipefail
+          api=https://sonarcloud.io/api
+          project=MrFr3di_SmartPipe-Core
+          curl -fsS --max-time 30 "$api/qualitygates/project_status?projectKey=$project&branch=main" | jq '.projectStatus | {status,periods,conditions}'
+          curl -fsS --max-time 30 "$api/issues/search?componentKeys=$project&branch=main&resolved=false&types=BUG&ps=500" | jq -c '.issues[]|[.rule,.severity,.component,.line,.creationDate,.message]'
