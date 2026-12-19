@@ -408,7 +408,7 @@ public sealed class TypedPipelineOwnershipRegressionTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class PendingWriteObserver(ChannelWriter<PipelineOutput<int>> inner) : ChannelWriter<PipelineOutput<int>>
+    internal sealed class PendingWriteObserver(ChannelWriter<PipelineOutput<int>> inner) : ChannelWriter<PipelineOutput<int>>
     {
         public TaskCompletionSource PendingWrite { get; } = NewSignal();
         public override bool TryComplete(Exception? error = null) => inner.TryComplete(error);

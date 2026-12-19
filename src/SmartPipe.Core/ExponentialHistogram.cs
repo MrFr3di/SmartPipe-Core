@@ -98,6 +98,8 @@ public class ExponentialHistogram
     /// <summary>Get approximate p-percentile (0.0-1.0). Returns 0 if no data.</summary>
     /// <param name="p">Percentile to compute (e.g., 0.50 for median).</param>
     /// <returns>Approximate value at the given percentile, or 0 if no data recorded.</returns>
+    /// <remarks>Each counter is read atomically. During concurrent recording, the total and
+    /// buckets can reflect different instants. Pause writers for a consistent snapshot.</remarks>
     public double GetPercentile(double p)
     {
         if (!double.IsFinite(p) || p < 0 || p > 1)

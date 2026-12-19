@@ -38,7 +38,7 @@ multiplexing when the descriptor is composed, before opening a connection or sta
 Use a separate non-multiplexing data source for COPY and LISTEN if other application work uses multiplexing.
 SmartPipe never changes or disposes the borrowed data source.
 
-In the pinned Npgsql 10.0.3 provider, starting COPY on a multiplexing connection synchronously binds a
+In the pinned Npgsql 10.0.4 provider, starting COPY on a multiplexing connection synchronously binds a
 physical connector with an infinite timeout and no cancellation token. If the pool is occupied, this
 binding can block despite caller cancellation or the configured connection timeout. The composition
 check prevents this configuration from reaching that provider path. Npgsql also does not support
@@ -393,9 +393,9 @@ data loss, and never acknowledging grows the replication slot.
 
 - .NET 10 (`net10.0`).
 - `SmartPipe.Core` at the same version as `SmartPipe.Extensions.PostgreSql`.
-- `Npgsql` 10.0.3, the repository-pinned provider version for this release
+- `Npgsql` 10.0.4, the repository-pinned provider version for this release
   candidate; the provider behaviour above was checked against the released
-  v10.0.3 sources. This pin is not a claim about future or prerelease Npgsql
+  v10.0.4 sources. This pin is not a claim about future or prerelease Npgsql
   versions.
 - `Microsoft.Extensions.Logging.Abstractions`.
 - PostgreSQL 18.6 is the primary baseline and PostgreSQL 17.11 the compatibility baseline.

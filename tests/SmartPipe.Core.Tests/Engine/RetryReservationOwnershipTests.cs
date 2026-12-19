@@ -133,12 +133,10 @@ public sealed class RetryReservationOwnershipTests
             (_, _, attempt, _) => new RetryDecision(attempt == 0 ? RetryDecisionKind.Retry : RetryDecisionKind.Exhausted, 1, delay ?? TimeSpan.Zero),
             scheduled, (_, _, _, _) => { exhausted?.Invoke(); return ValueTask.CompletedTask; }, (_, _, _, _) => ValueTask.CompletedTask,
             (result, _) => { terminal?.Invoke(result); return ValueTask.CompletedTask; }, emit,
-            (stage, current, _, ct) => stage.ExecuteAsync(current, LineageMode.Off, pipelineClock, ct),
-            retryBudget: budget,
-            executeAdmittedAttemptAsync: (stage, current, _, ct, admission) =>
+            (stage, current, _, ct, attempt) =>
             {
-                admission!.MarkExecutionStarted();
+                attempt.Admission?.MarkExecutionStarted();
                 return stage.ExecuteAsync(current, LineageMode.Off, pipelineClock, ct);
-            }, prepareAttemptAsync: prepare);
+            }, retryBudget: budget, prepareAttemptAsync: prepare);
     }
 }

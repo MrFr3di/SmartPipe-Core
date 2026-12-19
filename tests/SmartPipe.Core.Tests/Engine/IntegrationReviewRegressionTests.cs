@@ -243,6 +243,30 @@ public sealed class IntegrationReviewRegressionTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SinkFailure_CancelledOrRethrownNotification_PreservesSingleCause(bool cancel)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var sink = new GatedThrowingSink();
+        sink.Release.SetResult();
+        using var executor = new SinkExecutor<int>(sink, "pipeline", "run", SystemPipelineClock.Instance,
+            (notification, ct) =>
+            {
+                if (notification is not SinkWriteFailedEvent failure)
+                    return ValueTask.CompletedTask;
+                if (!cancel)
+                    return ValueTask.FromException(failure.Exception);
+                cancellation.Cancel();
+                return ValueTask.FromCanceled(ct);
+            });
+
+        var error = await Record.ExceptionAsync(() =>
+            executor.WriteAsync(ProcessingEnvelope<int>.Create(1), cancellation.Token).AsTask());
+        Assert.Same(sink.Failure, error);
+    }
+
     [Fact]
     public async Task SinkFailure_WithFullReliableQueue_StopsCallbackBeforeFailureNotification()
     {

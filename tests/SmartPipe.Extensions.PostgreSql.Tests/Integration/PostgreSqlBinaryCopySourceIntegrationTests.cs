@@ -62,7 +62,7 @@ public sealed class PostgreSqlBinaryCopySourceIntegrationTests(PostgreSqlIntegra
         Assert.Equal(OneFullRow.Stamp, row.Stamp);
         Assert.Equal(OneFullRow.Instant, row.Instant);
 
-        // Npgsql 10.0.3 chooses the DateTimeKind it reports for timestamptz (observed: Unspecified for the exact UTC
+        // Npgsql 10.0.4 chooses the DateTimeKind it reports for timestamptz (observed: Unspecified for the exact UTC
         // instant). The component contract is that the instant is passed through untouched, so the scenario asserts
         // the instant plus the fact that it is never shifted into local time.
         Assert.NotEqual(DateTimeKind.Local, row.Instant!.Value.Kind);

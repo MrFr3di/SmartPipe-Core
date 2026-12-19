@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 import sys
 from pathlib import Path
+from zipfile import ZipFile
 
 try:
     from ruamel.yaml import YAML
@@ -39,15 +41,15 @@ SCENARIO_TEMPLATE_PATTERN = (
 )
 HOSTED_WINDOWS = "windows-latest"
 HOSTED_WINDOWS_JSON = '["windows-latest"]'
-VALIDATION_BRANCHES = ["main", "integration/2.3.0"]
+VALIDATION_BRANCHES = ["main", "integration/2.3.1"]
 CODEQL_ACTION_REF = (
-    "github/codeql-action/init@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2"
+    "github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c"
 )
 CODEQL_ANALYZE_ACTION_REF = (
-    "github/codeql-action/analyze@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2"
+    "github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c"
 )
 DEPENDENCY_REVIEW_ACTION_REF = (
-    "actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294"
+    "actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec"
 )
 SAME_REPOSITORY_PR_GUARD = (
     "github.event_name != 'pull_request' || "
@@ -504,7 +506,7 @@ def assert_documentation_site_contract(document: dict) -> None:
     for event in ("push", "pull_request"):
         trigger = triggers.get(event, {})
         require(trigger.get("branches") == VALIDATION_BRANCHES,
-                f"Documentation {event} must target main and the 2.3.0 integration branch.")
+                f"Documentation {event} must target main and the 2.3.1 integration branch.")
         require(required_paths.issubset(set(trigger.get("paths", []))),
                 f"Documentation {event} paths must cover docs, package READMEs, and public source/API changes.")
 
@@ -545,7 +547,7 @@ def assert_documentation_site_contract(document: dict) -> None:
             "Documentation workflow must fail on DocFX warnings.")
     upload = named_step(job_steps, "Upload documentation preview")
     require(upload.get("uses") ==
-            "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f",
+            "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
             "Documentation preview must use the pinned upload-artifact action.")
     require(upload.get("with") == {
         "name": "smartpipe-docs-preview",
@@ -1042,8 +1044,11 @@ def assert_postgresql_consumer_partition_contract(reusable: dict, ci: dict) -> N
     current_ids = {scenario["id"] for scenario in current}
     postgresql_ids = {scenario["id"] for scenario in postgresql}
     without_postgresql_ids = {scenario["id"] for scenario in without_postgresql}
-    require(len(postgresql) == 7,
-            "The current consumer manifest must contain all seven PostgreSQL scenarios.")
+    require(postgresql_ids == {
+        "postgresql-direct", "postgresql-dapper-composition", "postgresql-efcore-composition",
+        "postgresql-di-composition", "postgresql-opentelemetry-composition",
+        "postgresql-trim", "postgresql-nativeaot", "postgresql-system-validation",
+    }, "The PostgreSQL partition must contain exactly the eight qualified scenarios.")
     require(len(current_ids) == len(current)
             and len(postgresql_ids) == len(postgresql)
             and len(without_postgresql_ids) == len(without_postgresql)
@@ -1116,7 +1121,9 @@ def assert_downloaded_postgresql_contract(documents: dict[str, dict]) -> None:
     require("run-consumers --set current --category postgresql" in command
             and "--package-directory downloaded/artifacts/packages" in command
             and '--package-version "$env:PACKAGE_VERSION"' in command and "--scenario" not in command,
-            "Downloaded consumers must run all seven PostgreSQL scenarios including NativeAOT.")
+            "Downloaded consumers must run the complete PostgreSQL category including NativeAOT and system validation.")
+    require(consumers.get("env", {}).get("SMARTPIPE_TEST_COMMIT_DISCONNECT") == "1",
+            "The disposable PostgreSQL consumer job must exercise commit disconnects.")
     require(consumers.get("env", {}).get("SMARTPIPE_POSTGRES_OPTIONAL") == "0"
             and consumers.get("env", {}).get("SMARTPIPE_POSTGRES_CONNECTION_STRING") == POSTGRESQL_CONNECTION_STRING
             and consumers.get("env", {}).get("PACKAGE_VERSION") == "${{ inputs.package-version }}",
@@ -1189,11 +1196,11 @@ def validate(documents: dict[str, dict]) -> None:
         ("dependency-review.yml", dependency_review),
     ):
         require(workflow.get("on", {}).get("pull_request", {}).get("branches", []) == VALIDATION_BRANCHES,
-                f"{workflow_name} pull_request must target main and the 2.3.0 integration branch.")
+                f"{workflow_name} pull_request must target main and the 2.3.1 integration branch.")
 
     for workflow_name in ("ci.yml", "codeql.yml"):
         require(documents[workflow_name].get("on", {}).get("push", {}).get("branches", []) == VALIDATION_BRANCHES,
-                f"{workflow_name} push must target main and the 2.3.0 integration branch.")
+                f"{workflow_name} push must target main and the 2.3.1 integration branch.")
     assert_diagnostic_contract(ci)
     assert_documentation_site_contract(documentation)
 
@@ -1208,7 +1215,7 @@ def validate(documents: dict[str, dict]) -> None:
                         "default": False,
                     },
                     "release-version": {
-                        "description": "Optional package version for release validation (for example 2.3.0-rc.1)",
+                        "description": "Optional package version for release validation (for example 2.3.1-rc.1)",
                         "required": False,
                         "type": "string",
                         "default": "",
@@ -1462,6 +1469,10 @@ def validate(documents: dict[str, dict]) -> None:
     require("--filter-class SmartPipe.Extensions.Hosting.Tests.Integration.GenericHostIntegrationTests"
             in integration_run,
             "Hosting OS matrix must run the real Generic Host integration tests.")
+    combined_run = str(named_step(hosting_steps, "Combined shutdown under load").get("run", ""))
+    require("--filter-class SmartPipe.Extensions.Hosting.Tests.Integration.CombinedShutdownTests"
+            in combined_run and "--minimum-expected-tests 1" in combined_run,
+            "Hosting OS matrix must qualify combined shutdown.")
     windows = ci["jobs"].get("json-file-windows")
     require(isinstance(windows, dict), "CI must define the Windows JSON lane.")
     require_runner_expression(windows, CI_WINDOWS_RUNNER, "Windows JSON lane")
@@ -2306,7 +2317,35 @@ def assert_mutation_rejected(documents: dict[str, dict], mutate, expected: str) 
     raise AssertionError(f"RED mutation was accepted: {expected}")
 
 
+def verify_archived_release(version: str) -> None:
+    """Check that the original evidence can be restored without Actions access."""
+    directory = ROOT / "evidence" / version
+    index = json.loads((directory / "index.json").read_bytes())
+    require(index["tag"] == f"v{version}", "Archived tag mismatch")
+    packages = set(index["nugetSHA256"])
+    require(len(packages) == 20 and set(index["releaseAssets"]) == (
+        packages | {name.removesuffix(".nupkg") + ".snupkg" for name in packages}
+        | {"SHA256SUMS", "RELEASE_NOTES.md"}
+    ), "Archived release inventory mismatch")
+    records = index["artifacts"]
+    require(len(records) == 3 and {item["name"] for item in records} == {
+        f"nuget-packages-{version}", "windows-release-validation-reports", "postgresql-consumer-results"
+    }, "Missing archived release evidence")
+    for item in records:
+        path = directory / f"{item['id']}.zip"
+        require("sha256:" + hashlib.sha256(path.read_bytes()).hexdigest() == item["digest"],
+                f"Archived ZIP digest mismatch for {path.name}")
+        with ZipFile(path) as archive:
+            require(archive.testzip() is None, f"Unreadable ZIP {path.name}")
+            if item["name"] == f"nuget-packages-{version}":
+                for name, digest in index["releaseAssets"].items():
+                    data = archive.read(f"artifacts/packages/{name}")
+                    require("sha256:" + hashlib.sha256(data).hexdigest() == digest,
+                            f"Archived release asset mismatch for {name}")
+
+
 def main() -> int:
+    verify_archived_release("2.3.0")
     documents = load_workflows()
     validate(documents)
     def artifact_consumer(docs):
@@ -2327,7 +2366,8 @@ def main() -> int:
         (lambda d: artifact_consumer(d)["steps"].append({"run": "dotnet pack"}), "never restore/build"),
         (lambda d: artifact_consumer(d)["steps"].reverse(), "integrity must precede"),
         (lambda d: named_step(artifact_consumer(d)["steps"], "Run PostgreSQL consumer scenarios")["env"].update({"SMARTPIPE_POSTGRES_OPTIONAL": "1"}), "require the real server"),
-        (lambda d: named_step(artifact_consumer(d)["steps"], "Run PostgreSQL consumer scenarios").update({"run": "run-consumers --scenario postgresql-direct"}), "all seven"),
+        (lambda d: named_step(artifact_consumer(d)["steps"], "Run PostgreSQL consumer scenarios")["env"].pop("SMARTPIPE_TEST_COMMIT_DISCONNECT"), "exercise commit disconnects"),
+        (lambda d: named_step(artifact_consumer(d)["steps"], "Run PostgreSQL consumer scenarios").update({"run": "run-consumers --scenario postgresql-direct"}), "the complete PostgreSQL category"),
         (lambda d: d["reusable-postgresql-validation.yml"]["jobs"]["postgresql-integration"]["strategy"].update({"matrix": "18.6"}), "primary/compatibility"),
         (lambda d: d["reusable-release-validation.yml"]["jobs"]["build-test-pack"]["outputs"].update({"artifact-id": "123"}), "bind directly"),
         (lambda d: named_step(d["publish-nuget.yml"]["jobs"]["publish"]["steps"], "Validate downloaded package artifact").update({"run": "echo skipped"}), "independently verify"),
@@ -2524,7 +2564,7 @@ def main() -> int:
                 assert_mutation_rejected(
                     documents,
                     lambda d: d[workflow]["on"][event]["branches"].remove(branch),
-                    f"{label} {event} must target main and the 2.3.0 integration branch.",
+                    f"{label} {event} must target main and the 2.3.1 integration branch.",
                 )
     assert_mutation_rejected(documents, _remove_linux_offline_verification, "Verify 2.1.2 baseline offline")
     assert_mutation_rejected(documents, _make_windows_offline_network_capable, "must not be network-capable")

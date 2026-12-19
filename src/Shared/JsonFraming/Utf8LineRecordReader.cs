@@ -42,7 +42,11 @@ internal static class Utf8LineRecordReader
                         || (firstRecord && bomPrefixMatches && firstRecordByteCount is > 0 and < 3);
                     var completed = CompleteRecord(record, tooLarge, semanticHasNonWhitespace, ref firstRecord);
                     if (completed.HasValue)
+                    {
                         yield return completed.Value;
+                        // Another complete record may already be buffered, with no cancellable read in between.
+                        ct.ThrowIfCancellationRequested();
+                    }
                     record.SetLength(0);
                     tooLarge = false;
                     hasNonWhitespace = false;

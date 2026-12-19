@@ -5,6 +5,43 @@ namespace SmartPipe.Extensions.Tests;
 
 public sealed class Utf8LineRecordReaderTests
 {
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(8192)]
+    public async Task SeededNdjsonCorpus_RespectsPhysicalBytesAndDrainsOversize(int chunk)
+    {
+        var random = new Random(23104);
+        var lines = new List<string>();
+        var values = new List<string>();
+        var tokens = new[] { "é", "🙂", "\n", "\"", "\\", "漢", "a" };
+        const int limit = 64;
+        var options = new System.Text.Json.JsonSerializerOptions
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        };
+        for (var i = 0; i < 193; i++)
+        {
+            var value = string.Concat(Enumerable.Range(0, random.Next(1, 5)).Select(_ => tokens[random.Next(tokens.Length)]));
+            values.Add(value);
+            var json = System.Text.Json.JsonSerializer.Serialize(value, options);
+            lines.Add(json + new string(' ', limit + i % 3 - 1 - Encoding.UTF8.GetByteCount(json)));
+        }
+        var body = string.Concat(lines.Select((line, i) => line + (i == lines.Count - 1 ? "" : i % 2 == 0 ? "\r\n" : "\n")));
+        await using var stream = new ChunkedReadStream(Encoding.UTF8.GetBytes(body), chunk);
+        var records = await ReadAllAsync(stream, limit);
+        Assert.Equal(lines.Count, records.Count);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            Assert.Equal(i % 3 == 2, records[i].TooLarge);
+            if (!records[i].TooLarge)
+            {
+                Assert.Equal(Encoding.UTF8.GetBytes(lines[i].TrimEnd(' ')), records[i].Bytes);
+                Assert.Equal(values[i], System.Text.Json.JsonSerializer.Deserialize<string>(records[i].Bytes));
+            }
+        }
+    }
+
     [Fact]
     public async Task TruncatedBomPrefixBeforeLf_IsReturnedForJsonValidation()
     {
@@ -111,7 +148,7 @@ public sealed class Utf8LineRecordReaderTests
     public async Task PartialMultibyteUtf8_IsPreservedWithoutDecoding()
     {
         var expected = Encoding.UTF8.GetBytes("\"ёж\"");
-        await using var stream = new OneByteReadStream([.. expected, (byte)'\n']);
+        await using var stream = new ChunkedReadStream([.. expected, (byte)'\n']);
         var record = Assert.Single(await ReadAllAsync(stream, expected.Length));
         Assert.False(record.TooLarge);
         Assert.Equal(expected, record.Bytes);
@@ -123,7 +160,7 @@ public sealed class Utf8LineRecordReaderTests
         var bytes = Encoding.UTF8.GetPreamble()
             .Concat("  \r\n\"first\"\r\n\"second\"\n"u8.ToArray())
             .ToArray();
-        await using var stream = new OneByteReadStream(bytes);
+        await using var stream = new ChunkedReadStream(bytes);
 
         var records = await ReadAllAsync(stream, maxRecordSizeBytes: 16);
 
@@ -136,7 +173,7 @@ public sealed class Utf8LineRecordReaderTests
     [Fact]
     public async Task ReturnedArray_IsOwnedAfterAdvancingAndDisposingIterator()
     {
-        using var stream = new OneByteReadStream("  first  \nsecond-longer\n"u8.ToArray());
+        using var stream = new ChunkedReadStream("  first  \nsecond-longer\n"u8.ToArray());
         byte[] first;
         await using (var values = Utf8LineRecordReader.ReadAsync(stream, 32, default).GetAsyncEnumerator())
         {
@@ -163,10 +200,10 @@ public sealed class Utf8LineRecordReaderTests
         return records;
     }
 
-    private sealed class OneByteReadStream(byte[] bytes) : MemoryStream(bytes)
+    private sealed class ChunkedReadStream(byte[] bytes, int chunk = 1) : MemoryStream(bytes)
     {
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
-            base.ReadAsync(buffer[..Math.Min(1, buffer.Length)], cancellationToken);
+            base.ReadAsync(buffer[..Math.Min(chunk, buffer.Length)], cancellationToken);
     }
 
     private sealed class BlockingReadStream : Stream

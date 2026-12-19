@@ -750,7 +750,6 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
             ExecuteStageAttemptAsync,
             StopObserverCallbacksForFaultAsync,
             retryBudget,
-            ExecuteAdmittedStageAttemptAsync,
             retryBudget is not null || _timedAdmission is not null ? PrepareStageAttemptAsync : null,
             hasObservers: _spec.Observers.Count > 0);
         _sinkExecutor = new SinkExecutor<TOutput>(
@@ -920,8 +919,9 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
                 throw result.Exception
                     ?? new OperationCanceledException("Pipeline drain was cancelled by the caller.", ct);
             case PipelineDrainStatus.Faulted:
-                throw result.Exception
-                    ?? new InvalidOperationException("Pipeline drain failed because the run faulted.");
+                if (result.Exception is not null)
+                    ExceptionDispatchInfo.Throw(result.Exception);
+                throw new InvalidOperationException("Pipeline drain failed because the run faulted.");
             default:
                 throw new InvalidOperationException(
                     $"Unsupported pipeline drain status '{result.Status}'.");
@@ -944,7 +944,8 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         {
             await _time.WaitAsync(runTask, timeout, ct).ConfigureAwait(false);
         }
-        catch (TimeoutException)
+        // WaitAsync propagates the original exception when the run itself times out.
+        catch (TimeoutException ex) when (!ReferenceEquals(runTask.Exception?.InnerException, ex))
         {
             return CreateDrainResult(PipelineDrainStatus.TimedOutStillRunning, started);
         }
@@ -1682,7 +1683,6 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         CancellationToken ct
     )
     {
-        _metrics.RecordRetry();
         if (_observerDispatcher.HasObservers)
             await EmitAsync(
                     new RetryScheduledEvent(
@@ -1748,40 +1748,39 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         }
     }
 
+    private void MarkExecutionStarted(StageAttemptContext attempt)
+    {
+        attempt.Admission?.MarkExecutionStarted();
+        if (attempt.IsRetry)
+            _metrics.RecordRetry();
+    }
+
     private ValueTask<TypedStageExecutionResult> ExecuteStageAttemptAsync(
-        ITypedPipelineStage stage, object current, long stageStartedTimestamp, CancellationToken ct) =>
-        ExecuteStageAttemptCore(stage, current, stageStartedTimestamp, ct, null);
-
-    private ValueTask<TypedStageExecutionResult> ExecuteAdmittedStageAttemptAsync(
         ITypedPipelineStage stage, object current, long stageStartedTimestamp, CancellationToken ct,
-        StageAttemptAdmission? admission) =>
-        ExecuteStageAttemptCore(stage, current, stageStartedTimestamp, ct, admission);
-
-    private ValueTask<TypedStageExecutionResult> ExecuteStageAttemptCore(
-        ITypedPipelineStage stage, object current, long stageStartedTimestamp, CancellationToken ct,
-        StageAttemptAdmission? admission)
+        StageAttemptContext attempt)
     {
         var attemptTimeout = GetEffectiveAttemptTimeout(stage, stageStartedTimestamp);
         if (attemptTimeout is null || attemptTimeout == Timeout.InfiniteTimeSpan)
         {
-            if (admission is not null) ct.ThrowIfCancellationRequested();
-            admission?.MarkExecutionStarted();
+            if (attempt.Admission is not null) ct.ThrowIfCancellationRequested();
+            MarkExecutionStarted(attempt);
             return stage.ExecuteAsync(current, _spec.LineageMode, _clock, ct);
         }
         var startedAtUtc = _clock.GetUtcNow();
         if (attemptTimeout <= TimeSpan.Zero)
             return ValueTask.FromResult(stage.CreateTimedOutResult(current, _spec.LineageMode, _clock,
                 startedAtUtc, TimeSpan.Zero, null, false));
-        if (admission is not null) ct.ThrowIfCancellationRequested();
-        return ExecuteTimedStageAttemptAsync(stage, current, ct, admission, attemptTimeout.Value, startedAtUtc);
+        if (attempt.Admission is not null) ct.ThrowIfCancellationRequested();
+        return ExecuteTimedStageAttemptAsync(stage, current, ct, attempt, attemptTimeout.Value, startedAtUtc);
     }
 
     private async ValueTask<TypedStageExecutionResult> ExecuteTimedStageAttemptAsync(
-        ITypedPipelineStage stage, object current, CancellationToken ct, StageAttemptAdmission? admission,
+        ITypedPipelineStage stage, object current, CancellationToken ct, StageAttemptContext attempt,
         TimeSpan attemptTimeout, DateTimeOffset startedAtUtc)
     {
+        var admission = attempt.Admission;
         CancellationTokenSource? timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        admission?.MarkExecutionStarted();
+        MarkExecutionStarted(attempt);
         var execution = stage.ExecuteAsync(current, _spec.LineageMode, _clock, timeoutCts.Token).AsTask();
         var executionObserved = false;
 

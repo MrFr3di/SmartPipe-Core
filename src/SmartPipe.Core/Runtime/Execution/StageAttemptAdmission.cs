@@ -2,6 +2,9 @@
 
 namespace SmartPipe.Core;
 
+// Source envelopes can already carry a nonzero Attempt. Count only retries initiated by this stage.
+internal readonly record struct StageAttemptContext(StageAttemptAdmission? Admission, bool IsRetry);
+
 internal sealed class StageAttemptAdmission(RetryBudgetLease? retry) : IDisposable
 {
     private TimedAttemptLease? _timed;

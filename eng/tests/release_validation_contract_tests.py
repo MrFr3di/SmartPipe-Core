@@ -10,7 +10,7 @@ REPLAY = "inputs.package-artifact-id != ''"
 PRODUCER = "inputs.package-artifact-id == ''"
 RELEASE = "inputs.validation-mode == 'release'"
 CI_RELEASE_MODE = "${{ inputs.release-validation && 'release' || 'current' }}"
-DOWNLOAD = "actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3"
+DOWNLOAD = "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"
 
 
 def assert_producer_contract(documents: dict) -> None:

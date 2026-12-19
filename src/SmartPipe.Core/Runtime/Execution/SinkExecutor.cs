@@ -66,20 +66,34 @@ internal sealed class SinkExecutor<TOutput> : IDisposable
             }
             catch (Exception ex)
             {
-                await _stopCallbacksOnFaultAsync().ConfigureAwait(false);
-                if (HasObservers)
-                    await _emitAsync(
-                            new SinkWriteFailedEvent(
-                                _pipelineId,
-                                _runId,
-                                outputEnvelope.TraceId,
-                                outputEnvelope.Attempt,
-                                _clock.GetUtcNow(),
-                                ex
-                            ),
-                            ct
-                        )
-                        .ConfigureAwait(false);
+                try
+                {
+                    await _stopCallbacksOnFaultAsync().ConfigureAwait(false);
+                    if (HasObservers)
+                        await _emitAsync(
+                                new SinkWriteFailedEvent(
+                                    _pipelineId,
+                                    _runId,
+                                    outputEnvelope.TraceId,
+                                    outputEnvelope.Attempt,
+                                    _clock.GetUtcNow(),
+                                    ex
+                                ),
+                                ct
+                            )
+                            .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException cancelled) when (
+                    ct.IsCancellationRequested && cancelled.CancellationToken == ct)
+                {
+                    // A cancelled notification must not replace the write failure.
+                }
+                catch (Exception notificationError)
+                {
+                    if (!ReferenceEquals(ex, notificationError))
+                        throw new AggregateException(ex, notificationError);
+                }
+
                 throw;
             }
         }

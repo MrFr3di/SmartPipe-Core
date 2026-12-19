@@ -62,6 +62,10 @@ choose an explicit format because a leading array is ambiguous. Existing sink
 constructors preserve the SmartPipe 2.1.1 default: append one array per flushed
 line.
 
+Cancelling enumeration between items stops delivery of buffered JSON values,
+including values in the same batch and dead-letter records in a root array.
+Dispose the enumerator when stopping early so its file can be released.
+
 Reads are strict by default. `MaxDepth` defaults to 64 for reflection and
 source-generated paths. Explicitly line-framed records (`Ndjson`,
 `BatchJsonLines`) have a separate 16 MiB per-record limit

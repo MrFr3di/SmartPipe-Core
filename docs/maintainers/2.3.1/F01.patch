@@ -1,0 +1,36 @@
+diff --git a/tests/SmartPipe.Core.Tests/Engine/ModernPipelineRuntimeTests.cs b/tests/SmartPipe.Core.Tests/Engine/ModernPipelineRuntimeTests.cs
+index 99a4bbb..e3d7953 100644
+--- a/tests/SmartPipe.Core.Tests/Engine/ModernPipelineRuntimeTests.cs
++++ b/tests/SmartPipe.Core.Tests/Engine/ModernPipelineRuntimeTests.cs
+@@ -9,6 +9,31 @@ public class ModernPipelineRuntimeTests
+ {
+     private static readonly TimeSpan MinimalRetryDelay = TimeSpan.FromTicks(1);
+
++    private sealed class SinkFailureObserver : IPipelineObserver
++    {
++        public ValueTask OnEventAsync(PipelineEvent pipelineEvent, CancellationToken ct = default)
++        {
++            if (pipelineEvent is SinkWriteFailedEvent)
++                throw new InvalidOperationException("secondary observer failure");
++            return ValueTask.CompletedTask;
++        }
++    }
++
++    [Fact]
++    public async Task SinkFault_RemainsPrimary_WhenFailureObserverThrows()
++    {
++        var run = PipelineBuilder
++            .From(new EnvelopeSource<int>(1))
++            .Transform(new EnvelopeTransformer<int, int>(x => x))
++            .WithObserver(new SinkFailureObserver(), ObserverReliability.Critical, ObserverFailurePolicy.FaultPipeline)
++            .To(new ThrowingEnvelopeSink<int>());
++
++        var error = await Record.ExceptionAsync(async () =>
++            await run.Completion.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
++        var primary = error is AggregateException aggregate ? aggregate.InnerExceptions[0] : error;
++        Assert.Equal("sink boom", Assert.IsType<InvalidOperationException>(primary).Message);
++    }
++
+     [Fact]
+     public async Task PipelineBuilder_ModernApi_ShouldRunTypedStagesThroughSingleOutput()
+     {

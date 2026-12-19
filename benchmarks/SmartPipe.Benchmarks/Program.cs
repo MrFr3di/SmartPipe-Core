@@ -1,6 +1,12 @@
 using BenchmarkDotNet.Running;
 using SmartPipe.Benchmarks;
 
+if (args is ["--circuit-qualification", var qualificationPath])
+{
+    CircuitQualificationReport.Write(qualificationPath);
+    return;
+}
+
 if (args is ["--runtime-resilience-tail-review", var resilienceTailPath])
 {
     await RuntimeResilienceControlBenchmarks.WriteDiagnosticsAsync(resilienceTailPath, warmupRuns: 100, repetitions: 9);
@@ -57,15 +63,15 @@ if (args is ["--runtime-resilience-diagnostics", var resiliencePath])
     return;
 }
 
-if (args.Length == 2 && args[0] == "--runtime-io-latency")
+if (args is ["--runtime-io-latency", var latencyPath])
 {
-    await RuntimeIoLatencyReport.WriteAsync(args[1]);
+    await RuntimeIoLatencyReport.WriteAsync(latencyPath);
     return;
 }
 
-if (args.Length == 2 && args[0] == "--circuit-sampling-diagnostics")
+if (args is ["--circuit-sampling-diagnostics", var diagnosticsPath])
 {
-    await CircuitBreakerSamplingDiagnostics.WriteAsync(args[1]);
+    await CircuitBreakerSamplingDiagnostics.WriteAsync(diagnosticsPath);
     return;
 }
 

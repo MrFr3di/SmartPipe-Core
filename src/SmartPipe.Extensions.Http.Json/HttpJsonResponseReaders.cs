@@ -72,6 +72,7 @@ public static class HttpJsonResponseReaders
             itemTypeInfo,
             cancellationToken).ConfigureAwait(false))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (IsSkippedNull(item, options.NullItemPolicy, "The HTTP JSON array contains a null item."))
                 continue;
 

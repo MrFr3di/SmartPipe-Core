@@ -159,7 +159,12 @@ token for work that was already accepted. A drain timeout throws
 not a run outcome: both drain methods throw `ArgumentOutOfRangeException` for a
 negative timeout other than `Timeout.InfiniteTimeSpan`, or a timeout above
 4294967294 milliseconds, before the drain request is applied.
-After `Completion` finishes, a drain request remains idempotent even when a
+A timeout raised by a source during activation or execution is a run fault.
+`TryDrainAsync` returns `Faulted` with that original exception, including
+when the drain started before activation finished. `DrainAsync` rethrows it.
+`TimedOutStillRunning` means the drain wait reached its own deadline.
+A late abort preserves a published activation fault.
+After `Completion` finishes successfully, a drain request remains idempotent even when a
 factory-owned scope has already disposed the completed runtime: `TryDrainAsync`
 returns `AlreadyCompleted`, and `DrainAsync` completes without throwing.
 
@@ -378,6 +383,12 @@ retried into the open breaker.
 For sink-backed pipelines, a success output means both transform processing and
 the sink write completed successfully. The runtime writes the sink first and
 emits `PipelineResult.Success` only after the sink write returns successfully.
+If reporting a write failure throws a distinct critical observer exception,
+the write error is first in the resulting `AggregateException` and the
+notification error follows it. A repeated instance of the write error or
+cancellation of the notification with the requested dispatch token preserves
+the original exception alone. No write is replayed by this error handling.
+A failed sink may already have produced an external side effect.
 
 `StageResult.Filtered()` is a non-failure terminal state: it does not call the
 sink, does not increment failed metrics, and does not write dead-letter records.
@@ -387,6 +398,42 @@ as `PipelineResultKind.Filtered` when output policy emits all terminal states.
 Dead-letter records use `DeadLetterEnvelope<T>` and preserve original payload,
 pipeline id, run id, trace id, stage id/name, metadata, error, attempt, and
 failure timestamp.
+
+### Sharing a provider limit across runs
+
+Two runs can each admit one timed attempt and still make two concurrent
+calls to the same provider. To limit local operations across runs, the
+application can pass the same `SemaphoreSlim(1, 1)` to both transformers.
+Acquire it inside the transformer, before the protected operation.
+
+```csharp
+await sharedLimit.WaitAsync(cancellationToken).ConfigureAwait(false);
+try
+{
+    cancellationToken.ThrowIfCancellationRequested();
+    var value = await provider.ExecuteAsync(envelope.Payload, cancellationToken)
+        .ConfigureAwait(false);
+    return StageResult<int>.Success(value);
+}
+finally
+{
+    sharedLimit.Release();
+}
+```
+
+Only a successful acquisition owns a permit. The attempt timeout includes
+the admission wait. Keep the permit until the local operation finishes,
+including reading and disposing any response, reader or connection.
+A timeout on a proxy task can leave the underlying call running. If Core
+detaches the transformer, the permit must stay held until local
+completion of the protected operation. Client completion alone
+cannot establish that remote work stopped.
+
+Bound the waiter population separately. The semaphore has no FIFO
+guarantee. Stop all runs and await disposal of each before disposing the
+shared limiter, even if a run faults. Completion alone can precede
+detached work. Choose one retry owner and reconcile uncertain writes
+before retrying a non-idempotent operation.
 
 ## Envelope and execution correlation
 
@@ -464,8 +511,21 @@ still released. Adaptive-disabled and sequential behavior remains unchanged.
 `CircuitBreakerOptions.SamplingMode` and `CircuitBreakerPolicy.SamplingMode`
 default to `Exact`, including legacy constructors and compatibility-threshold
 stage policies. Exact sampling retains individual samples and includes samples
-whose age equals `SamplingDuration`. Expiry removes the expired prefix under one
-lock; its retained queue capacity can remain large after an idle period.
+whose age equals `SamplingDuration`. Age is measured at outcome registration.
+For ordered timestamps the ring can discard a fully expired history in constant
+time. For partial expiry it uses cumulative failures and a binary search when
+multiple entries expire together. Storage scales with peak live samples.
+After full expiry or reset, rings larger than 4,096 entries are released.
+Cleanup is lazy. Idle time alone does not release memory. A later burst
+may allocate and copy samples as the ring grows again.
+
+The default clock uses `TimeProvider.System.GetTimestamp()`. With a supplied
+`TimeProvider`, elapsed time follows its timestamp frequency. Use a monotonic
+provider. The legacy `IClock` overload reads `UtcNow.Ticks` for both the break
+and sampling durations. UTC corrections affect both deadlines. After a
+backward step Exact preserves arrival order and removes only an expired
+prefix. An expired sample behind a newer timestamp may therefore remain
+until the front expires. Avoid this adapter when monotonic timing is required.
 
 Opt-in `Bucketed` sampling uses `SamplingBucketCount` (default 64, valid 2..4096)
 plus one boundary slot. Width is `ceil(window ticks / bucket count)`, at least one
@@ -480,9 +540,12 @@ failure-ratio bound of `1 / bucket count`: a concentrated failure burst can chan
 the ratio substantially and open the breaker earlier than Exact. Applications
 requiring exact threshold decisions should keep the default. Both modes count each
 reported outcome once. The EWMA in `cb_ewma_failure_rate` is diagnostic only.
-Reset clears the window and EWMA. A probe that finishes after reset cannot
-vote in the new generation. A late outcome from a closed permit still
-contributes to the window.
+`Reset()` closes the breaker, clears the window and EWMA and invalidates
+outstanding probes. `Isolate()` invalidates probes and denies new admissions
+until reset, retaining history subject to normal expiry. An outcome from a
+stale half-open generation neither samples nor votes. A late closed permit
+still contributes at report time, even across reset or isolation. It can
+open a currently closed breaker, but cannot vote in recovery or end isolation.
 
 While closed, the breaker evaluates the ratio after every outcome once the
 window contains at least `MinimumThroughput` attempts. A successful attempt can
@@ -494,7 +557,13 @@ release the permit before notifying observers.
 A half-open permit and its copies share one outcome and one slot. If disposal
 wins the race, a later report is ignored. If reporting starts first, disposal
 defers release until the report finishes. The limit applies to active probes,
-including probes that are still reporting.
+including probes that are still reporting. The first caller at or after
+`BreakDuration` can start a new generation. The generation closes on
+`floor(MaxHalfOpenRequests / 2) + 1` successful probe reports, accumulated
+across slot reuse. The first failure before closure reopens it. Closing
+resets EWMA and retains the sampling window. Cancelled probes disposed
+without reporting release their slot without voting. A reported probe
+holds its slot until disposal while its generation is active.
 
 ## Output and observer allocation gates
 
