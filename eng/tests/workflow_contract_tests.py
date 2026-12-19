@@ -1044,8 +1044,11 @@ def assert_postgresql_consumer_partition_contract(reusable: dict, ci: dict) -> N
     current_ids = {scenario["id"] for scenario in current}
     postgresql_ids = {scenario["id"] for scenario in postgresql}
     without_postgresql_ids = {scenario["id"] for scenario in without_postgresql}
-    require(len(postgresql) == 7,
-            "The current consumer manifest must contain all seven PostgreSQL scenarios.")
+    require(postgresql_ids == {
+        "postgresql-direct", "postgresql-dapper-composition", "postgresql-efcore-composition",
+        "postgresql-di-composition", "postgresql-opentelemetry-composition",
+        "postgresql-trim", "postgresql-nativeaot", "postgresql-system-validation",
+    }, "The PostgreSQL partition must contain exactly the eight qualified scenarios.")
     require(len(current_ids) == len(current)
             and len(postgresql_ids) == len(postgresql)
             and len(without_postgresql_ids) == len(without_postgresql)
@@ -1118,7 +1121,7 @@ def assert_downloaded_postgresql_contract(documents: dict[str, dict]) -> None:
     require("run-consumers --set current --category postgresql" in command
             and "--package-directory downloaded/artifacts/packages" in command
             and '--package-version "$env:PACKAGE_VERSION"' in command and "--scenario" not in command,
-            "Downloaded consumers must run all seven PostgreSQL scenarios including NativeAOT.")
+            "Downloaded consumers must run the complete PostgreSQL category including NativeAOT and system validation.")
     require(consumers.get("env", {}).get("SMARTPIPE_POSTGRES_OPTIONAL") == "0"
             and consumers.get("env", {}).get("SMARTPIPE_POSTGRES_CONNECTION_STRING") == POSTGRESQL_CONNECTION_STRING
             and consumers.get("env", {}).get("PACKAGE_VERSION") == "${{ inputs.package-version }}",
@@ -2361,7 +2364,7 @@ def main() -> int:
         (lambda d: artifact_consumer(d)["steps"].append({"run": "dotnet pack"}), "never restore/build"),
         (lambda d: artifact_consumer(d)["steps"].reverse(), "integrity must precede"),
         (lambda d: named_step(artifact_consumer(d)["steps"], "Run PostgreSQL consumer scenarios")["env"].update({"SMARTPIPE_POSTGRES_OPTIONAL": "1"}), "require the real server"),
-        (lambda d: named_step(artifact_consumer(d)["steps"], "Run PostgreSQL consumer scenarios").update({"run": "run-consumers --scenario postgresql-direct"}), "all seven"),
+        (lambda d: named_step(artifact_consumer(d)["steps"], "Run PostgreSQL consumer scenarios").update({"run": "run-consumers --scenario postgresql-direct"}), "the complete PostgreSQL category"),
         (lambda d: d["reusable-postgresql-validation.yml"]["jobs"]["postgresql-integration"]["strategy"].update({"matrix": "18.6"}), "primary/compatibility"),
         (lambda d: d["reusable-release-validation.yml"]["jobs"]["build-test-pack"]["outputs"].update({"artifact-id": "123"}), "bind directly"),
         (lambda d: named_step(d["publish-nuget.yml"]["jobs"]["publish"]["steps"], "Validate downloaded package artifact").update({"run": "echo skipped"}), "independently verify"),

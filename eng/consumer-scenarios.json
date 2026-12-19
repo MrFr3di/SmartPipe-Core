@@ -810,6 +810,19 @@
       "runSecondLockedRestore": true
     },
     {
+      "id": "postgresql-system-validation",
+      "set": "current",
+      "category": "postgresql",
+      "mode": "build-and-run",
+      "templatePath": "tests/Consumers/Scenarios/postgresql-system-validation/Consumer.csproj",
+      "packageIds": ["SmartPipe.Core", "SmartPipe.Extensions.Csv", "SmartPipe.Extensions.Dapper", "SmartPipe.Extensions.DependencyInjection", "SmartPipe.Extensions.HealthChecks", "SmartPipe.Extensions.Hosting", "SmartPipe.Extensions.Http", "SmartPipe.Extensions.Http.Json", "SmartPipe.Extensions.Json", "SmartPipe.Extensions.OpenTelemetry", "SmartPipe.Extensions.Polly", "SmartPipe.Extensions.PostgreSql"],
+      "expectedSmartPipeDependencies": ["SmartPipe.Core", "SmartPipe.Extensions.Csv", "SmartPipe.Extensions.Dapper", "SmartPipe.Extensions.DependencyInjection", "SmartPipe.Extensions.HealthChecks", "SmartPipe.Extensions.Hosting", "SmartPipe.Extensions.Http", "SmartPipe.Extensions.Http.Json", "SmartPipe.Extensions.Json", "SmartPipe.Extensions.OpenTelemetry", "SmartPipe.Extensions.Polly", "SmartPipe.Extensions.PostgreSql"],
+      "forbiddenDependencies": ["SmartPipe.Extensions", "SmartPipe.Extensions.EntityFrameworkCore"],
+      "baselineVersion": null,
+      "timeout": "00:05:00",
+      "runSecondLockedRestore": true
+    },
+    {
       "id": "postgresql-efcore-composition",
       "set": "current",
       "category": "postgresql",
