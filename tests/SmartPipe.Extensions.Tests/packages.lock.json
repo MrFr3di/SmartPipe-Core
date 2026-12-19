@@ -420,7 +420,7 @@
       "smartpipe.extensions": {
         "type": "Project",
         "dependencies": {
-          "CsvHelper": "[33.1.0, )",
+          "CsvHelper": "[34.1.0, )",
           "Dapper": "[2.1.89, )",
           "Mapster": "[10.0.13, )",
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
@@ -456,7 +456,7 @@
       "smartpipe.extensions.csv": {
         "type": "Project",
         "dependencies": {
-          "CsvHelper": "[33.1.0, )",
+          "CsvHelper": "[34.1.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "SmartPipe.Core": "[2.3.1, )"
         }
@@ -569,9 +569,9 @@
       },
       "CsvHelper": {
         "type": "CentralTransitive",
-        "requested": "[33.1.0, )",
-        "resolved": "33.1.0",
-        "contentHash": "kqfTOZGrn7NarNeXgjh86JcpTHUoeQDMB8t9NVa/ZtlSYiV1rxfRnQ49WaJsob4AiGrbK0XDzpyKkBwai4F8eg=="
+        "requested": "[34.1.0, )",
+        "resolved": "34.1.0",
+        "contentHash": "h5nMzKDFkOE/rJs4HBa1Tlj+fFvJlO+XXJd8gvguaK3Gzm7rO14C0ljyZ8tMBHsfg0szoL5RIIpEMGnaslR1uA=="
       },
       "Dapper": {
         "type": "CentralTransitive",
