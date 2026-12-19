@@ -90,7 +90,7 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         using var linkedCancellation = CreateLinkedCancellation(ct, out var cancellationToken);
-        await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
+        var bridge = await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
         var csv = _csv
             ?? throw new InvalidOperationException("CSV source initialization did not create its CsvReader.");
         var recordIndex = 0L;
@@ -102,7 +102,7 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
             {
                 var header = await ReadHeaderOutcomeAsync(
                     csv,
-                    cancellationToken,
+                    bridge,
                     recordIndex).ConfigureAwait(false);
                 recordIndex = header.RecordIndex;
                 primaryFailure = header.Failure;
@@ -114,7 +114,7 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
             {
                 var record = await ReadRecordOutcomeAsync(
                     csv,
-                    cancellationToken,
+                    bridge,
                     recordIndex).ConfigureAwait(false);
                 recordIndex = record.RecordIndex;
 
@@ -143,14 +143,14 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
 
     private async ValueTask<CsvHeaderReadOutcome> ReadHeaderOutcomeAsync(
         CsvReader csv,
-        CancellationToken cancellationToken,
+        CsvBoundedRecordTextReader bridge,
         long recordIndex)
     {
         try
         {
             var headerResult = await ReadNextAsync(
                 csv,
-                cancellationToken,
+                bridge,
                 recordIndex,
                 isHeader: true).ConfigureAwait(false);
             if (!headerResult.HasRecord)
@@ -176,7 +176,7 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
 
     private async ValueTask<CsvRecordReadOutcome> ReadRecordOutcomeAsync(
         CsvReader csv,
-        CancellationToken cancellationToken,
+        CsvBoundedRecordTextReader bridge,
         long recordIndex)
     {
         CsvReadResult readResult;
@@ -184,7 +184,7 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
         {
             readResult = await ReadNextAsync(
                 csv,
-                cancellationToken,
+                bridge,
                 recordIndex,
                 isHeader: false).ConfigureAwait(false);
         }
@@ -294,7 +294,7 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
         }
     }
 
-    private async ValueTask EnsureInitializedAsync(CancellationToken cancellationToken)
+    private async ValueTask<CsvBoundedRecordTextReader> EnsureInitializedAsync(CancellationToken cancellationToken)
     {
         if (!_initialized)
         {
@@ -304,20 +304,20 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
         var bridge = _bridge
             ?? throw new InvalidOperationException("CSV source initialization did not create its record bridge.");
         bridge.SetDefaultCancellationToken(cancellationToken);
+        return bridge;
     }
 
     private async ValueTask<CsvReadResult> ReadNextAsync(
         CsvReader csv,
-        CancellationToken cancellationToken,
+        CsvBoundedRecordTextReader bridge,
         long recordIndex,
         bool isHeader)
     {
         while (true)
         {
-            cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                var hasRecord = await csv.ReadAsync().ConfigureAwait(false);
+                var hasRecord = await bridge.ReadRecordAsync(csv).ConfigureAwait(false);
                 if (!hasRecord)
                     return new CsvReadResult(false, recordIndex);
                 recordIndex++;

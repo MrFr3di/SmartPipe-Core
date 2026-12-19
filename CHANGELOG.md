@@ -6,6 +6,8 @@ This .NET 10 patch preserves the public API and persisted formats of 2.3.0. Refr
 
 ### Runtime and streaming fixes
 
+- Prevent a metrics update from spinning indefinitely after `RecordProcessed(double.NaN)`. Atomic updates now distinguish positive and negative zero.
+- Forward cancellation during dead-letter enumeration and check the CSV run token before parsing buffered records and append headers.
 - Report activation failures and provider timeouts through `TryDrainAsync` as `Faulted` with the original exception. Preserve activation faults after a late abort.
 - Preserve the original sink write exception when failure notification also fails. A distinct critical observer error follows the write error in an `AggregateException`. A failed write emits no success output.
 - Count retries at execution start. Cancelled delays, rejected admission and failing pre-start callbacks no longer inflate `ItemsRetried` or `smartpipe.items.retried`.
@@ -18,6 +20,7 @@ This .NET 10 patch preserves the public API and persisted formats of 2.3.0. Refr
 
 ### Dependencies and release tooling
 
+- Respect cancellation when writing repository check results to the console.
 - Update Microsoft.Extensions, EF Core and SQLite packages to 10.0.16 and the Npgsql family to 10.0.4.
 - Update CodeQL Action to 4.39.7 (GHSA-r4rr-x8p7-qv2x), dependency review and artifact actions.
 - Use published 2.3.0 packages as the compatibility baseline and preserve release evidence.

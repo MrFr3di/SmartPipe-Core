@@ -23,6 +23,14 @@ internal class CsvBoundedRecordTextReader : TextReader
         _cancellationToken = cancellationToken;
     }
 
+    // CsvHelper 33 has no token overload. Use the same run token for buffered
+    // records and for the asynchronous framer reads below.
+    internal Task<bool> ReadRecordAsync(CsvHelper.CsvReader parser)
+    {
+        _cancellationToken.ThrowIfCancellationRequested();
+        return parser.ReadAsync();
+    }
+
     internal int AsyncReadCalls { get; private set; }
 
     internal int SyncReadCalls { get; private set; }

@@ -51,7 +51,7 @@ public class CsvFileSink<T> : IPipelineSink<T>
     /// <inheritdoc />
     public async ValueTask WriteAsync(ProcessingEnvelope<T> envelope, CancellationToken ct = default)
     {
-        if (envelope.Payload == null)
+        if (envelope.Payload is null)
             return;
 
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);

@@ -6,6 +6,11 @@ namespace SmartPipe.Core;
 /// </summary>
 internal static class AtomicHelper
 {
+    // CompareExchange compares the bit patterns, including the NaN payload and sign of zero.
+    internal static bool TryExchange(ref double location, double updated, double expected) =>
+        BitConverter.DoubleToInt64Bits(Interlocked.CompareExchange(ref location, updated, expected))
+        == BitConverter.DoubleToInt64Bits(expected);
+
     /// <summary>
     /// Atomically updates a double value by applying a transformation function.
     /// </summary>
@@ -17,8 +22,8 @@ internal static class AtomicHelper
             updated;
         do
         {
-            current = location;
+            current = Volatile.Read(ref location);
             updated = update(current);
-        } while (Interlocked.CompareExchange(ref location, updated, current) != current);
+        } while (!TryExchange(ref location, updated, current));
     }
 }

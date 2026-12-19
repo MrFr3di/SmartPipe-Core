@@ -10,6 +10,48 @@ namespace SmartPipe.Core.Tests.Engine;
 public sealed class SmartPipeMetricsRecorderTests
 {
     [Fact]
+    public async Task Metrics_RecordingAfterNaN_CompletesAndCountsEachItem()
+    {
+        var recorder = new SmartPipeMetricsRecorder();
+        recorder.RecordProcessed(double.NaN);
+        await Task.Run(() => recorder.RecordProcessed(1)).WaitAsync(TimeSpan.FromSeconds(5));
+
+        var snapshot = recorder.CaptureSnapshot();
+        snapshot.ItemsProcessed.Should().Be(2);
+        snapshot.LastStageLatencyMs.Should().Be(1);
+        double.IsNaN(snapshot.AvgLatencyMs).Should().BeTrue();
+    }
+
+    [Fact]
+    public void AtomicUpdate_NaNComparand_CompletesOnFirstExchange()
+    {
+        var location = double.NaN;
+        var attempts = 0;
+        AtomicHelper.CompareExchangeLoop(ref location, _ =>
+        {
+            if (++attempts > 1)
+                throw new InvalidOperationException("Retried a successful exchange.");
+            return 42;
+        });
+        location.Should().Be(42);
+    }
+
+    [Fact]
+    public void AtomicUpdate_SignedZeroChange_RetriesFailedExchange()
+    {
+        var location = 0d;
+        var attempts = 0;
+        AtomicHelper.CompareExchangeLoop(ref location, current =>
+        {
+            if (++attempts == 1)
+                Interlocked.Exchange(ref location, -0d);
+            return double.IsNegative(current) ? 42 : 1;
+        });
+        attempts.Should().Be(2);
+        location.Should().Be(42);
+    }
+
+    [Fact]
     public async Task Metrics_ConcurrentRecordProcessed_ProducesCorrectCounters()
     {
         var recorder = new SmartPipeMetricsRecorder();

@@ -560,7 +560,7 @@ public sealed class SmartPipeMetricsRecorder
         {
             current = Volatile.Read(ref location);
             next = current + value;
-        } while (Interlocked.CompareExchange(ref location, next, current) != current);
+        } while (!AtomicHelper.TryExchange(ref location, next, current));
     }
 
     private static DateTimeOffset? ReadTimestamp(ref long location)
