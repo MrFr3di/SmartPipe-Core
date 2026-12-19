@@ -46,7 +46,7 @@ not execution of individual unit tests. PASS is scoped to the listed behavior.
   error is approximately 1.04 / sqrt(m), about 1.63% at p = 12. The small
   count branch uses linear counting. No statistical guarantee or algorithm change.
 - **F04 — FAIL, DOCS.** CuckooFilter cited NSDI 2025. The paper is
-  [Fan et al., CoNEXT 2014](https://www.cs.cmu.edu/~dga/papers/cuckoo-conext2014.pdf), DOI `10.1145/2674005.2674994`.
+  Fan et al., *Cuckoo Filter: Practically Better Than Bloom*, CoNEXT 2014, DOI `10.1145/2674005.2674994`.
 - **F05 — GAP, DOCS.** DeduplicationFilter.CleanupExpired scans up to 512
   positions per call before lookup. For 513 expired occupied positions and
   no intervening calls, the last can still cause a duplicate hit on the first
