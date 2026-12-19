@@ -229,6 +229,32 @@ public class SmartPipeTracingSdkIntegrationTests
     }
 
     [Fact]
+    public async Task ReplacingProvider_StopsExportToDisposedProvider()
+    {
+        static async Task ExportRunAsync(List<Activity> exported)
+        {
+            var services = new ServiceCollection();
+            services.AddOpenTelemetry()
+                .WithTracing(builder => builder.AddInMemoryExporter(exported))
+                .AddSmartPipeInstrumentation();
+            using var provider = services.BuildServiceProvider();
+            var tracer = provider.GetRequiredService<TracerProvider>();
+            await using var run = SdkPipelineFixtures.StartPipeline(1, TestContext.Current.CancellationToken);
+            await run.Completion;
+            tracer.ForceFlush().Should().BeTrue();
+        }
+
+        var first = new List<Activity>();
+        var second = new List<Activity>();
+        await ExportRunAsync(first);
+        var original = first.ToArray();
+        await ExportRunAsync(second);
+        first.Should().Equal(original);
+        first.Count(activity => activity.OperationName == "Pipeline.Run").Should().Be(1);
+        second.Count(activity => activity.OperationName == "Pipeline.Run").Should().Be(1);
+    }
+
+    [Fact]
     public async Task RepeatedSuccessfulRegistration_DoesNotDuplicateSpans()
     {
         var exported = new List<Activity>();

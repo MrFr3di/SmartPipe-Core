@@ -159,7 +159,12 @@ token for work that was already accepted. A drain timeout throws
 not a run outcome: both drain methods throw `ArgumentOutOfRangeException` for a
 negative timeout other than `Timeout.InfiniteTimeSpan`, or a timeout above
 4294967294 milliseconds, before the drain request is applied.
-After `Completion` finishes, a drain request remains idempotent even when a
+A timeout raised by a source during activation or execution is a run fault.
+`TryDrainAsync` returns `Faulted` with that original exception, including
+when the drain started before activation finished. `DrainAsync` rethrows it.
+`TimedOutStillRunning` means the drain wait reached its own deadline.
+A late abort preserves a published activation fault.
+After `Completion` finishes successfully, a drain request remains idempotent even when a
 factory-owned scope has already disposed the completed runtime: `TryDrainAsync`
 returns `AlreadyCompleted`, and `DrainAsync` completes without throwing.
 

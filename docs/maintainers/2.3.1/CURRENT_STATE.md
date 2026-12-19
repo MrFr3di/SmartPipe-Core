@@ -107,3 +107,13 @@ PostgreSQL consumer category. Local Release build, 3,836 tests without
 skips, 20 package checks, 157 ownership entries and 100 rounds passed.
 The package version used for this local run is disposable. Keep the
 changelog in development and stop before publication.
+
+## SP231-09 and follow-up qualification
+
+Integration commit `66997752c66e0136dc5855ca1c251971e4d7ac38` passed
+[CI](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/50455993459)
+and [rc.9 validation](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/50456015955).
+[Production hardening](production-hardening.md) adds drain fault corrections,
+transport tests, provider replacement and a thirty-minute workload report.
+The changes require fresh validation on the integration commit. Keep
+publication, tagging and the main branch outside this checkpoint.

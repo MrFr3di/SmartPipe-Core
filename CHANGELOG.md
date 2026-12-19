@@ -2,6 +2,9 @@
 
 ## [2.3.1] — Development
 
+- Report activation failures and provider timeouts through `TryDrainAsync` as `Faulted` with the original exception. Preserve activation faults after a late abort.
+- Test HTTP/1.1 and HTTP/2 recovery after interrupted or oversized responses, PostgreSQL disconnects around commit and COPY, and OpenTelemetry provider replacement.
+
 - Update Microsoft.Extensions, EF Core and SQLite packages to 10.0.16 and the Npgsql family to 10.0.4.
 - Update CodeQL Action to 4.39.7 (GHSA-r4rr-x8p7-qv2x), dependency review and artifact actions.
 - Stop JSON file sources, dead-letter replay and HTTP JSON readers from delivering another buffered item after cancellation between records.

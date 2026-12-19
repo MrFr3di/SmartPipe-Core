@@ -75,6 +75,7 @@ Notification tests cover bursts, termination and disposal. A server
 rejection and a pre-completion disconnect do not simulate loss of an
 acknowledgement after a successful commit. An application must reconcile
 an ambiguous outcome before retrying a non-idempotent write.
+See the [subsequent disconnect tests](production-hardening.md) for controlled loss of the acknowledgement.
 
 ## Reproduction
 

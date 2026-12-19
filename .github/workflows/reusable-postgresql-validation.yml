@@ -141,6 +141,7 @@ jobs:
           PACKAGE_VERSION: ${{ inputs.package-version }}
           SMARTPIPE_POSTGRES_CONNECTION_STRING: >-
             Host=127.0.0.1;Port=5432;Username=postgres;Password=${{ format('smartpipe-{0}-{1}', github.run_id, github.run_attempt) }};Database=smartpipe
+          SMARTPIPE_TEST_COMMIT_DISCONNECT: '1'
           SMARTPIPE_POSTGRES_OPTIONAL: '0'
         run: >
           dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj
