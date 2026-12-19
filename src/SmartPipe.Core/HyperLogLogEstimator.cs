@@ -6,7 +6,12 @@ using System.Numerics;
 namespace SmartPipe.Core;
 
 /// <summary>HyperLogLog distinct count estimator. O(1) memory, zero dependencies.</summary>
-/// <remarks>Uses MurmurHash-style mixing for uniform distribution across registers.</remarks>
+/// <remarks>
+/// Uses MurmurHash-style mixing for uniform distribution across registers.
+/// Instances do not synchronize access. Exclude concurrent writes during
+/// Add, Estimate and Merge, including writes to any merge input. Parallel
+/// workers can maintain separate estimators and merge them once quiescent.
+/// </remarks>
 public class HyperLogLogEstimator
 {
     private readonly byte[] _regs;
