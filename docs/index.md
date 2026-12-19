@@ -50,6 +50,9 @@ each package.
 
 ## Upgrading
 
+- [SmartPipe 2.3.1 release notes](releases/2.3.1.md)
+- [2.3.0 → 2.3.1 migration](migration/2.3.1-integration-packages.md)
+- [2.3.0 → 2.3.1 compatibility](reference/compatibility/2.3.0-to-2.3.1.md)
 - [SmartPipe 2.3.0 release notes](releases/2.3.0.md)
 - [2.2.1 → 2.3.0 migration](migration/2.3.0-integration-packages.md)
 - [2.2.1 → 2.3.0 compatibility](reference/compatibility/2.2.1-to-2.3.0.md)

@@ -1,25 +1,37 @@
 # Changelog
 
-## [2.3.1] — Development
+## [2.3.1] - 2026-12-19
+
+This .NET 10 patch preserves the public API and persisted formats of 2.3.0. Refresh application lock files and review retry dashboards when upgrading.
+
+### Runtime and streaming fixes
 
 - Report activation failures and provider timeouts through `TryDrainAsync` as `Faulted` with the original exception. Preserve activation faults after a late abort.
-- Test HTTP/1.1 and HTTP/2 recovery after interrupted or oversized responses, PostgreSQL disconnects around commit and COPY, and OpenTelemetry provider replacement.
+- Preserve the original sink write exception when failure notification also fails. A distinct critical observer error follows the write error in an `AggregateException`. A failed write emits no success output.
+- Count retries at execution start. Cancelled delays, rejected admission and failing pre-start callbacks no longer inflate `ItemsRetried` or `smartpipe.items.retried`.
+- Stop JSON file sources, dead-letter replay and HTTP JSON readers from delivering another buffered item after cancellation between records.
+- Prevent a reentrant clock reset from shifting the next Bucketed window. Clarify legacy UTC timing and the lifetime of closed and half-open permits.
+
+### Performance
+
+- Accelerate bulk expiry in the default Exact circuit breaker window and release oversized sample buffers after full expiry or reset. Preserve the inclusive boundary and permit API.
+
+### Dependencies and release tooling
 
 - Update Microsoft.Extensions, EF Core and SQLite packages to 10.0.16 and the Npgsql family to 10.0.4.
 - Update CodeQL Action to 4.39.7 (GHSA-r4rr-x8p7-qv2x), dependency review and artifact actions.
-- Stop JSON file sources, dead-letter replay and HTTP JSON readers from delivering another buffered item after cancellation between records.
-- Validate six integrated workloads with packaged dependencies, including HTTP retries before SQL writes, application-formed PostgreSQL COPY batches and explicit dead-letter replay.
-- Verify bounded channel accounting, CSV and NDJSON framing, PostgreSQL COPY interruption and deferred Dapper commit failures.
-- Document shared provider limits across runs and test permit lifetime, worker draining, cancellation and fault propagation.
-- Accelerate bulk expiry in the default Exact circuit breaker window and release oversized sample buffers after full expiry or reset. Preserve the inclusive boundary and permit API.
-- Prevent a reentrant clock reset from shifting the next Bucketed window. Clarify legacy UTC timing and the lifetime of closed and half-open permits.
-- Preserve the original sink write exception when failure notification also fails. A distinct critical observer error follows the write error in an `AggregateException`. A failed write emits no success output.
-- Count retries at execution start. Cancelled delays, rejected admission and failing pre-start callbacks no longer inflate `ItemsRetried` or `smartpipe.items.retried`.
-- Test retry accounting across breaker recovery, timed admission, cancellation and output backpressure in both sampling modes.
-- Exercise host shutdown with both queues full, an outstanding late attempt, a pending retry, a half-open probe and a blocked sink.
 - Use published 2.3.0 packages as the compatibility baseline and preserve release evidence.
+
+### Documentation and validation
+
 - Clarify HyperLogLog precision and incremental TTL cleanup. Correct the Cuckoo Filter citation.
 - Document safe Cuckoo filter removal, HyperLogLog synchronization, concurrent histogram reads and object pool ownership. Verify HTTP authorization privacy on transport failure.
+- Document shared provider limits across runs and test permit lifetime, worker draining, cancellation and fault propagation.
+- Test retry accounting across breaker recovery, timed admission, cancellation and output backpressure in both sampling modes.
+- Exercise host shutdown with both queues full, an outstanding late attempt, a pending retry, a half-open probe and a blocked sink.
+- Verify bounded channel accounting, CSV and NDJSON framing, PostgreSQL COPY interruption and deferred Dapper commit failures.
+- Test HTTP/1.1 and HTTP/2 recovery after interrupted or oversized responses, PostgreSQL disconnects around commit and COPY, and OpenTelemetry provider replacement.
+- Validate six integrated workloads with packaged dependencies, including HTTP retries before SQL writes, application-formed PostgreSQL COPY batches and explicit dead-letter replay.
 
 ## [2.3.0] - 2026-12-12
 

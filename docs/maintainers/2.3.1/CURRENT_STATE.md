@@ -1,6 +1,6 @@
-# SmartPipe 2.3.1 development gate
+# SmartPipe 2.3.1 release gate
 
-Reviewed 2026-12-19. **GO for development. No release approval.**
+Reviewed 2026-12-19. The owner authorized publication after successful main validation and dry run.
 
 - SP231-00 A–B. [Release evidence](evidence.md) for immutable
   [v2.3.0](https://github.com/MrFr3di/SmartPipe-Core/releases/tag/v2.3.0)
@@ -115,5 +115,9 @@ Integration commit `66997752c66e0136dc5855ca1c251971e4d7ac38` passed
 and [rc.9 validation](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/50456015955).
 [Production hardening](production-hardening.md) adds drain fault corrections,
 transport tests, provider replacement and a thirty-minute workload report.
-The changes require fresh validation on the integration commit. Keep
-publication, tagging and the main branch outside this checkpoint.
+Integration commit `96b205fbaddb4254cd3cda64f2e1dee35d719714` passed
+CI run `50518279379` and rc.10 validation `50518295454`. All 40 archives
+matched the manifest. Locked consumers passed on Linux (63), Windows (63)
+and PostgreSQL (8). The dated changelog and documentation require fresh
+validation before promotion. Use the main SHA for both publication workflow
+dispatches and verify the dry-run evidence first.
