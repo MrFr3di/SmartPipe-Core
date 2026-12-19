@@ -2,9 +2,11 @@
 
 ## 2.3.0 receipt
 
-[Workflow 299600613, run 48983221729](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/48983221729),
+Workflow `299600613`, run `48983221729`,
 attempt 1, succeeded on main at `10f86e3b79479b96e381ab29b8ec10346ac64fbd`.
-The Git tag resolves to this commit. Original ZIPs were retrieved on
+The Git tag resolves to this commit. The Actions run returned HTTP 404 on
+2026-12-19. All three archived ZIPs still passed SHA-256 and CRC checks.
+Original ZIPs were retrieved on
 2026-12-13 at 07:51:20 UTC. The [archive index](../../../evidence/2.3.0/index.json)
 records artifact digests, creation times, job IDs, all release asset SHA-256
 values and the separate NuGet archive hashes. ZIP filenames are artifact IDs.

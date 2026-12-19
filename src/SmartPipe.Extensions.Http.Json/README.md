@@ -51,7 +51,7 @@ dispose the enumerator on early exit and dispose the response you own.
 | Option | Default | Contract |
 |---|---|---|
 | `MaxDepth` | 64 | JSON nesting limit applied to the frozen metadata. |
-| `MaxUnframedBytes` | 256 MiB | Total raw body bytes from the stream position at invocation. Counted while reading. Each read asks for at most the remaining budget plus one sentinel byte. |
+| `MaxUnframedBytes` | 256 MiB | Total bytes read from the response stream at its current position. With automatic decompression enabled, this counts decoded bytes. Counted while reading. Each read asks for at most the remaining budget plus one sentinel byte. |
 | `MaxRecordSizeBytes` (NDJSON) | 16 MiB | Maximum encoded size of one line, and so of the memory buffered for it. Must fit a managed byte array. |
 | `NullItemPolicy` | `Throw` | `Skip` drops a JSON `null` item at a complete item boundary. |
 | `OversizeRecordPolicy` (NDJSON) | `Throw` | `Throw` stops once nonblank oversize content is known; `Skip` drains the oversized line in bounded memory and continues at the next line. The total-body limit still applies. |

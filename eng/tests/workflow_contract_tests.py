@@ -1122,6 +1122,8 @@ def assert_downloaded_postgresql_contract(documents: dict[str, dict]) -> None:
             and "--package-directory downloaded/artifacts/packages" in command
             and '--package-version "$env:PACKAGE_VERSION"' in command and "--scenario" not in command,
             "Downloaded consumers must run the complete PostgreSQL category including NativeAOT and system validation.")
+    require(consumers.get("env", {}).get("SMARTPIPE_TEST_COMMIT_DISCONNECT") == "1",
+            "The disposable PostgreSQL consumer job must exercise commit disconnects.")
     require(consumers.get("env", {}).get("SMARTPIPE_POSTGRES_OPTIONAL") == "0"
             and consumers.get("env", {}).get("SMARTPIPE_POSTGRES_CONNECTION_STRING") == POSTGRESQL_CONNECTION_STRING
             and consumers.get("env", {}).get("PACKAGE_VERSION") == "${{ inputs.package-version }}",
@@ -2364,6 +2366,7 @@ def main() -> int:
         (lambda d: artifact_consumer(d)["steps"].append({"run": "dotnet pack"}), "never restore/build"),
         (lambda d: artifact_consumer(d)["steps"].reverse(), "integrity must precede"),
         (lambda d: named_step(artifact_consumer(d)["steps"], "Run PostgreSQL consumer scenarios")["env"].update({"SMARTPIPE_POSTGRES_OPTIONAL": "1"}), "require the real server"),
+        (lambda d: named_step(artifact_consumer(d)["steps"], "Run PostgreSQL consumer scenarios")["env"].pop("SMARTPIPE_TEST_COMMIT_DISCONNECT"), "exercise commit disconnects"),
         (lambda d: named_step(artifact_consumer(d)["steps"], "Run PostgreSQL consumer scenarios").update({"run": "run-consumers --scenario postgresql-direct"}), "the complete PostgreSQL category"),
         (lambda d: d["reusable-postgresql-validation.yml"]["jobs"]["postgresql-integration"]["strategy"].update({"matrix": "18.6"}), "primary/compatibility"),
         (lambda d: d["reusable-release-validation.yml"]["jobs"]["build-test-pack"]["outputs"].update({"artifact-id": "123"}), "bind directly"),

@@ -919,8 +919,9 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
                 throw result.Exception
                     ?? new OperationCanceledException("Pipeline drain was cancelled by the caller.", ct);
             case PipelineDrainStatus.Faulted:
-                throw result.Exception
-                    ?? new InvalidOperationException("Pipeline drain failed because the run faulted.");
+                if (result.Exception is not null)
+                    ExceptionDispatchInfo.Throw(result.Exception);
+                throw new InvalidOperationException("Pipeline drain failed because the run faulted.");
             default:
                 throw new InvalidOperationException(
                     $"Unsupported pipeline drain status '{result.Status}'.");
@@ -943,7 +944,8 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         {
             await _time.WaitAsync(runTask, timeout, ct).ConfigureAwait(false);
         }
-        catch (TimeoutException)
+        // WaitAsync propagates the original exception when the run itself times out.
+        catch (TimeoutException ex) when (!ReferenceEquals(runTask.Exception?.InnerException, ex))
         {
             return CreateDrainResult(PipelineDrainStatus.TimedOutStillRunning, started);
         }

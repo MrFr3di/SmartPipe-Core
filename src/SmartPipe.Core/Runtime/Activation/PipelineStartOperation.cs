@@ -212,7 +212,9 @@ internal sealed class DeferredPipelineRunController<TInput, TOutput>
     {
         cancellationToken.ThrowIfCancellationRequested();
         Interlocked.Exchange(ref _abortRequested, 1);
-        Interlocked.Exchange(ref _state, (int)PipelineRunState.Aborted);
+        // A late abort cannot replace a published activation fault.
+        Interlocked.CompareExchange(ref _state, (int)PipelineRunState.Aborted, (int)PipelineRunState.NotStarted);
+        Interlocked.CompareExchange(ref _state, (int)PipelineRunState.Aborted, (int)PipelineRunState.Cancelled);
         var executor = Volatile.Read(ref _executor);
         if (executor is not null)
         {
@@ -241,16 +243,19 @@ internal sealed class DeferredPipelineRunController<TInput, TOutput>
         Interlocked.Exchange(ref _drainRequested, 1);
         if (_executorAttached.Task.IsCompleted)
         {
-            var attached = await GetAttachedExecutorAsync(cancellationToken).ConfigureAwait(false);
+            var attached = await _executorAttached.Task.ConfigureAwait(false);
+            if (attached is null)
+                return StartupDrainFailure(TimeSpan.Zero);
             return await attached.TryDrainAsync(timeout, cancellationToken).ConfigureAwait(false);
         }
 
         // Activation is still running: the drain timeout also bounds the wait for the executor.
         var clock = _options.Clock;
         var started = clock.GetTimestamp();
+        TypedPipelineExecutor<TInput, TOutput>? executor;
         try
         {
-            await _time.WaitAsync(_executorAttached.Task, timeout, cancellationToken).ConfigureAwait(false);
+            executor = await _time.WaitAsync(_executorAttached.Task, timeout, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
@@ -269,7 +274,8 @@ internal sealed class DeferredPipelineRunController<TInput, TOutput>
         }
 
         var waited = clock.GetElapsedTime(started, clock.GetTimestamp());
-        var executor = await GetAttachedExecutorAsync(cancellationToken).ConfigureAwait(false);
+        if (executor is null)
+            return StartupDrainFailure(waited);
         var remaining = timeout;
         if (timeout != Timeout.InfiniteTimeSpan)
             remaining = waited >= timeout ? TimeSpan.Zero : timeout - waited;
@@ -278,16 +284,8 @@ internal sealed class DeferredPipelineRunController<TInput, TOutput>
         return result with { Elapsed = result.Elapsed + waited };
     }
 
-    private async ValueTask<TypedPipelineExecutor<TInput, TOutput>> GetAttachedExecutorAsync(
-        CancellationToken cancellationToken)
-    {
-        var executor = await _executorAttached.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-        if (executor is not null)
-            return executor;
-
-        _startupFailure?.Throw();
-        throw new InvalidOperationException("Pipeline startup failed before executor attachment.");
-    }
+    private PipelineDrainResult StartupDrainFailure(TimeSpan elapsed) =>
+        new(PipelineDrainStatus.Faulted, GetState(), elapsed, _startupFailure!.SourceException);
 
     private async ValueTask DisposeAsync()
     {

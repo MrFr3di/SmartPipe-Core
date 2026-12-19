@@ -121,6 +121,9 @@ try
             await ConsumerSql.CountAsync(application, $"SELECT count(*) FROM {Schema}.deferred_rows WHERE id IN (1, 2)") == 2,
             "The transaction failure must preserve earlier commits with no replay or disposal-time tail write.");
 
+        if (Environment.GetEnvironmentVariable("SMARTPIPE_TEST_COMMIT_DISCONNECT") == "1")
+            await CommitDisconnect.VerifyAsync(connectionString, application, Schema);
+
         // Leg 2: the PostgreSQL-native binary COPY OUT source on the very same data source.
         var copyBackendIds = new List<int>();
         var copyOutDefinition = PostgreSqlPipelineDefinitionBuilder
