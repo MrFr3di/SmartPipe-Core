@@ -125,6 +125,9 @@ jobs:
     - name: Core timed ownership regression tests
       run: dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Core.Tests.Engine.TypedPipelineTimedOwnershipRegressionTests --minimum-expected-tests 47
 
+    - name: Shared resource and worker lifetime regressions
+      run: dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj --configuration Release --no-build --filter-class SmartPipe.Core.Tests.Engine.SharedResourceLimiterTests SmartPipe.Core.Tests.Engine.EnvelopeProcessingWorkerTests --minimum-expected-tests 10
+
     - name: Core buffered observer shutdown regressions
       run: dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj --no-build -c Release --filter-class SmartPipe.Core.Tests.Engine.BufferedObserverShutdownRegressionTests --minimum-expected-tests 37
 

@@ -394,6 +394,42 @@ Dead-letter records use `DeadLetterEnvelope<T>` and preserve original payload,
 pipeline id, run id, trace id, stage id/name, metadata, error, attempt, and
 failure timestamp.
 
+### Sharing a provider limit across runs
+
+Two runs can each admit one timed attempt and still make two concurrent
+calls to the same provider. To limit local operations across runs, the
+application can pass the same `SemaphoreSlim(1, 1)` to both transformers.
+Acquire it inside the transformer, before the protected operation.
+
+```csharp
+await sharedLimit.WaitAsync(cancellationToken).ConfigureAwait(false);
+try
+{
+    cancellationToken.ThrowIfCancellationRequested();
+    var value = await provider.ExecuteAsync(envelope.Payload, cancellationToken)
+        .ConfigureAwait(false);
+    return StageResult<int>.Success(value);
+}
+finally
+{
+    sharedLimit.Release();
+}
+```
+
+Only a successful acquisition owns a permit. The attempt timeout includes
+the admission wait. Keep the permit until the local operation finishes,
+including reading and disposing any response, reader or connection.
+A timeout on a proxy task can leave the underlying call running. If Core
+detaches the transformer, the permit must stay held until local
+completion of the protected operation. Client completion alone
+cannot establish that remote work stopped.
+
+Bound the waiter population separately. The semaphore has no FIFO
+guarantee. Stop all runs and await disposal of each before disposing the
+shared limiter, even if a run faults. Completion alone can precede
+detached work. Choose one retry owner and reconcile uncertain writes
+before retrying a non-idempotent operation.
+
 ## Envelope and execution correlation
 
 `PipelineRun.PipelineKey` and `PipelineRun.RunId` identify the execution and
