@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using SmartPipe.Core;
@@ -72,21 +73,7 @@ internal static class CircuitQualificationReport
             long elapsed = 0, contentions = 0;
             for (var wave = 0; wave < Waves; wave++)
             {
-                breaker.Reset();
-                for (var i = 0; i < Prefix; i++)
-                {
-                    clock.Advance(1);
-                    Record(breaker, i);
-                }
-                if (partial)
-                {
-                    clock.Advance(Window / 2);
-                    for (var i = 0; i < 128; i++) Record(breaker, 1);
-                    clock.Advance(Window / 2 + Window / 64 + 1);
-                }
-                else
-                    clock.Advance(1000L * Window);
-
+                PrepareWave(clock, breaker, partial);
                 offset = wave * callers;
                 var contention = Monitor.LockContentionCount;
                 var before = Stopwatch.GetTimestamp();
@@ -94,9 +81,7 @@ internal static class CircuitQualificationReport
                 elapsed += Stopwatch.GetTimestamp() - before;
                 contentions += Monitor.LockContentionCount - contention;
                 peaks[wave] = latencies.AsSpan(offset, callers).MaxValueForWave();
-                var expected = (double)((callers + 15) / 16) / (callers + (partial ? 128 : 0));
-                if (breaker.GetCurrentFailureRatio() != expected)
-                    throw new InvalidOperationException("Unexpected retained outcomes after expiry.");
+                VerifyWave(breaker.GetCurrentFailureRatio(), callers, partial);
             }
             Report(partial ? "prefix" : "idle", callers * Waves, elapsed, contentions);
         }
@@ -111,11 +96,38 @@ internal static class CircuitQualificationReport
             };
             Array.Sort(latencies, 0, operations);
             Array.Sort(peaks);
-            long Ns(long ticks) => (long)Math.Round(ticks * 1e9 / Stopwatch.Frequency);
+            static long Ns(long ticks) => (long)Math.Round(ticks * 1e9 / Stopwatch.Frequency);
             var rate = (long)(operations * (double)Stopwatch.Frequency / elapsed);
-            output.WriteLine(FormattableString.Invariant($"{mode},{callers},{phase},{operations},{rate},{Ns(latencies[(operations - 1) / 2])},{Ns(latencies[(int)Math.Ceiling(operations * 0.99) - 1])},{Ns(latencies[operations - 1])},{contentions},{bytes},{Ns(peaks[(int)Math.Ceiling(Waves * 0.99) - 1])}"));
+            output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{mode},{callers},{phase},{operations},{rate},{Ns(latencies[(operations - 1) / 2])},{Ns(latencies[(int)Math.Ceiling(operations * 0.99) - 1])},{Ns(latencies[operations - 1])},{contentions},{bytes},{Ns(peaks[(int)Math.Ceiling(Waves * 0.99) - 1])}"));
             output.Flush();
         }
+    }
+
+    private static void PrepareWave(SamplingTimeProvider clock, CircuitBreaker breaker, bool partial)
+    {
+        breaker.Reset();
+        for (var i = 0; i < Prefix; i++)
+        {
+            clock.Advance(1);
+            Record(breaker, i);
+        }
+        if (partial)
+        {
+            clock.Advance(Window / 2);
+            for (var i = 0; i < 128; i++) Record(breaker, 1);
+            clock.Advance(Window / 2 + Window / 64 + 1);
+        }
+        else
+            clock.Advance(1000L * Window);
+    }
+
+    private static void VerifyWave(double actual, int callers, bool partial)
+    {
+        var expected = (double)((callers + 15) / 16) / (callers + (partial ? 128 : 0));
+        // Allow one rounding step in either direction. A single wrong outcome
+        // changes the ratio by much more, even in the largest wave.
+        if (!double.IsFinite(actual) || actual < Math.BitDecrement(expected) || actual > Math.BitIncrement(expected))
+            throw new InvalidOperationException("Unexpected retained outcomes after expiry.");
     }
 
     private static long MaxValueForWave(this Span<long> values)

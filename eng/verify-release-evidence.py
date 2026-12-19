@@ -7,6 +7,8 @@ from pathlib import Path
 import subprocess
 from zipfile import ZipFile
 
+SHA256_PREFIX = 'sha256:'
+
 
 def require(condition, label):
     if not condition:
@@ -38,6 +40,21 @@ def verify(version, run_id, directory, archive, received):
     require(all(j['run_id'] == run_id and j['head_sha'] == sha for j in jobs), 'job provenance')
     require({'publish', 'github-release'} <= {j['name'] for j in jobs if j['conclusion'] == 'success'},
             'a completed publishing run is required')
+    producer, records = verify_artifacts(version, run_id, directory, archive, jobs, sha)
+    assets, expected = verify_assets(version, sha, release, directory, producer)
+    published = {}
+    for name in sorted(expected):
+        if name.endswith('.nupkg'):
+            package = directory / 'nuget' / name
+            subprocess.run(['pwsh', '-NoProfile', '-File', 'eng/compare-nuget-package-payload.ps1',
+                            str(directory / 'release' / name), str(package)], check=True, stdout=subprocess.DEVNULL)
+            published[name] = digest(package.read_bytes())
+    return dict(tag=tag, sha=sha, release=release['id'], workflow=run['workflow_id'], run=run_id,
+                attempt=run['run_attempt'], retrievedUTC=received, artifacts=records,
+                jobs={j['name']: j['id'] for j in jobs}, releaseAssets=assets, nugetSHA256=published)
+
+
+def verify_artifacts(version, run_id, directory, archive, jobs, sha):
     sources = {f'nuget-packages-{version}': 'validation / build-test-pack',
                'windows-release-validation-reports': 'windows-validation / build-test-pack',
                'postgresql-consumer-results': 'postgresql-validation / PostgreSQL package consumers'}
@@ -49,7 +66,7 @@ def verify(version, run_id, directory, archive, received):
                 and j['conclusion'] == 'success']
         path = archive / f"{a['id']}.zip"
         require(a['workflow_run']['id'] == run_id and a['workflow_run']['head_sha'] == sha
-                and a['digest'] == 'sha256:' + digest(path.read_bytes()), path)
+                and a['digest'] == SHA256_PREFIX + digest(path.read_bytes()), path)
         with ZipFile(path) as z:
             require(len(z.namelist()) == len(set(z.namelist())) and z.testzip() is None, path)
             reports = [json.loads(z.read(n)) for n in z.namelist() if n.endswith('/result.json')]
@@ -58,7 +75,10 @@ def verify(version, run_id, directory, archive, received):
                             created=a['created_at'], passedReports=len(reports)))
         if a['name'] == f'nuget-packages-{version}':
             producer = path
+    return producer, records
 
+
+def verify_assets(version, sha, release, directory, producer):
     graph = json.loads(subprocess.check_output(['git', 'show', f'{sha}:eng/package-graph.json']))['packages']
     ids = {p['id'] for p in graph if p['baselineVersion'] == 'previous-stable'}
     require(len(ids) == len(graph), 'comparator coverage')
@@ -71,7 +91,7 @@ def verify(version, run_id, directory, archive, received):
         require(archives == {prefix + name for name in expected}, 'producer package set')
         for name, checksum in assets.items():
             data = (directory / 'release' / name).read_bytes()
-            require(data == z.read(prefix + name) and 'sha256:' + digest(data) == checksum, name)
+            require(data == z.read(prefix + name) and SHA256_PREFIX + digest(data) == checksum, name)
         manifest = json.loads(z.read(prefix + 'manifest.json'))
         require(manifest['mode'] == 'release' and manifest['version'] == version, 'manifest')
         hashes = {}
@@ -81,20 +101,11 @@ def verify(version, run_id, directory, archive, received):
                 name = f"{p['id']}.{version}.{ext}"
                 require(p[ext + 'Path'] == prefix + name and name not in hashes, name)
                 hashes[name] = p[ext + 'Sha256']
-                require(assets[name] == 'sha256:' + hashes[name], name)
+                require(assets[name] == SHA256_PREFIX + hashes[name], name)
         lines = z.read(prefix + 'SHA256SUMS').decode().splitlines()
         require(len(lines) == len(expected) and hashes.keys() == expected and
                 set(lines) == {f'{value}  {name}' for name, value in hashes.items()}, 'SHA256SUMS')
-    published = {}
-    for name in sorted(expected):
-        if name.endswith('.nupkg'):
-            package = directory / 'nuget' / name
-            subprocess.run(['pwsh', '-NoProfile', '-File', 'eng/compare-nuget-package-payload.ps1',
-                            str(directory / 'release' / name), str(package)], check=True, stdout=subprocess.DEVNULL)
-            published[name] = digest(package.read_bytes())
-    return dict(tag=tag, sha=sha, release=release['id'], workflow=run['workflow_id'], run=run_id,
-                attempt=run['run_attempt'], retrievedUTC=received, artifacts=records,
-                jobs={j['name']: j['id'] for j in jobs}, releaseAssets=assets, nugetSHA256=published)
+    return assets, expected
 
 
 if __name__ == '__main__':

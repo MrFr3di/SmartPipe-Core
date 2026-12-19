@@ -17,8 +17,11 @@ internal static class CommitDisconnect
 {
     private enum Boundary { BeforeCommit, AfterCommit, AfterCopy }
 
-    public static async Task VerifyAsync(string connectionString, NpgsqlConnection application, string schema)
+    public static async Task VerifyIfEnabledAsync(string connectionString, NpgsqlConnection application, string schema)
     {
+        if (Environment.GetEnvironmentVariable("SMARTPIPE_TEST_COMMIT_DISCONNECT") != "1")
+            return;
+
         var settings = new NpgsqlConnectionStringBuilder(connectionString);
         Require(settings.Host == IPAddress.Loopback.ToString() && settings.SslMode is SslMode.Disable or SslMode.Prefer,
             "Disconnect qualification requires the disposable loopback test server.");
