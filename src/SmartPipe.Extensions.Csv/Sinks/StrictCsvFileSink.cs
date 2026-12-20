@@ -288,9 +288,7 @@ internal sealed class StrictCsvFileSink<T> : IPipelineSink<T>
         {
             using var headerReader = new StringReader(record.Value.Text);
             using var csv = new CsvReader(headerReader, CreateConfiguration(hasHeaderRecord: false), leaveOpen: false);
-            // The complete bounded header is already in a StringReader.
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!csv.Read())
+            if (!await CsvRecordReader.ReadAsync(csv, cancellationToken).ConfigureAwait(false))
                 throw new InvalidDataException("CSV append destination has no header record.");
 
             var actualHeader = csv.Parser.Record;

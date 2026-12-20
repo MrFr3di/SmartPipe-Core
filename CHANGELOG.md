@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.3.1] - 2026-12-19
+## [2.3.1] - 2026-12-20
 
 This .NET 10 patch preserves the public API and persisted formats of 2.3.0. Refresh application lock files and review retry dashboards when upgrading.
 
