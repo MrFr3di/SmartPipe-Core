@@ -40,12 +40,11 @@ at execution start. See the [follow-up evidence](contract-audit.md#follow-up-ver
 Release validation and publication are separate decisions.
 
 At `dbf7b7f`, the local suite passed 3,754 tests without skips on Linux
-with PostgreSQL 18.6. F07 passed 12 additional isolated runs and the
-[Windows](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49086003459/job/150991481674)
-and [Ubuntu](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49086003459/job/150991481767)
-Hosting jobs. The overall run failed the documentation link check when
-the DOI resolver returned 403. The audit now links to the authors' CMU
-copy and retains the DOI as a bibliographic identifier.
+with PostgreSQL 18.6. F07 passed 12 additional isolated runs and both
+Hosting jobs in run `49086003459` (Windows `150991481674`, Ubuntu
+`150991481767`). The overall run failed the documentation link check when
+the DOI resolver returned 403. The audit retains the bibliographic
+identifier. The run itself returned HTTP 404 on 2026-12-20.
 
 ## SP231-02
 
@@ -111,8 +110,8 @@ changelog in development and stop before publication.
 ## SP231-09 and follow-up qualification
 
 Integration commit `66997752c66e0136dc5855ca1c251971e4d7ac38` passed
-[CI](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/50455993459)
-and [rc.9 validation](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/50456015955).
+CI run `50455993459`
+and rc.9 validation run `50456015955`.
 [Production hardening](production-hardening.md) adds drain fault corrections,
 transport tests, provider replacement and a thirty-minute workload report.
 Integration commit `96b205fbaddb4254cd3cda64f2e1dee35d719714` passed
@@ -121,3 +120,11 @@ matched the manifest. Locked consumers passed on Linux (63), Windows (63)
 and PostgreSQL (8). The dated changelog and documentation require fresh
 validation before promotion. Use the main SHA for both publication workflow
 dispatches and verify the dry-run evidence first.
+
+## Final validation follow-up
+
+The initial main dry run `50529405261` passed on the second attempt using
+the original producer artifact. A subsequent check against its Core package
+reproduced a stalled metrics update after a NaN sample. PR #225 supersedes
+that dry run. Validate the new main SHA before publishing. Retain the
+publishing archives according to the [handoff procedure](evidence.md).

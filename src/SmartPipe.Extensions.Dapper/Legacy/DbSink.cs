@@ -77,7 +77,7 @@ public class DbSink<T> : IPipelineSink<T>
     /// <inheritdoc />
     public async ValueTask WriteAsync(ProcessingEnvelope<T> envelope, CancellationToken ct = default)
     {
-        if (envelope.Payload != null)
+        if (envelope.Payload is not null)
         {
             var command = new CommandDefinition(
                 _sql,

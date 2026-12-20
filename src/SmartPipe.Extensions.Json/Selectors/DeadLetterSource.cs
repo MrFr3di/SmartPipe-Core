@@ -157,7 +157,7 @@ public class DeadLetterSource<T> : IPipelineSource<T>
             ? ReadDocumentEnvelopesAsync(stream, ct)
             : new DeadLetterRecordReader<T>().ReadFramedAsync(
                 stream, _serializer!, _sourceOptions, _logger, _path, ct);
-        await foreach (var envelope in envelopes.ConfigureAwait(false))
+        await foreach (var envelope in envelopes.WithCancellation(ct).ConfigureAwait(false))
         {
             if (envelope.OriginalPayload is null)
                 throw new JsonException($"Dead-letter record in '{_path}' has a null OriginalPayload.");

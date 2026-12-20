@@ -72,7 +72,7 @@ internal static class RepositoryCommandExecutor
             repositoryReader, verification)
             .CaptureAsync(options, cancellationToken)
             .ConfigureAwait(false);
-        await Console.Out.WriteLineAsync("BASELINE CAPTURED");
+        await Console.Out.WriteLineAsync("BASELINE CAPTURED".AsMemory(), cancellationToken);
         return ExitCodes.Success;
     }
 
@@ -98,7 +98,7 @@ internal static class RepositoryCommandExecutor
             },
             (offline, ct) => verification.VerifyAsync(offline, ct),
             cancellationToken).ConfigureAwait(false);
-        await Console.Out.WriteLineAsync(result.Format());
+        await Console.Out.WriteLineAsync(result.Format().AsMemory(), cancellationToken);
         return result.Success ? ExitCodes.Success : ExitCodes.RepositorySnapshotMismatch;
     }
 
@@ -113,12 +113,12 @@ internal static class RepositoryCommandExecutor
             var count = await new BaselinePackageProvisioner(fetcher)
                 .ProvisionAsync(options, cancellationToken)
                 .ConfigureAwait(false);
-            await Console.Out.WriteLineAsync($"BASELINE PACKAGES PROVISIONED packages={count}");
+            await Console.Out.WriteLineAsync($"BASELINE PACKAGES PROVISIONED packages={count}".AsMemory(), cancellationToken);
             return ExitCodes.Success;
         }
         catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
         {
-            await Console.Error.WriteLineAsync("[SPB001] Baseline acquisition input is invalid.");
+            await Console.Error.WriteLineAsync("[SPB001] Baseline acquisition input is invalid.".AsMemory(), cancellationToken);
             return ExitCodes.SchemaOrManifestInvalid;
         }
     }
@@ -246,7 +246,7 @@ internal static class RepositoryCommandExecutor
         var result = await new Sp220ScopeVerificationService(runner, GitExecutable)
             .VerifyAsync(options, cancellationToken)
             .ConfigureAwait(false);
-        await Console.Out.WriteLineAsync(result.Format());
+        await Console.Out.WriteLineAsync(result.Format().AsMemory(), cancellationToken);
         return result.Success ? ExitCodes.Success : ExitCodes.RepositorySnapshotMismatch;
     }
 
@@ -260,13 +260,13 @@ internal static class RepositoryCommandExecutor
         foreach (var violation in result.Errors.Concat(result.Warnings))
         {
             await Console.Error.WriteLineAsync(
-                $"[{violation.Code}] {violation.Message} ({violation.Path})");
+                $"[{violation.Code}] {violation.Message} ({violation.Path})".AsMemory(), cancellationToken);
         }
 
         var modeName = options.Mode.ToString().ToLowerInvariant();
-        await Console.Out.WriteLineAsync(result.Success
+        await Console.Out.WriteLineAsync((result.Success
             ? $"SP220_CPM_OK packages={result.Versions.Count} warnings={result.Warnings.Count} mode={modeName}"
-            : $"SP220_CPM_FAILED code={ExitCodes.CentralPackagePolicyViolation} violations={result.Errors.Count} mode={modeName}");
+            : $"SP220_CPM_FAILED code={ExitCodes.CentralPackagePolicyViolation} violations={result.Errors.Count} mode={modeName}").AsMemory(), cancellationToken);
         return result.Success
             ? ExitCodes.Success
             : ExitCodes.CentralPackagePolicyViolation;
@@ -282,12 +282,12 @@ internal static class RepositoryCommandExecutor
         foreach (var violation in result.Errors)
         {
             await Console.Error.WriteLineAsync(
-                $"[{violation.Code}] {violation.Message} ({violation.Path})");
+                $"[{violation.Code}] {violation.Message} ({violation.Path})".AsMemory(), cancellationToken);
         }
 
-        await Console.Out.WriteLineAsync(result.Success
+        await Console.Out.WriteLineAsync((result.Success
             ? "SP220_PACKAGE_PROJECTS_OK projects=3"
-            : $"SP220_PACKAGE_PROJECTS_FAILED code={ExitCodes.PackageProjectViolation} violations={result.Errors.Count}");
+            : $"SP220_PACKAGE_PROJECTS_FAILED code={ExitCodes.PackageProjectViolation} violations={result.Errors.Count}").AsMemory(), cancellationToken);
         return result.Success
             ? ExitCodes.Success
             : ExitCodes.PackageProjectViolation;
@@ -302,12 +302,12 @@ internal static class RepositoryCommandExecutor
             .ConfigureAwait(false);
         foreach (var error in result.Errors)
         {
-            await Console.Error.WriteLineAsync($"[{error}]");
+            await Console.Error.WriteLineAsync($"[{error}]".AsMemory(), cancellationToken);
         }
 
-        await Console.Out.WriteLineAsync(result.Success
+        await Console.Out.WriteLineAsync((result.Success
             ? "SP220_LOCK_FILES_OK"
-            : $"SP220_LOCK_FILES_FAILED code={ExitCodes.CentralPackagePolicyViolation} violations={result.Errors.Count}");
+            : $"SP220_LOCK_FILES_FAILED code={ExitCodes.CentralPackagePolicyViolation} violations={result.Errors.Count}").AsMemory(), cancellationToken);
         return result.Success
             ? ExitCodes.Success
             : ExitCodes.CentralPackagePolicyViolation;
@@ -323,12 +323,12 @@ internal static class RepositoryCommandExecutor
         foreach (var violation in result.Violations)
         {
             await Console.Error.WriteLineAsync(
-                $"[{violation.Code}] path={violation.Path} rule={violation.Rule}");
+                $"[{violation.Code}] path={violation.Path} rule={violation.Rule}".AsMemory(), cancellationToken);
         }
 
-        await Console.Out.WriteLineAsync(result.Success
+        await Console.Out.WriteLineAsync((result.Success
             ? "SP220_DOCS_OK"
-            : $"SP220_DOCS_FAILED code={ExitCodes.DocumentationViolation} violations={result.Violations.Count}");
+            : $"SP220_DOCS_FAILED code={ExitCodes.DocumentationViolation} violations={result.Violations.Count}").AsMemory(), cancellationToken);
         return result.Success ? ExitCodes.Success : ExitCodes.DocumentationViolation;
     }
 
@@ -393,7 +393,7 @@ internal static class RepositoryCommandExecutor
                 .ConfigureAwait(false);
         }
 
-        await Console.Out.WriteLineAsync("SP220_CANONICAL_JSON_OK");
+        await Console.Out.WriteLineAsync("SP220_CANONICAL_JSON_OK".AsMemory(), cancellationToken);
         return ExitCodes.Success;
     }
 
@@ -407,7 +407,7 @@ internal static class RepositoryCommandExecutor
         foreach (var violation in result.Violations)
         {
             await Console.Error.WriteLineAsync(
-                $"[{violation.Code}] package={violation.PackageId} representation={violation.Representation} dependency={violation.Dependency ?? "-"} rule={violation.Rule}");
+                $"[{violation.Code}] package={violation.PackageId} representation={violation.Representation} dependency={violation.Dependency ?? "-"} rule={violation.Rule}".AsMemory(), cancellationToken);
         }
 
         var graph = await new PackageGraphLoader()
@@ -418,9 +418,9 @@ internal static class RepositoryCommandExecutor
             .ConfigureAwait(false);
         var active = graph.Packages.Count(package => package.Lifecycle != PackageLifecycle.Planned);
         var planned = graph.Packages.Count - active;
-        await Console.Out.WriteLineAsync(result.Success
+        await Console.Out.WriteLineAsync((result.Success
             ? $"SP220_PACKAGE_GRAPH_OK packages={graph.Packages.Count} active={active} planned={planned} mode={options.Mode.ToString().ToLowerInvariant()}"
-            : $"SP220_PACKAGE_GRAPH_FAILED code={ExitCodes.PackageProjectViolation} violations={result.Violations.Count}");
+            : $"SP220_PACKAGE_GRAPH_FAILED code={ExitCodes.PackageProjectViolation} violations={result.Violations.Count}").AsMemory(), cancellationToken);
         return result.Success ? ExitCodes.Success : ExitCodes.PackageProjectViolation;
     }
 
@@ -434,12 +434,12 @@ internal static class RepositoryCommandExecutor
         foreach (var violation in result.Violations)
         {
             await Console.Error.WriteLineAsync(
-                $"[{violation.Code}] package={violation.PackageId} path={violation.Path ?? "-"} rule={violation.Rule}");
+                $"[{violation.Code}] package={violation.PackageId} path={violation.Path ?? "-"} rule={violation.Rule}".AsMemory(), cancellationToken);
         }
 
-        await Console.Out.WriteLineAsync(result.Success
+        await Console.Out.WriteLineAsync((result.Success
             ? $"SP220_PACKAGE_METADATA_OK packages={result.Packages} mode={result.Mode}"
-            : $"SP220_PACKAGE_METADATA_FAILED code={ExitCodes.PackedPackageViolation} violations={result.Violations.Count}");
+            : $"SP220_PACKAGE_METADATA_FAILED code={ExitCodes.PackedPackageViolation} violations={result.Violations.Count}").AsMemory(), cancellationToken);
         return result.Success ? ExitCodes.Success : ExitCodes.PackedPackageViolation;
     }
 
@@ -453,12 +453,12 @@ internal static class RepositoryCommandExecutor
         foreach (var violation in result.Violations)
         {
             await Console.Error.WriteLineAsync(
-                $"[{violation.Code}] type={violation.Type} rule={violation.Rule}");
+                $"[{violation.Code}] type={violation.Type} rule={violation.Rule}".AsMemory(), cancellationToken);
         }
 
-        await Console.Out.WriteLineAsync(result.Success
+        await Console.Out.WriteLineAsync((result.Success
             ? $"SP220_PACKAGE_OWNERSHIP_OK types={result.BaselineTypes} mode={options.Mode.ToString().ToLowerInvariant()}"
-            : $"SP220_PACKAGE_OWNERSHIP_FAILED code={ExitCodes.OwnershipViolation} violations={result.Violations.Count}");
+            : $"SP220_PACKAGE_OWNERSHIP_FAILED code={ExitCodes.OwnershipViolation} violations={result.Violations.Count}").AsMemory(), cancellationToken);
         return result.Success ? ExitCodes.Success : ExitCodes.OwnershipViolation;
     }
 
@@ -472,12 +472,12 @@ internal static class RepositoryCommandExecutor
         foreach (var violation in result.Violations)
         {
             await Console.Error.WriteLineAsync(
-                $"[{violation.Code}] package={violation.PackageId} path={violation.Path ?? "-"} rule={violation.Rule}");
+                $"[{violation.Code}] package={violation.PackageId} path={violation.Path ?? "-"} rule={violation.Rule}".AsMemory(), cancellationToken);
         }
 
-        await Console.Out.WriteLineAsync(result.Success
+        await Console.Out.WriteLineAsync((result.Success
             ? $"SP220_RELEASE_VERSION_OK version={result.PackageVersion} mode={options.Mode.ToString().ToLowerInvariant()}"
-            : $"SP220_RELEASE_VERSION_FAILED code={ExitCodes.ReleaseVersionMismatch} violations={result.Violations.Count}");
+            : $"SP220_RELEASE_VERSION_FAILED code={ExitCodes.ReleaseVersionMismatch} violations={result.Violations.Count}").AsMemory(), cancellationToken);
         return result.Success ? ExitCodes.Success : ExitCodes.ReleaseVersionMismatch;
     }
 
@@ -498,7 +498,7 @@ internal static class RepositoryCommandExecutor
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
             cancellationToken).ConfigureAwait(false);
         await Console.Out.WriteLineAsync(
-            $"SP220_RELEASE_NOTES_OK version={options.Version} path={Path.GetRelativePath(options.RepositoryRoot, options.OutputPath).Replace('\\', '/')}");
+            $"SP220_RELEASE_NOTES_OK version={options.Version} path={Path.GetRelativePath(options.RepositoryRoot, options.OutputPath).Replace('\\', '/')}".AsMemory(), cancellationToken);
         return ExitCodes.Success;
     }
 
@@ -511,11 +511,11 @@ internal static class RepositoryCommandExecutor
             .ConfigureAwait(false);
         foreach (var step in result.RequiredSteps)
         {
-            await Console.Out.WriteLineAsync($"NEXT {step}");
+            await Console.Out.WriteLineAsync($"NEXT {step}".AsMemory(), cancellationToken);
         }
 
         await Console.Out.WriteLineAsync(
-            $"SP220_SCAFFOLD_OK package={result.PackageId} kind={result.Kind} files={result.Files.Count} dryRun={result.DryRun.ToString().ToLowerInvariant()}");
+            $"SP220_SCAFFOLD_OK package={result.PackageId} kind={result.Kind} files={result.Files.Count} dryRun={result.DryRun.ToString().ToLowerInvariant()}".AsMemory(), cancellationToken);
         return ExitCodes.Success;
     }
 
@@ -529,7 +529,7 @@ internal static class RepositoryCommandExecutor
             cancellationToken).ConfigureAwait(false);
         foreach (var package in graph.Packages.Where(package => package.Lifecycle == options.Lifecycle))
         {
-            await Console.Out.WriteLineAsync(package.Id);
+            await Console.Out.WriteLineAsync(package.Id.AsMemory(), cancellationToken);
         }
 
         return ExitCodes.Success;
@@ -556,11 +556,11 @@ internal static class RepositoryCommandExecutor
         foreach (var result in results)
         {
             await Console.Out.WriteLineAsync(
-                $"SP220_CONSUMER_OK scenario={result.Scenario} durationMs={result.DurationMs} dependencies={result.ObservedSmartPipeDependencies.Count}");
+                $"SP220_CONSUMER_OK scenario={result.Scenario} durationMs={result.DurationMs} dependencies={result.ObservedSmartPipeDependencies.Count}".AsMemory(), cancellationToken);
         }
 
         await Console.Out.WriteLineAsync(
-            $"SP220_CONSUMERS_OK scenarios={results.Count} set={options.Set}");
+            $"SP220_CONSUMERS_OK scenarios={results.Count} set={options.Set}".AsMemory(), cancellationToken);
         return ExitCodes.Success;
     }
 
@@ -572,7 +572,7 @@ internal static class RepositoryCommandExecutor
             .ExecuteAsync(options, cancellationToken)
             .ConfigureAwait(false);
         await Console.Out.WriteLineAsync(
-            $"SP220_PACKAGES_OK packages={manifest.Packages.Count} version={manifest.Version} mode={manifest.Mode}");
+            $"SP220_PACKAGES_OK packages={manifest.Packages.Count} version={manifest.Version} mode={manifest.Mode}".AsMemory(), cancellationToken);
         return ExitCodes.Success;
     }
 

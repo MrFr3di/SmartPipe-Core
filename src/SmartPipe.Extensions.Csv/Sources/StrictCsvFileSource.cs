@@ -314,10 +314,9 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
     {
         while (true)
         {
-            cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                var hasRecord = await csv.ReadAsync().ConfigureAwait(false);
+                var hasRecord = await CsvRecordReader.ReadAsync(csv, cancellationToken).ConfigureAwait(false);
                 if (!hasRecord)
                     return new CsvReadResult(false, recordIndex);
                 recordIndex++;
