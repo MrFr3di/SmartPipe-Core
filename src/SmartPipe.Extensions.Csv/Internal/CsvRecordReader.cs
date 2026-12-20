@@ -10,10 +10,10 @@ internal static class CsvRecordReader
         var hasRecord = await ReadParserAsync(reader).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         return hasRecord;
-
-        // CsvHelper 33 exposes only ReadAsync(). The bounded reader carries the
-        // token through file I/O. Always join the parser before disposing it,
-        // including when it reads an already buffered append header.
-        static Task<bool> ReadParserAsync(CsvReader parser) => parser.ReadAsync();
     }
+
+    // CsvHelper 33 exposes only ReadAsync(). The bounded reader carries the
+    // token through file I/O. Always join the parser before disposing it,
+    // including when it reads an already buffered append header.
+    private static Task<bool> ReadParserAsync(CsvReader parser) => parser.ReadAsync();
 }
