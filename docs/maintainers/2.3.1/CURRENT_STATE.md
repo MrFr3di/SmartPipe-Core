@@ -1,6 +1,10 @@
 # SmartPipe 2.3.1 release gate
 
-Reviewed 2026-12-19. The owner authorized publication after successful main validation and dry run.
+Published 2026-12-20. [SmartPipe 2.3.1](https://github.com/MrFr3di/SmartPipe-Core/releases/tag/v2.3.1)
+is immutable at `8f38152c62ef4e489bc711775c1e32c7a116c843`.
+[Archived evidence](../../../evidence/2.3.1/index.json) records the package
+digests, job identifiers and original Actions ZIPs. Earlier checkpoints
+below describe decisions at the time of each review.
 
 - SP231-00 A–B. [Release evidence](evidence.md) for immutable
   [v2.3.0](https://github.com/MrFr3di/SmartPipe-Core/releases/tag/v2.3.0)
@@ -117,14 +121,24 @@ transport tests, provider replacement and a thirty-minute workload report.
 Integration commit `96b205fbaddb4254cd3cda64f2e1dee35d719714` passed
 CI run `50518279379` and rc.10 validation `50518295454`. All 40 archives
 matched the manifest. Locked consumers passed on Linux (63), Windows (63)
-and PostgreSQL (8). The dated changelog and documentation require fresh
-validation before promotion. Use the main SHA for both publication workflow
-dispatches and verify the dry-run evidence first.
+and PostgreSQL (8).
 
 ## Final validation follow-up
 
 The initial main dry run `50529405261` passed on the second attempt using
 the original producer artifact. A subsequent check against its Core package
 reproduced a stalled metrics update after a NaN sample. PR #225 supersedes
-that dry run. Validate the new main SHA before publishing. Retain the
-publishing archives according to the [handoff procedure](evidence.md).
+that dry run. The updated dry run `50606790325` passed. Publication run
+`50637706080` stopped before the first push on both attempts because the
+publisher lacked the pinned SDK. PR #226 added per-job SDK setup and a
+NuGet CLI check. The owner authorized a fresh cycle after confirming all
+20 package IDs and their symbols were absent and the tag did not exist.
+
+## Accepted release
+
+CI `50644225487`, dry run `50644272198` and publication `50647514852`
+used the same accepted SHA. The publishing run completed on attempt one.
+The three ZIPs passed SHA-256 and CRC checks. All 42 assets matched
+the producer bytes. All 20 NuGet payloads matched after excluding the
+repository signature. The public Core package completed the two-call NaN
+regression probe. The previous comparator stays unchanged in this receipt.

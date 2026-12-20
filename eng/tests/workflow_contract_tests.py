@@ -2353,6 +2353,7 @@ def verify_archived_release(version: str) -> None:
 
 def main() -> int:
     verify_archived_release("2.3.0")
+    verify_archived_release("2.3.1")
     documents = load_workflows()
     validate(documents)
     def artifact_consumer(docs):
