@@ -149,6 +149,16 @@ jobs:
         with:
           persist-credentials: false
 
+      # Each job starts on a fresh runner. The publisher uses dotnet nuget
+      # from the exact SDK in global.json, including on failed-job reruns.
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+
+      - name: Check NuGet CLI before acquiring credentials
+        run: dotnet nuget --version
+
       - name: Download validated packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

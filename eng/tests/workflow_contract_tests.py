@@ -1155,6 +1155,13 @@ def assert_downloaded_postgresql_contract(documents: dict[str, dict]) -> None:
     require(recovery_step.get("if") == "github.run_attempt > 1",
             "Recovery must be activated only by GitHub failed-job reruns, never by a new release input.")
     publication_steps = publication["steps"]
+    sdk_steps = [step for step in publication_steps
+                 if str(step.get("uses", "")).startswith("actions/setup-dotnet@")]
+    require(len(sdk_steps) == 1
+            and sdk_steps[0].get("with", {}).get("global-json-file") == "global.json"
+            and not sdk_steps[0].get("if") and not sdk_steps[0].get("continue-on-error")
+            and publication_steps.index(sdk_steps[0]) < publication_steps.index(recovery_step),
+            "Publisher must install the pinned SDK before recovery and NuGet login.")
     validation = named_step(publication_steps, "Validate downloaded package artifact")
     require(validation.get("run") == './eng/validate-package-artifact.ps1 -ArtifactRoot . -ExpectedVersion "$env:PACKAGE_VERSION" -GraphPath eng/package-graph.json -ExpectedMode release -ExpectedCommit (git rev-parse HEAD)'
             and validation.get("env", {}).get("PACKAGE_VERSION") == "${{ needs.version.outputs.package-version }}"
@@ -2370,6 +2377,10 @@ def main() -> int:
         (lambda d: named_step(artifact_consumer(d)["steps"], "Run PostgreSQL consumer scenarios").update({"run": "run-consumers --scenario postgresql-direct"}), "the complete PostgreSQL category"),
         (lambda d: d["reusable-postgresql-validation.yml"]["jobs"]["postgresql-integration"]["strategy"].update({"matrix": "18.6"}), "primary/compatibility"),
         (lambda d: d["reusable-release-validation.yml"]["jobs"]["build-test-pack"]["outputs"].update({"artifact-id": "123"}), "bind directly"),
+        (lambda d: d["publish-nuget.yml"]["jobs"]["publish"]["steps"].remove(
+            named_step(d["publish-nuget.yml"]["jobs"]["publish"]["steps"], "Setup .NET")), "install the pinned SDK"),
+        (lambda d: named_step(d["publish-nuget.yml"]["jobs"]["publish"]["steps"], "Setup .NET").update(
+            {"if": "github.run_attempt == 1"}), "install the pinned SDK"),
         (lambda d: named_step(d["publish-nuget.yml"]["jobs"]["publish"]["steps"], "Validate downloaded package artifact").update({"run": "echo skipped"}), "independently verify"),
         (lambda d: d["reusable-postgresql-validation.yml"].update({"permissions": {"id-token": "write"}}), "Only publisher"),
     ):
