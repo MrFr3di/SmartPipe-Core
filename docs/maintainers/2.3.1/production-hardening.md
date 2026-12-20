@@ -45,7 +45,7 @@ replacing the provider leaves the disposed exporter's history unchanged.
 ## Thirty-minute run
 
 The [samples](soak.csv) come from one Linux process using the packages from
-[rc.9 validation](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/50456015955)
+rc.9 validation run `50456015955`
 before the drain fixes. Run the built [system consumer](system-validation.md)
 with `--soak-minutes 30` and the disposable PostgreSQL connection. Default
 CI retains the short run. Each round executes W1 through W6.

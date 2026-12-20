@@ -1,6 +1,6 @@
 # SP231-04 · Streaming and data integrity
 
-Baseline `14f08ab` passed [CI](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/49213999174).
+Baseline `14f08ab` passed CI run `49213999174`.
 This checkpoint extends C09–C11. The only production change is cancellation
 between buffered JSON items. Package boundaries, channel policies, public API
 and persisted formats stay unchanged.
