@@ -4,9 +4,9 @@
     "net10.0": {
       "Dapper": {
         "type": "Direct",
-        "requested": "[2.1.89, )",
-        "resolved": "2.1.89",
-        "contentHash": "1VjFE664wnxvuhlgP8kS4PeFFF4jqD3VkbIHW6Zlc52zuibgcz5ICnIHcQXlTp6pURpPNGLV0ZpNe5x9KePJnA=="
+        "requested": "[2.1.100, )",
+        "resolved": "2.1.100",
+        "contentHash": "zKwgGfxkDIVLGU2WIsl57DwTgj17+fa5v0u2eiVMxU92GXN2fRIn2M8QMGtyGFrPSbVOYKgGFxAxEFL6CB9tTw=="
       },
       "FluentAssertions": {
         "type": "Direct",
@@ -366,7 +366,7 @@
         "type": "Project",
         "dependencies": {
           "CsvHelper": "[33.1.0, )",
-          "Dapper": "[2.1.89, )",
+          "Dapper": "[2.1.100, )",
           "Mapster": "[10.0.13, )",
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks": "[10.0.16, )",
@@ -409,7 +409,7 @@
       "smartpipe.extensions.dapper": {
         "type": "Project",
         "dependencies": {
-          "Dapper": "[2.1.89, )",
+          "Dapper": "[2.1.100, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "SmartPipe.Core": "[2.3.1, )"
         }
