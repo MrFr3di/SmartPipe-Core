@@ -64,9 +64,13 @@ reader never builds an unbounded list.
 NDJSON framing uses the internal bounded UTF-8 line reader shared with
 `SmartPipe.Extensions.Json` (`src/Shared/JsonFraming`). It handles LF, CRLF,
 blank lines, a final record with no newline, UTF-8 characters split across
-reads, and one-byte streams. It never uses `StreamReader.ReadLineAsync`. Raw
-records and payloads never appear in exceptions or logs. The readers take no
-logger, so `Skip` has no logging side effect.
+reads, and one-byte streams. It never uses `StreamReader.ReadLineAsync`. The readers take
+no logger. Skipping a record has no logging side effect. Parsing and custom
+converter exceptions can carry sensitive details. Redact them before export.
+
+The null policy applies to literal JSON `null` before conversion, including
+non-nullable values and converters with `HandleNull` enabled. A cancelled
+read stops further delivery of buffered items.
 
 ## Trimming and NativeAOT
 

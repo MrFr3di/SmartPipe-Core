@@ -5,6 +5,45 @@ Exact public signatures come from the source/XML documentation and the
 `PublicAPI.Shipped.txt` / `PublicAPI.Unshipped.txt` baselines validated by
 the repository.
 
+## Find the package and API for an application
+
+Use [packages.json](packages.json) from the same commit or tag as the
+application's packages. The files referenced by the catalog are relative to
+the repository root. Check the installed version in the application lock
+file. The repository version prefix can refer to an unpublished build.
+For an older release without a catalog, inspect the package XML documentation
+and public API manifests at that release tag.
+
+1. Match the task against `purpose`. Choose an active leaf package unless
+   the application needs the compatibility facade. `dependencies` contains
+   direct SmartPipe edges. References to provider libraries are in the
+   corresponding package project.
+2. Find an exact type in `entryPoints`. Read both `apiFiles` for the
+   signature and nullability. A namespace may differ from the package ID.
+   The packed reference assembly and its XML documentation are authoritative
+   for an installed version.
+3. Check `aotContract` against the [AOT guide](../aot-compatibility.md).
+   Follow the registered `example` and `exampleProject` for required
+   imports and generated metadata. `scenario` identifies that project in
+   `eng/consumer-scenarios.json`. The `exampleMode` describes how CI runs it.
+   An `expectedDiagnostic` such as IL2026 identifies a deliberately guarded
+   code path. Keep the warning visible and review its trimming requirements.
+4. Check [output consumption](../recipes/bounded-output.md), cancellation
+   and ownership before generating application code. Compile the application
+   against its actual target framework and package versions.
+
+For example, from a source checkout, a developer or coding agent can locate
+the HTTP JSON reader and its consumer with this query.
+
+```bash
+jq '.packages[] | select(.id == "SmartPipe.Extensions.Http.Json") |
+    {entryPoints, apiFiles, exampleProject, example, exampleMode, aotContract}' docs/reference/packages.json
+```
+
+The schema version is 1. `verify-docs` checks the catalog against the graph,
+API declarations and consumer scenarios. Only types declared in a package's
+own API manifests are listed as entry points.
+
 ## Core pipeline model
 
 The primary abstractions are:

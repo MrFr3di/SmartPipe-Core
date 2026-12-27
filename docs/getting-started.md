@@ -4,8 +4,8 @@ SmartPipe.Core has one runtime model: typed envelopes.
 
 ## Choose the integration package
 
-The commands below install the latest stable packages. To use the 2.3.0
-release specifically, add `--version 2.3.0` to each command. Keep all
+The commands below install the latest stable packages. To use the 2.3.1
+release specifically, add `--version 2.3.1` to each command. Keep all
 SmartPipe references on the same version.
 
 Install `SmartPipe.Core` for the runtime:
@@ -56,8 +56,8 @@ dotnet package add SmartPipe.Extensions
 `SmartPipe.Extensions` preserves retained 2.x facade identities and forwards
 moved types where compatibility is supported. It does not include the optional
 PostgreSQL package or the test-only Testing package. New applications should
-prefer leaf references. See the [2.3.0 release notes](releases/2.3.0.md) and
-[2.2.1 → 2.3.0 migration guide](migration/2.3.0-integration-packages.md).
+prefer leaf references. See the [2.3.1 release notes](releases/2.3.1.md) and
+[2.3.0 → 2.3.1 migration guide](migration/2.3.1-integration-packages.md).
 
 ```text
 IPipelineSource<TInput>
@@ -66,15 +66,30 @@ IPipelineSource<TInput>
   -> IPipelineSink<TOutput>
 ```
 
+## Work with the 2.4.0 development API
+
+Use matching 2.4.0 builds for all SmartPipe packages in the application.
+For short pipelines, [compose keyed delegates](transforms.md) and use
+[`ForEachAsync`](recipes/bounded-output.md#consume-results-with-automatic-cleanup)
+to read results while the pipeline runs. For a file picker, follow the
+[native stream example](recipes/native-streams.md). See the
+[API lookup guide](reference/api-overview.md) to match examples to your installed version.
+
 ## Delegate Pipeline
 
 ```csharp
-var run = PipelineBuilder
+await using var run = PipelineBuilder
     .From(PipelineSource.FromAsyncEnumerable(Enumerable.Range(1, 10).ToAsyncEnumerable()))
     .Transform(PipelineTransformer.FromFunc<int, string>(
         static (value, ct) => ValueTask.FromResult(value.ToString())))
     .To(PipelineSink.FromFunc<string>(
         static (value, ct) => ValueTask.CompletedTask));
+
+await foreach (var result in run.ReadResultsAsync())
+{
+    if (result.IsFailure)
+        Console.Error.WriteLine($"Failed item {result.TraceId}");
+}
 
 await run.Completion;
 ```

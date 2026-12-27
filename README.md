@@ -74,48 +74,92 @@ New applications should prefer the narrow leaf packages.
 
 ## Quick start
 
-### Run a typed pipeline
+### Filter and map a sequence
+
+The 2.4.0 development API below uses `SmartPipe.Extensions.Transforms`.
+For a Core-only example compatible with 2.3.1, see the next section.
 
 ```csharp
-var run = PipelineBuilder
-    .From(PipelineSource.FromAsyncEnumerable(items))
-    .Transform(PipelineTransformer.FromFunc<int, string>(
-        static (value, cancellationToken) =>
-            ValueTask.FromResult(value.ToString())))
-    .To(PipelineSink.FromFunc<string>(
-        static (value, cancellationToken) =>
-            ValueTask.CompletedTask));
+using SmartPipe.Core;
+using SmartPipe.Extensions.Transforms;
 
-await run.Completion;
+var pipeline = TransformPipeline.FromAsyncEnumerable(
+        new PipelineKey("even-squares"),
+        static () => Enumerable.Range(1, 6).ToAsyncEnumerable())
+    .Where(new("even"), static n => n % 2 == 0)
+    .Select(new("square"), static n => n * n)
+    .WithRuntimeOptions(new PipelineRuntimeOptions { OutputCapacity = 1 })
+    .Build();
+
+using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+var metrics = await pipeline.ForEachAsync((result, _) =>
+{
+    if (result.IsSuccess)
+        Console.WriteLine(result.Value);
+    else if (result.IsFailure)
+        Console.Error.WriteLine($"Failed item {result.TraceId}");
+    return ValueTask.CompletedTask;
+}, limit.Token);
+
+Console.WriteLine($"Filtered {metrics.ItemsFiltered}");
 ```
 
-For sink-backed pipelines, the default output policy is
-`SuppressSuccessWhenSinkAttached`: successful items are not also written to
-`PipelineRun<T>.Outputs` unless the caller explicitly selects `EmitAll`.
+This prints `4`, `16`, `36` and `Filtered 3`. `ForEachAsync` starts the
+run, drains emitted results sequentially, observes completion and releases
+the run. Use `ToDelegate` for a sink that receives successful payloads.
+The default sink policy suppresses success results, so a separate result
+handler can still receive failures and filtered items.
 
 ### Build a canonical reusable definition
 
+With no sink, read results while the pipeline runs. Waiting for completion
+first can block when the bounded output fills. This example doubles three
+values with room for just one pending result.
+
 ```csharp
-PipelineDefinition<int, string> definition = PipelineDefinitionBuilder
-    .From(
-        new PipelineKey("orders"),
-        PipelineComponent.RuntimeOwned<IPipelineSource<int>>(
-            static (_, _) =>
-                ValueTask.FromResult<IPipelineSource<int>>(new OrderSource())))
+using SmartPipe.Core;
+
+var key = new PipelineKey("consumer-core-direct");
+var definition = PipelineDefinitionBuilder
+    .From(key, PipelineComponent.RuntimeOwned<IPipelineSource<int>>(CreateSource))
     .Transform(
-        new PipelineStageKey("format"),
-        PipelineComponent.RuntimeOwned<IPipelineTransformer<int, string>>(
-            static (_, _) =>
-                ValueTask.FromResult<IPipelineTransformer<int, string>>(
-                    PipelineTransformer.FromFunc<int, string>(
-                        static (value, _) =>
-                            ValueTask.FromResult(value.ToString())))))
+        new PipelineStageKey("double"),
+        PipelineComponent.RuntimeOwned<IPipelineTransformer<int, int>>(CreateTransformer))
+    .WithRuntimeOptions(new PipelineRuntimeOptions { OutputCapacity = 1 })
     .Build();
 
-await using PipelineRun<string> run =
-    await definition.StartAsync(cancellationToken);
+using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+await using var run = await definition.StartAsync(deadline.Token);
+var values = new List<int>();
+await foreach (var result in run.ReadResultsAsync())
+{
+    if (!result.IsSuccess)
+        throw new InvalidOperationException($"Unexpected result {result.Kind}");
+
+    values.Add(result.Value);
+}
 
 await run.Completion;
+
+static ValueTask<IPipelineSource<int>> CreateSource(
+    PipelineActivationContext context,
+    CancellationToken cancellationToken) =>
+    ValueTask.FromResult<IPipelineSource<int>>(PipelineSource.FromAsyncEnumerable(Values()));
+
+static ValueTask<IPipelineTransformer<int, int>> CreateTransformer(
+    PipelineActivationContext context,
+    CancellationToken cancellationToken) =>
+    ValueTask.FromResult<IPipelineTransformer<int, int>>(
+        PipelineTransformer.FromFunc<int, int>(
+            static (value, _) => ValueTask.FromResult(value * 2)));
+
+static async IAsyncEnumerable<int> Values()
+{
+    yield return 1;
+    yield return 2;
+    yield return 3;
+    await Task.CompletedTask;
+}
 ```
 
 A definition is reusable only when its source, stages, and optional sink are
@@ -148,6 +192,10 @@ deterministic order and stopped in reverse order.
 | Goal | Package / API |
 | --- | --- |
 | Run an in-process typed pipeline | `SmartPipe.Core`, `PipelineBuilder`, `PipelineDefinitionBuilder` |
+| Check reader, channel and observer policies before opening a source | `PipelineDefinition.GetFlowWarnings` |
+| Bound a batch by count, size or duration | `SmartPipe.Extensions.Transforms`, `BatchAsync`, `BatchBySizeAsync` |
+| Import or export a forward-only stream | `FromCsvStream`, `FromJsonStream`, `ToCsvStream`, `ToNdjsonStream` |
+| Replay persisted NDJSON with generated metadata | `SmartPipe.Extensions.Json`, `FromJsonDeadLetterStream` |
 | Reuse a definition across runs | Per-run `PipelineComponent.RuntimeOwned` / `ScopeOwned` descriptors |
 | Register typed pipelines in DI | `SmartPipe.Extensions.DependencyInjection` |
 | Run pipelines under Generic Host | `SmartPipe.Extensions.Hosting` |
@@ -306,7 +354,7 @@ caller-owned.
 | DI / Hosting | optional leaf packages |
 | Persistence | application/integration responsibility; Core is not a durable queue |
 | Distributed coordination | out of scope |
-| Compatibility baseline | published 2.3.0 packages for 2.3.1, immutable 2.1.2 assets for historical facade checks |
+| Compatibility baseline | published 2.3.1 packages for 2.4.0, immutable 2.1.2 assets for historical facade checks |
 
 ## Repository map
 
@@ -329,19 +377,15 @@ SECURITY.md                  vulnerability reporting
 
 ### For coding agents
 
-Read the repository architecture, the nearest package README/specification, and
-the applicable governance/EPIC plan before changing compatibility-sensitive
-code. Package ownership, forwarding/removal records, consumer scenarios,
-lifecycle semantics, AOT claims, and exact-head evidence are contracts, not
-incidental implementation detail.
+Use the [package and API catalog](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/packages.json)
+from the same revision as the target application. It maps each package to
+its public entry points, signature files, NativeAOT contract and a tested
+consumer example. Match the application's installed version before using
+features shown on the development branch.
 
-Start with:
-
-- [Architecture](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/architecture.md)
+- [Selecting packages and checking API signatures](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/api-overview.md)
+- [Native app streams and cancellation](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/native-streams.md)
 - [Runtime contracts](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/runtime-contracts.md)
-- [2.3.0 candidate validation](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.3.0/release-acceptance.md)
-- [2.2 architecture plan](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.2.0/plans/architecture-plan.md)
-- [2.2 branch and review policy](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/governance/2.2.0-branch-and-review-policy.md)
 - [Package authoring](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/contributing/package-authoring.md)
 
 ## Building from source
@@ -374,6 +418,8 @@ Start with the [documentation index](https://github.com/MrFr3di/SmartPipe-Core/b
 - [Architecture](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/architecture.md)
 - [Package reference](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/packages.md)
 - [AOT and trimming](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/aot-compatibility.md)
+- [2.4.0 development notes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.4.0.md)
+- [2.3.1 → 2.4.0 migration](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.4.0-integration-packages.md)
 - [2.3.1 release notes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.3.1.md)
 - [2.3.0 → 2.3.1 migration](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.1-integration-packages.md)
 - [2.3.0 release notes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.3.0.md)

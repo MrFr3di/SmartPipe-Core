@@ -13,6 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\PooledRecordBuffer.cs" Link="PooledRecordBuffer.cs" />
     <ProjectReference Include="..\SmartPipe.Core\SmartPipe.Core.csproj" />
   </ItemGroup>
 

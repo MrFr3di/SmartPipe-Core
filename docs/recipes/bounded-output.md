@@ -12,9 +12,73 @@ through their own dispatcher).
 
 Default `OutputPolicy` is `SuppressSuccessWhenSinkAttached`.
 
-This is the safe default for sink-backed pipelines because successful outputs are not written to `PipelineRun<T>.Outputs` unless the caller explicitly opts into `EmitAll`.
+With a sink, this default suppresses successful writes. Failures, filtered
+items and skipped items can still block a run without a reader. For a sink
+with no output reader, use [the sink-only policy](#sink-only-pipeline).
 
 Use `EmitAll` only when the caller actively consumes `PipelineRun<T>.Outputs`.
+
+## Inspect a definition before starting
+
+`definition.EffectiveOutputCapacity` includes the automatic channel capacity.
+`definition.EmitsOutput(PipelineResultKind.Failure)` checks the configured
+policy before channel drops. `definition.CanBlockOnOutput` indicates that
+at least one result kind can fill a channel configured to wait. It cannot
+detect whether a consumer is attached. Lossy modes can still emit results
+when this property is false. These checks do not activate any components.
+
+### Check the intended reader before activation
+
+Call `GetFlowWarnings` on a typed definition. Pass `true` only if a reader
+will consume results **while the run is active**. Reading after waiting for
+completion can leave a writer blocked. For a service that only waits for
+completion, check the configuration before opening any connections.
+
+```csharp
+var warnings = definition.GetFlowWarnings(willReadOutputs: false);
+foreach (var warning in warnings)
+    Console.Error.WriteLine($"{warning.Code} {warning.Message}");
+
+if (warnings.Any(w => w.Code == "SPF001"))
+    throw new InvalidOperationException("This service requires a concurrent output reader.");
+```
+
+| Stable code | Risk | Action |
+|---|---|---|
+| `SPF001` | Emission is enabled, the channel waits when full and no concurrent reader is planned. | Drain results during the run. For sink-only work, explicitly suppress all outputs if appropriate. |
+| `SPF002` | With multiple workers, a full input channel can discard items before processing. | Set `InputFullMode` to `BoundedChannelFullMode.Wait` for backpressure. |
+| `SPF003` | A full output channel can discard results even after a successful sink write. | Use `Wait` with a reader. Check `OutputItemsDropped` before reconciling missing results. |
+| `SPF004` | No sink is attached and the output policy suppresses successes. | If successes are needed, attach a sink or emit successes. |
+| `SPF005` | A best-effort observer queue can drop events, even when a Wait timeout expires. | Use buffered reliable delivery for flush-on-completion requirements. |
+| `SPF006` | The global Ignore setting overrides a critical observer or explicit fault policy. | Select `UseRegistrationPolicy` to honor each registration. |
+
+`UsesInputChannel` is false with a single worker. This path reads directly
+from the source, so configuring input drops has no effect on delivery.
+
+Use codes for automated checks. The explanatory text can change. Warnings are
+advisory and contain no application values. The check cannot observe actual
+readers, predict the number of items or guarantee delivery. Policy suppression
+and channel drops are separate decisions.
+
+## Consume results with automatic cleanup
+
+```csharp
+var metrics = await definition.ForEachAsync(async (result, token) =>
+{
+    if (result.IsSuccess)
+        await SaveAsync(result.Value, token);
+    else if (result.IsFailure)
+        Console.Error.WriteLine($"Failed item {result.TraceId}");
+}, cancellationToken);
+```
+
+This owns one run and calls the handler sequentially in channel order.
+Parallel stages may finish out of input order. The handler receives the
+caller token. It must cooperate with cancellation. A slow handler can
+stall a Wait channel or cause drops with a drop mode. An exception in
+the handler aborts pending work and is reported first if shutdown also
+fails. For explicit drain, abort, envelope metadata or per-run services,
+keep a `PipelineRun` and consume it directly.
 
 ## Consume Outputs While The Run Is Active
 
@@ -24,32 +88,26 @@ reads the output stream, the pipeline can block after a sink write succeeds and
 before the next item reaches the sink.
 
 ```csharp
-var run = PipelineBuilder
+await using var run = PipelineBuilder
     .From(source)
     .Transform(parseStage)
     .WithRuntimeOptions(new PipelineRuntimeOptions
     {
+        OutputPolicy = PipelineOutputPolicy.EmitAll,
         OutputCapacity = 256,
         OutputFullMode = BoundedChannelFullMode.Wait,
     })
     .To(sink);
 
-var consumeOutputs = Task.Run(async () =>
+await foreach (var output in run.Outputs.ReadAllAsync())
 {
-    await foreach (var output in run.Outputs.ReadAllAsync())
-    {
-        if (!output.Result)
-        {
-            LogFailure(output.Result.Error);
-            continue;
-        }
-
+    if (output.Result.IsFailure)
+        LogFailure(output.Result.Error);
+    else if (output.Result.IsSuccess)
         Use(output.Envelope);
-    }
-});
+}
 
 await run.Completion;
-await consumeOutputs;
 ```
 
 ## Output Consumer Pipeline
@@ -58,14 +116,14 @@ For a pipeline where the caller owns the output stream, keep automatic capacity
 or configure a capacity explicitly:
 
 ```csharp
-var run = PipelineBuilder
+await using var run = PipelineBuilder
     .From(source)
     .Transform(parseStage)
     .Run();
 
 await foreach (var output in run.Outputs.ReadAllAsync())
 {
-    if (output.Result)
+    if (output.Result.IsSuccess)
         Use(output.Envelope);
 }
 
@@ -76,46 +134,43 @@ In automatic mode, this output-only run uses bounded output backpressure.
 
 ## Sink-Only Pipeline
 
-For a pipeline that only needs the sink side effect, suppress unread success
-outputs:
+When the sink is the only destination and you intentionally discard **all**
+item results, including failures, choose this policy explicitly. Handle
+item failures through your stage policy or an observer. Run-level faults
+still propagate through completion.
 
 ```csharp
-var run = PipelineBuilder
+await using var run = PipelineBuilder
     .From(source)
     .Transform(parseStage)
     .WithRuntimeOptions(new PipelineRuntimeOptions
     {
-        OutputPolicy = PipelineOutputPolicy.SuppressSuccessWhenSinkAttached,
+        OutputPolicy = PipelineOutputPolicy.SuppressAllWhenSinkAttached,
     })
     .To(sink);
 
 await run.Completion;
 ```
 
-The default `OutputCapacity = null` still uses bounded output capacity. The
-sink-only path stays non-blocking by suppressing unread success outputs.
-
-If a sink-attached pipeline needs failure outputs while ignoring success
-outputs, choose an output policy that matches how much the caller actually
-reads:
+The default suppresses only successes. With a sink, failures, filtered and
+skipped results can still fill the channel. To handle just the failures,
+use the following pattern.
 
 ```csharp
-var run = PipelineBuilder
+await using var run = PipelineBuilder
     .From(source)
     .Transform(parseStage)
     .WithRuntimeOptions(new PipelineRuntimeOptions
     {
-        OutputCapacity = 256,
-        OutputFullMode = BoundedChannelFullMode.Wait,
-        OutputPolicy = PipelineOutputPolicy.SuppressSuccessWhenSinkAttached,
+        OutputPolicy = PipelineOutputPolicy.EmitFailuresOnlyWhenSinkAttached,
     })
     .To(sink);
 
+await foreach (var result in run.ReadResultsAsync())
+    LogFailure(result.Error);
+
 await run.Completion;
 ```
-
-This keeps success outputs from blocking later sink writes while preserving
-terminal failure outputs for a reader if one is attached.
 
 ## Slow Output Reader
 
@@ -124,7 +179,7 @@ the output reader is slow and `OutputFullMode = Wait`, the run can wait after a
 sink write succeeds and before processing the next item:
 
 ```csharp
-var run = PipelineBuilder
+await using var run = PipelineBuilder
     .From(source)
     .Transform(parseStage)
     .WithRuntimeOptions(new PipelineRuntimeOptions
@@ -144,8 +199,7 @@ await run.Completion;
 ```
 
 Use this mode when output retention/backpressure is intentional. For a
-side-effect-only sink pipeline, prefer
-`SuppressSuccessWhenSinkAttached`.
+sink-only pipeline without a reader, see the [sink-only policy](#sink-only-pipeline).
 
 If a lossy `OutputFullMode` is selected, dropped output results increment
 `smartpipe.output.items.dropped` and emit a best-effort `OutputDroppedEvent`.

@@ -17,12 +17,12 @@ internal sealed class LineageTrail : IReadOnlyList<LineageEntry>
 {
     private const int InitialCapacity = 4;
 
-    private readonly Buffer _buffer;
+    private readonly LineageEntry[] _items;
     private readonly int _count;
 
-    private LineageTrail(Buffer buffer, int count)
+    private LineageTrail(LineageEntry[] items, int count)
     {
-        _buffer = buffer;
+        _items = items;
         _count = count;
     }
 
@@ -35,7 +35,7 @@ internal sealed class LineageTrail : IReadOnlyList<LineageEntry>
             if ((uint)index >= (uint)_count)
                 throw new ArgumentOutOfRangeException(nameof(index));
 
-            return _buffer.Items[index];
+            return _items[index];
         }
     }
 
@@ -53,37 +53,27 @@ internal sealed class LineageTrail : IReadOnlyList<LineageEntry>
             items[index] = current[index];
 
         items[count] = next;
-        return new LineageTrail(new Buffer(items, count + 1), count + 1);
+        return new LineageTrail(items, count + 1);
     }
 
     public IEnumerator<LineageEntry> GetEnumerator()
     {
-        var items = _buffer.Items;
         for (var index = 0; index < _count; index++)
-            yield return items[index];
+            yield return _items[index];
     }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     private LineageTrail Append(LineageEntry next)
     {
-        var buffer = _buffer;
-        if (_count < buffer.Items.Length
-            && Interlocked.CompareExchange(ref buffer.Used, _count + 1, _count) == _count)
-        {
-            buffer.Items[_count] = next;
-            return new LineageTrail(buffer, _count + 1);
-        }
+        // A published entry is never null. Claiming the next slot also publishes the entry
+        // atomically, so a branch from this same prefix must take a private copy.
+        if (_count < _items.Length && Interlocked.CompareExchange(ref _items[_count], next, null) is null)
+            return new LineageTrail(_items, _count + 1);
 
         var items = new LineageEntry[Math.Max(InitialCapacity, _count * 2)];
-        Array.Copy(buffer.Items, items, _count);
+        Array.Copy(_items, items, _count);
         items[_count] = next;
-        return new LineageTrail(new Buffer(items, _count + 1), _count + 1);
-    }
-
-    private sealed class Buffer(LineageEntry[] items, int used)
-    {
-        public readonly LineageEntry[] Items = items;
-        public int Used = used;
+        return new LineageTrail(items, _count + 1);
     }
 }

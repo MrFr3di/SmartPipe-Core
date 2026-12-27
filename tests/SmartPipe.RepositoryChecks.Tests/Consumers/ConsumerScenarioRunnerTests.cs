@@ -157,12 +157,31 @@ public sealed class ConsumerScenarioRunnerTests
             Category = category,
             Mode = ConsumerMode.BuildAndRun,
             TemplatePath = string.Empty,
+            BaselineVersion = null,
             PackageIds = [],
             ExpectedSmartPipeDependencies = [],
             ForbiddenDependencies = [],
             Timeout = TimeSpan.FromSeconds(1),
             RunSecondLockedRestore = false,
         };
+    }
+
+    [Fact]
+    public async Task ExternalPackageSourceMapping_ScopesGeneratedDirectoriesToCheckout()
+    {
+        using var fixture = new RepositoryTestDirectory();
+        const string checkout = "artifacts/checkout";
+        fixture.Write($"{checkout}/Directory.Packages.props", "<Project />");
+        fixture.Write($"{checkout}/src/Example/packages.lock.json",
+            """{"dependencies":{"net10.0":{"Real.Dependency":{},"SmartPipe.Core":{}}}}""");
+        foreach (var directory in new[] { "OBJ", "Bin", "artifacts", "Fixtures", ".nuget", ".git" })
+            fixture.Write($"{checkout}/nested/{directory}/old/packages.lock.json", "ignored generated file");
+
+        var ids = await ConsumerScenarioRunner.ReadExternalPackageIdsAsync(
+            Path.Combine(fixture.Path, checkout), TestContext.Current.CancellationToken);
+
+        Assert.Contains("Real.Dependency", ids);
+        Assert.DoesNotContain("SmartPipe.Core", ids);
     }
 
     [Fact]

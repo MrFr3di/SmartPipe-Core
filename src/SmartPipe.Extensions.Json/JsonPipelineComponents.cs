@@ -12,6 +12,32 @@ namespace SmartPipe.Extensions.Json;
 /// <summary>Creates runtime-owned JSON pipeline components.</summary>
 public static class JsonPipelineComponents
 {
+    /// <summary>Reads an explicitly framed JSON stream without seeking.</summary>
+    /// <remarks>Each enumeration calls the factory once and owns the returned readable stream.
+    /// Return a fresh stream positioned at the first byte. Auto detection requires a seekable file.</remarks>
+    public static PipelineComponent<IPipelineSource<T>> StreamSource<T>(
+        Func<CancellationToken, ValueTask<Stream>> openStream,
+        JsonTypeInfo<T> itemTypeInfo,
+        JsonTypeInfo<List<T>> batchTypeInfo,
+        JsonFileSourceOptions options,
+        ILoggerFactory? loggerFactory = null)
+    {
+        ArgumentNullException.ThrowIfNull(openStream);
+        var validatedOptions = JsonInputOptionsValidator.Validate(options, loggerFactory is not null);
+        if (validatedOptions.Format == JsonFileFormat.Auto)
+            throw new ArgumentException("Specify Array, Ndjson or BatchJsonLines for stream input.", nameof(options));
+
+        var metadata = JsonMetadataSnapshot.ForFile(itemTypeInfo, batchTypeInfo, validatedOptions.MaxDepth);
+        return PipelineComponent.RuntimeOwned<IPipelineSource<T>>(
+            (_, _) => ValueTask.FromResult<IPipelineSource<T>>(
+                new JsonFileSource<T>(
+                    openStream,
+                    metadata.Item,
+                    metadata.Batch,
+                    validatedOptions,
+                    loggerFactory?.CreateLogger<JsonFileSource<T>>())));
+    }
+
     /// <summary>Creates a lazy, per-run JSON file source component.</summary>
     public static PipelineComponent<IPipelineSource<T>> FileSource<T>(
         string path,
@@ -32,6 +58,18 @@ public static class JsonPipelineComponents
                     metadata.Batch,
                     validatedOptions,
                     loggerFactory?.CreateLogger<JsonFileSource<T>>())));
+    }
+
+    /// <summary>Writes one compact UTF-8 JSON value per line to a fresh owned stream.</summary>
+    /// <remarks>Each record is flushed before success. A failed write may leave partial output.</remarks>
+    public static PipelineComponent<IPipelineSink<T>> NdjsonStreamSink<T>(
+        Func<CancellationToken, ValueTask<Stream>> openStream,
+        JsonTypeInfo<T> itemTypeInfo)
+    {
+        ArgumentNullException.ThrowIfNull(openStream);
+        var metadata = JsonMetadataSnapshot.ForValue(itemTypeInfo);
+        return PipelineComponent.RuntimeOwned<IPipelineSink<T>>(
+            (_, _) => ValueTask.FromResult<IPipelineSink<T>>(new NdjsonStreamSink<T>(openStream, metadata)));
     }
 
     /// <summary>Creates a lazy, per-run JSON file sink component.</summary>
@@ -65,6 +103,27 @@ public static class JsonPipelineComponents
         return PipelineComponent.RuntimeOwned<IPipelineTransformer<TInput, TOutput>>(
             (_, _) => ValueTask.FromResult<IPipelineTransformer<TInput, TOutput>>(
                 new JsonTransform<TInput, TOutput>(inputMetadata, outputMetadata)));
+    }
+
+    /// <summary>Replays dead-letter envelopes from an owned, forward-only NDJSON stream.</summary>
+    /// <remarks>Return a fresh readable input per enumeration. Specify <see cref="JsonFileFormat.Ndjson"/>.
+    /// The replay source restores the original correlation, metadata and failure time.
+    /// It disposes the stream on completion, failure, cancellation or early exit.</remarks>
+    public static PipelineComponent<IPipelineSource<T>> DeadLetterStreamSource<T>(
+        Func<CancellationToken, ValueTask<Stream>> openStream,
+        JsonTypeInfo<DeadLetterEnvelope<T>> envelopeTypeInfo,
+        DeadLetterSourceOptions options,
+        ILoggerFactory? loggerFactory = null)
+    {
+        ArgumentNullException.ThrowIfNull(openStream);
+        var validatedOptions = JsonInputOptionsValidator.Validate(options, loggerFactory is not null);
+        if (validatedOptions.Format != JsonFileFormat.Ndjson)
+            throw new ArgumentException("Specify Ndjson for dead-letter stream replay.", nameof(options));
+        var metadata = JsonMetadataSnapshot.ForDeadLetterEnvelope(envelopeTypeInfo, validatedOptions.MaxDepth);
+        return PipelineComponent.RuntimeOwned<IPipelineSource<T>>(
+            (_, _) => ValueTask.FromResult<IPipelineSource<T>>(
+                new DeadLetterSource<T>(openStream, metadata, validatedOptions,
+                    loggerFactory?.CreateLogger<DeadLetterSource<T>>())));
     }
 
     /// <summary>Creates a lazy, per-run dead-letter JSON source component.</summary>

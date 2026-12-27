@@ -236,7 +236,7 @@ internal sealed class DapperQuerySource<T> : IPipelineSource<T>
 
     private static void DisposeOwnedDapperReader(DbDataReader reader)
     {
-        // Dapper 2.1.89's wrapped reader owns the command it executed. Its synchronous disposal
+        // Dapper's wrapped reader owns the command it executed. Its synchronous disposal
         // releases both the reader and command; keep this path until upstream async disposal
         // provides the same ownership semantics.
         reader.Dispose();

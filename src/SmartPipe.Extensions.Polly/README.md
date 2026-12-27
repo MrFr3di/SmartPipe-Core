@@ -14,7 +14,7 @@ dotnet package add SmartPipe.Extensions.Polly
 ## Package graph
 
 `SmartPipe.Extensions.Polly` depends only on `SmartPipe.Core` and `Polly.Core`
-(8.8.0). It does not reference `Polly.Extensions`, `Polly.RateLimiting`,
+(8.9.1). It does not reference `Polly.Extensions`, `Polly.RateLimiting`,
 `Microsoft.Extensions.Resilience`, dependency injection, Hosting, HTTP, or the
 `SmartPipe.Extensions` bundle. Applications that want a pipeline registry,
 telemetry, or rate limiting add those Polly packages themselves.

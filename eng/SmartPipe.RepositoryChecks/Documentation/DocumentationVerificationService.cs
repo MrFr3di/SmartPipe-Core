@@ -78,7 +78,10 @@ internal sealed class DocumentationVerificationService
             .LoadAsync(root, "eng/package-graph.json", cancellationToken)
             .ConfigureAwait(false);
 
-        return await VerifyAsync(root, graph, cancellationToken).ConfigureAwait(false);
+        var result = await VerifyAsync(root, graph, cancellationToken).ConfigureAwait(false);
+        var violations = result.Violations.ToList();
+        await PackageCatalogVerifier.VerifyAsync(root, graph, violations, cancellationToken).ConfigureAwait(false);
+        return new(violations);
     }
 
     internal static async Task<DocumentationVerificationResult> VerifyAsync(
@@ -931,7 +934,7 @@ internal sealed class DocumentationVerificationService
         return $"| `{package.Id}` | {Lifecycle(package.Lifecycle)} | {package.PublishOrder} | `{AotContract(package.AotContract)}` | {dependencyText} |";
     }
 
-    private static string PackageReadmePath(PackageNode package)
+    internal static string PackageReadmePath(PackageNode package)
     {
         if (package.Id.Equals("SmartPipe.Core", StringComparison.Ordinal))
         {
@@ -943,7 +946,7 @@ internal sealed class DocumentationVerificationService
         return Path.Combine(projectDirectory, "README.md").Replace('\\', '/');
     }
 
-    private static string Lifecycle(PackageLifecycle lifecycle) => lifecycle switch
+    internal static string Lifecycle(PackageLifecycle lifecycle) => lifecycle switch
     {
         PackageLifecycle.Active => "active",
         PackageLifecycle.Planned => "planned",
@@ -951,7 +954,7 @@ internal sealed class DocumentationVerificationService
         _ => throw new ArgumentOutOfRangeException(nameof(lifecycle), lifecycle, null),
     };
 
-    private static string AotContract(PackageAotContract contract) => contract switch
+    internal static string AotContract(PackageAotContract contract) => contract switch
     {
         PackageAotContract.Full => "full",
         PackageAotContract.FullJsonTypeInfo => "full-json-type-info",

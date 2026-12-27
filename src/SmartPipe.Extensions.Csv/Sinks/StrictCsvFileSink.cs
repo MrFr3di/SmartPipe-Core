@@ -20,6 +20,8 @@ internal sealed class StrictCsvFileSink<T> : IPipelineSink<T>
     private readonly CsvMapRegistration<T> _map;
     private readonly CancellationToken _activationCancellationToken;
     private readonly Func<FileMode, Stream>? _streamFactory;
+    private readonly Func<CancellationToken, ValueTask<Stream>>? _openStream;
+    private bool _writeFailed;
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly object _disposeSync = new();
 
@@ -40,13 +42,15 @@ internal sealed class StrictCsvFileSink<T> : IPipelineSink<T>
         CsvSinkOptionsSnapshot options,
         CsvMapRegistration<T> map,
         CancellationToken activationCancellationToken,
-        Func<FileMode, Stream>? streamFactory = null)
+        Func<FileMode, Stream>? streamFactory = null,
+        Func<CancellationToken, ValueTask<Stream>>? openStream = null)
     {
         _path = path;
         _options = options;
         _map = map;
         _activationCancellationToken = activationCancellationToken;
         _streamFactory = streamFactory;
+        _openStream = openStream;
     }
 
     public async ValueTask InitializeAsync(CancellationToken ct = default)
@@ -90,6 +94,8 @@ internal sealed class StrictCsvFileSink<T> : IPipelineSink<T>
         try
         {
             ThrowIfNotActive();
+            if (_writeFailed)
+                throw new InvalidOperationException("The previous CSV write may have left a partial record.");
             if (!_initialized || _stream is null || _recordWriter is null || _csv is null || _encoder is null)
                 throw new InvalidOperationException("Sink is not initialized. Call InitializeAsync before writing.");
 
@@ -145,6 +151,20 @@ internal sealed class StrictCsvFileSink<T> : IPipelineSink<T>
 
     private async Task InitializeCoreAsync(CancellationToken cancellationToken)
     {
+        if (_openStream is not null)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _stream = await _openStream(cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("The CSV stream factory returned null.");
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!_stream.CanWrite)
+                throw new NotSupportedException("CSV output requires a writable stream.");
+
+            InitializeWriter();
+            await WriteInitialRecordsAsync(true, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         var mode = _options.OpenMode == CsvFileOpenMode.Create
             ? FileMode.Create
             : FileMode.OpenOrCreate;
@@ -175,14 +195,7 @@ internal sealed class StrictCsvFileSink<T> : IPipelineSink<T>
             throw new InvalidDataException("CSV append destination encoding does not match the configured encoding.");
         }
 
-        _recordWriter = new CsvBoundedRecordTextWriter(
-            _options.MaxRecordSizeCharacters,
-            _options.Encoding,
-            _options.NewLine);
-        _csv = new CsvWriter(_recordWriter, CreateConfiguration(), leaveOpen: true);
-        _map.Register(_csv.Context);
-        _encoder = _options.Encoding.GetEncoder();
-        _newLineBytes = EncodeText(_options.NewLine);
+        InitializeWriter();
 
         var contentLength = stream.Length - probe.ContentOffset;
         if (_options.OpenMode == CsvFileOpenMode.Append && contentLength > 0)
@@ -199,7 +212,25 @@ internal sealed class StrictCsvFileSink<T> : IPipelineSink<T>
         }
 
         stream.Position = probe.ContentOffset;
-        var preamble = _options.EmitByteOrderMark && probe.ContentOffset == 0
+        await WriteInitialRecordsAsync(probe.ContentOffset == 0, cancellationToken).ConfigureAwait(false);
+        stream.Position = stream.Length;
+    }
+
+    private void InitializeWriter()
+    {
+        _recordWriter = new CsvBoundedRecordTextWriter(
+            _options.MaxRecordSizeCharacters,
+            _options.Encoding,
+            _options.NewLine);
+        _csv = new CsvWriter(_recordWriter, CreateConfiguration(), leaveOpen: true);
+        _map.Register(_csv.Context);
+        _encoder = _options.Encoding.GetEncoder();
+        _newLineBytes = EncodeText(_options.NewLine);
+    }
+
+    private async ValueTask WriteInitialRecordsAsync(bool includePreamble, CancellationToken cancellationToken)
+    {
+        var preamble = _options.EmitByteOrderMark && includePreamble
             ? CsvStrictEncoding.GetPreamble(_options.Encoding)
             : Array.Empty<byte>();
         if (_options.HasHeaderRecord && _options.WriteHeaderWhenFileIsEmpty)
@@ -211,8 +242,6 @@ internal sealed class StrictCsvFileSink<T> : IPipelineSink<T>
         {
             await CommitRecordAsync(Array.Empty<byte>(), preamble, shouldFlush: true, cancellationToken).ConfigureAwait(false);
         }
-
-        stream.Position = stream.Length;
     }
 
     private async ValueTask<byte[]> BuildHeaderAsync(CancellationToken cancellationToken)
@@ -365,8 +394,8 @@ internal sealed class StrictCsvFileSink<T> : IPipelineSink<T>
         CancellationToken cancellationToken)
     {
         var stream = _stream!;
-        var checkpointLength = stream.Length;
-        var checkpointPosition = stream.Position;
+        var checkpointLength = _openStream is null ? stream.Length : 0;
+        var checkpointPosition = _openStream is null ? stream.Position : 0;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -380,6 +409,12 @@ internal sealed class StrictCsvFileSink<T> : IPipelineSink<T>
         }
         catch (Exception primary)
         {
+            if (_openStream is not null)
+            {
+                _writeFailed = true;
+                throw;
+            }
+
             try
             {
                 stream.SetLength(checkpointLength);
@@ -480,7 +515,7 @@ internal sealed class StrictCsvFileSink<T> : IPipelineSink<T>
             acquired = true;
             try
             {
-                if (_stream is not null)
+                if (_stream is not null && !_writeFailed)
                     await _stream.FlushAsync(CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception exception)

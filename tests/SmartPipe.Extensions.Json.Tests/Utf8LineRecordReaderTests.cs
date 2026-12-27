@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using SmartPipe.Shared.JsonFraming;
 
@@ -5,6 +6,163 @@ namespace SmartPipe.Extensions.Tests;
 
 public sealed class Utf8LineRecordReaderTests
 {
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(7)]
+    [InlineData(8191)]
+    [InlineData(8192)]
+    public async Task RawBytes_AgreeWithPhysicalLineModelAcrossReads(int chunk)
+    {
+        var random = new Random(240);
+        byte[] alphabet = [0xEF, 0xBB, 0xBF, 0xFF, 0, 9, 10, 13, 32, 32, 32, 48, 65];
+        var noise = Enumerable.Range(0, 1024).Select(_ => alphabet[random.Next(alphabet.Length)]).ToArray();
+        byte[][] prefixes = [[], [0xEF], [0xEF, 0xBB], [0xEF, 0xBB, 0xBF]];
+        foreach (var prefix in prefixes)
+        {
+            byte[] data = [.. prefix, .. " \t\r\n\r\r\n \uFEFF \n\uFEFF0\n"u8, .. noise, .. "\n0\r"u8];
+            foreach (var limit in new[] { 1, 2, 3, 5, 23, 1024 })
+            {
+                await using var stream = new ChunkedReadStream(data, chunk);
+                var records = await ReadAllAsync(stream, limit);
+                AssertEquivalent(ReferenceLines(data, limit), records);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4093)]
+    [InlineData(8192)]
+    public async Task LargeRecords_KeepExactLimitAndTrimOnlyAfterCountingRawBytes(int chunk)
+    {
+        const int limit = 65537;
+        var payload = new string('x', limit - 5);
+        var data = Encoding.UTF8.GetBytes(
+            $"\uFEFF {payload}\t\r\n{new string(' ', limit + 1)}\n" +
+            $"{payload}    \r\r\n{payload}      \n1\n{payload}     \r");
+        await using var stream = new ChunkedReadStream(data, chunk);
+        AssertEquivalent(ReferenceLines(data, limit), await ReadAllAsync(stream, limit));
+    }
+
+    [Fact]
+    public async Task SplitInput_ReleasesStagingBeforePublishingEachOwnedRecord()
+    {
+        var pool = new TrackingPool();
+        using var stream = new ChunkedReadStream("one\n1234567\r\ntwo\n"u8.ToArray(), 1);
+        await using var reader = Utf8LineRecordReader.ReadAsync(
+            stream, 6, TestContext.Current.CancellationToken, null, pool).GetAsyncEnumerator();
+        Assert.True(await reader.MoveNextAsync());
+        var first = reader.Current.Bytes;
+        Assert.Empty(pool.Outstanding);
+        Assert.True(await reader.MoveNextAsync());
+        Assert.True(reader.Current.TooLarge);
+        Assert.Empty(pool.Outstanding);
+        Assert.True(await reader.MoveNextAsync());
+        Assert.Empty(pool.Outstanding);
+        Assert.Equal("two"u8.ToArray(), reader.Current.Bytes);
+        Assert.Equal("one"u8.ToArray(), first);
+        Assert.True(pool.RentCount > 0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PartialInput_ReturnsAllBlocksOnEarlyRejectionOrReadFailure(bool oversized)
+    {
+        var pool = new TrackingPool();
+        using var stream = new FailingReadStream();
+        await using var reader = Utf8LineRecordReader.ReadAsync(stream, oversized ? 9000 : 24000,
+            TestContext.Current.CancellationToken, () => new InvalidDataException(), pool).GetAsyncEnumerator();
+        if (oversized)
+            await Assert.ThrowsAsync<InvalidDataException>(() => reader.MoveNextAsync().AsTask());
+        else
+            await Assert.ThrowsAsync<IOException>(() => reader.MoveNextAsync().AsTask());
+        Assert.True(pool.RentCount > 0);
+        Assert.Empty(pool.Outstanding);
+    }
+
+    private sealed class FailingReadStream() : MemoryStream(Encoding.UTF8.GetBytes(new string('t', 20000)))
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            Position == Length
+                ? ValueTask.FromException<int>(new IOException("reader failed"))
+                : base.ReadAsync(buffer, cancellationToken);
+    }
+
+    private sealed class TrackingPool : ArrayPool<byte>
+    {
+        public HashSet<byte[]> Outstanding { get; } = [];
+        public int RentCount { get; private set; }
+
+        public override byte[] Rent(int minimumLength)
+        {
+            var result = new byte[minimumLength + 1];
+            RentCount++;
+            Assert.True(Outstanding.Add(result));
+            return result;
+        }
+
+        public override void Return(byte[] array, bool clearArray = false)
+        {
+            Assert.True(Outstanding.Remove(array));
+            Assert.False(array.AsSpan().ContainsAnyExcept((byte)0));
+        }
+    }
+
+    [Fact]
+    public async Task CancellationDuringRead_PreventsReturningEvenTheFirstBufferedRecord()
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var stream = new CancelOnReadStream(cts);
+        await using var enumerator = Utf8LineRecordReader.ReadAsync(stream, 4, cts.Token).GetAsyncEnumerator();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => enumerator.MoveNextAsync().AsTask());
+    }
+
+    private static List<Utf8LineRecord> ReferenceLines(byte[] data, int limit)
+    {
+        // Model the physical lines without using the framing implementation or a decoder.
+        var expected = new List<Utf8LineRecord>();
+        var first = 0;
+        for (var i = 0; i <= data.Length; i++)
+        {
+            if (i < data.Length && data[i] != 10)
+                continue;
+            var end = i < data.Length && i > first && data[i - 1] == 13 ? i - 1 : i;
+            var tooLarge = end - first > limit;
+            var start = first == 0 && data.AsSpan(0, end).StartsWith("\uFEFF"u8) ? 3 : first;
+            while (start < end && data[start] is 9 or 13 or 32)
+                start++;
+            while (end > start && data[end - 1] is 9 or 13 or 32)
+                end--;
+            if (start != end)
+                expected.Add(new Utf8LineRecord(tooLarge ? [] : data[start..end], tooLarge));
+            first = i + 1;
+        }
+        return expected;
+    }
+
+    private static void AssertEquivalent(IReadOnlyList<Utf8LineRecord> expected, IReadOnlyList<Utf8LineRecord> actual)
+    {
+        Assert.Equal(expected.Count, actual.Count);
+        for (var i = 0; i < expected.Count; i++)
+        {
+            Assert.Equal(expected[i].TooLarge, actual[i].TooLarge);
+            Assert.Equal(expected[i].Bytes, actual[i].Bytes);
+        }
+    }
+
+    private sealed class CancelOnReadStream(CancellationTokenSource cts) : MemoryStream("0\n"u8.ToArray())
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var count = Read(buffer.Span);
+            cts.Cancel();
+            return ValueTask.FromResult(count);
+        }
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(7)]

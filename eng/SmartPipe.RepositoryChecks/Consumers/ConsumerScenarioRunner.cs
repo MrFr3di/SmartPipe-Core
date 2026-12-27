@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.IO.Enumeration;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -67,7 +68,8 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
         IReadOnlyList<ConsumerScenario> candidates,
         RunConsumersOptions options) =>
         candidates
-            .Where(scenario => scenario.Set == options.Set
+            .Where(scenario => scenario.Set == "current"
+                && (options.Set == "current" || (options.Set == "net11" && scenario.AlsoRunOnNet11))
                 && (options.Category is null || scenario.Category == options.Category)
                 && (options.ExcludeCategory is null || scenario.Category != options.ExcludeCategory)
                 && (options.Scenario is null || scenario.Id == options.Scenario))
@@ -83,12 +85,18 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
     {
         var started = Stopwatch.StartNew();
         var runId = Guid.NewGuid().ToString("N")[..8];
-        var relativeWorkspace = $"artifacts/consumers/{scenario.Id}/{runId}";
+        var net11 = options.Set == "net11";
+        var framework = net11 ? "net11.0" : "net10.0";
+        var workspaces = net11 ? "artifacts/consumers/net11" : "artifacts/consumers";
+        var relativeWorkspace = $"{workspaces}/{scenario.Id}/{runId}";
         var workspace = Path.GetFullPath(relativeWorkspace, options.RepositoryRoot);
         EnsureContained(Path.GetFullPath(options.RepositoryRoot), workspace);
         var source = Path.Combine(workspace, "source");
         var logs = Path.Combine(workspace, "logs");
         Directory.CreateDirectory(source); Directory.CreateDirectory(logs);
+        // SDK resolution starts in the process working directory. Scope the second pin to this application.
+        if (net11)
+            File.Copy(Path.Combine(options.RepositoryRoot, "eng/compatibility/net11/global.json"), Path.Combine(workspace, "global.json"));
         var project = CopyTemplateDirectory(options.RepositoryRoot, scenario.TemplatePath, source);
         var events = new List<ConsumerCommandEvent>();
         var feed = options.PackageDirectory;
@@ -113,6 +121,7 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
         var packages = Path.Combine(workspace, "packages");
         var rid = RuntimeIdentifier();
         var restore = new List<string> { "restore", project, "--configfile", config, "--packages", packages, "--use-lock-file", "--force-evaluate" };
+        if (net11) restore.Add($"-p:TargetFramework={framework}");
         if (scenario.Mode is ConsumerMode.PublishTrimmed or ConsumerMode.PublishNativeAot) { restore.Add("-r"); restore.Add(rid); }
         if (scenario.Mode == ConsumerMode.PublishNativeAot) restore.Add("-p:PublishAot=true");
         if (scenario.ExpectedPublishDiagnostic is { } restoreExpectation)
@@ -141,13 +150,15 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
         }
         else
         {
-            await RunRequiredAsync("dotnet", ["build", project, "-c", "Release", "--no-restore"], source, logs, options.RepositoryRoot, scenario.Timeout, events, ct).ConfigureAwait(false);
-            outputDirectory = Path.Combine(source, "bin", "Release", "net10.0");
+            var build = new List<string> { "build", project, "-c", "Release", "--no-restore" };
+            if (net11) build.Add($"-p:TargetFramework={framework}");
+            await RunRequiredAsync("dotnet", build, source, logs, options.RepositoryRoot, scenario.Timeout, events, ct).ConfigureAwait(false);
+            outputDirectory = Path.Combine(source, "bin", "Release", framework);
         }
 
         var assets = Path.Combine(source, "obj", "project.assets.json");
         if (!File.Exists(assets)) throw new ConsumerScenarioException("SPCONS011", $"Scenario '{scenario.Id}' did not produce project.assets.json.");
-        var observed = await InspectDependenciesAsync(assets, scenario, ct).ConfigureAwait(false);
+        var observed = await InspectDependenciesAsync(assets, scenario, framework, ct).ConfigureAwait(false);
         IReadOnlyList<string> replacementPackageIds = scenario.PackageIds;
         if (scenario.Mode == ConsumerMode.BinaryCompatibility)
         {
@@ -367,10 +378,13 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
             prefix + suffix);
     }
 
-    private static async Task<IReadOnlyList<string>> InspectDependenciesAsync(string assetsPath, ConsumerScenario scenario, CancellationToken ct)
+    private static async Task<IReadOnlyList<string>> InspectDependenciesAsync(string assetsPath, ConsumerScenario scenario, string framework, CancellationToken ct)
     {
         await using var stream = File.OpenRead(assetsPath);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+        var targets = document.RootElement.GetProperty("project").GetProperty("frameworks");
+        if (targets.GetPropertyCount() != 1 || !targets.TryGetProperty(framework, out _))
+            throw new ConsumerScenarioException("SPCONS015", $"Scenario '{scenario.Id}' did not restore exclusively for {framework}.");
         var libraries = document.RootElement.GetProperty("libraries").EnumerateObject().Select(x => x.Name.Split('/')[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var actualSmartPipe = libraries.Where(x => x.StartsWith(SmartPipePackagePrefix, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x, StringComparer.Ordinal).ToArray();
         var expectedSmartPipe = scenario.ExpectedSmartPipeDependencies.OrderBy(x => x, StringComparer.Ordinal).ToArray();
@@ -492,18 +506,27 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
 
     private static IEnumerable<string> EnumerateExternalPackageLockFiles(string repositoryRoot)
     {
-        return Directory
-            .EnumerateFiles(repositoryRoot, "packages.lock.json", SearchOption.AllDirectories)
-            .Where(static lockPath => !IsGeneratedOrFixturePath(lockPath));
-    }
-
-    private static bool IsGeneratedOrFixturePath(string lockPath)
-    {
-        var normalized = lockPath.Replace('\\', '/');
-        return normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
-            || normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
-            || normalized.Contains("/artifacts/", StringComparison.OrdinalIgnoreCase)
-            || normalized.Contains("/Fixtures/", StringComparison.OrdinalIgnoreCase);
+        // Prune generated trees before descending. A parent of the checkout can itself be named "artifacts".
+        return new FileSystemEnumerable<string>(
+            repositoryRoot,
+            static (ref FileSystemEntry entry) => entry.ToFullPath(),
+            new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                IgnoreInaccessible = false,
+            })
+        {
+            ShouldIncludePredicate = static (ref FileSystemEntry entry) =>
+                !entry.IsDirectory && entry.FileName.Equals("packages.lock.json", StringComparison.OrdinalIgnoreCase),
+            ShouldRecursePredicate = static (ref FileSystemEntry entry) =>
+                !entry.FileName.Equals("bin", StringComparison.OrdinalIgnoreCase)
+                && !entry.FileName.Equals("obj", StringComparison.OrdinalIgnoreCase)
+                && !entry.FileName.Equals("artifacts", StringComparison.OrdinalIgnoreCase)
+                && !entry.FileName.Equals("Fixtures", StringComparison.OrdinalIgnoreCase)
+                && !entry.FileName.Equals(".nuget", StringComparison.OrdinalIgnoreCase)
+                && !entry.FileName.Equals(".git", StringComparison.OrdinalIgnoreCase),
+        };
     }
 
     private static async Task AddExternalPackageIdsFromLockAsync(

@@ -72,6 +72,26 @@ public sealed class ConsumerScenarioSchemaTests
     }
 
     [Fact]
+    public async Task Net11Applications_ReuseManagedTemplatesAndPreserveFullCurrentSet()
+    {
+        var root = RepositoryRoot();
+        var graph = await new PackageGraphLoader().LoadAsync(root, "eng/package-graph.json", TestContext.Current.CancellationToken);
+        var document = await new ConsumerScenarioLoader().LoadAsync(root, "eng/consumer-scenarios.json", graph, TestContext.Current.CancellationToken);
+        var options = new RunConsumersOptions(root, "net11", "packages", "2.4.0-rc.1", "eng/consumer-scenarios.json");
+        var applications = ConsumerScenarioRunner.SelectScenarios(document.Scenarios, options);
+        Assert.Equal(
+            ["core-direct", "csv-direct", "extensions-meta", "http-json-direct", "json-direct", "testing-direct"],
+            applications.Select(s => s.Id).Order(StringComparer.Ordinal));
+        Assert.All(applications, s =>
+        {
+            Assert.Equal(ConsumerMode.BuildAndRun, s.Mode);
+            Assert.True(s.RunSecondLockedRestore);
+        });
+        Assert.Empty(ConsumerScenarioRunner.SelectScenarios(document.Scenarios, options with { Scenario = "core-nativeaot" }));
+        Assert.Equal(document.Scenarios, ConsumerScenarioRunner.SelectScenarios(document.Scenarios, options with { Set = "current" }));
+    }
+
+    [Fact]
     public async Task CurrentManifest_HasExpectedStrictScenarios()
     {
         var root = RepositoryRoot();
@@ -114,7 +134,10 @@ public sealed class ConsumerScenarioSchemaTests
     [InlineData("large-timeout", "SPCONS007")]
     [InlineData("shell-command", "SPCONS001")]
     [InlineData("unknown-mode", "SPCONS001")]
+    [InlineData("net11-native", "SPCONS004")]
+    [InlineData("net11-unlocked", "SPCONS004")]
     [InlineData("baseline-missing", "SPCONS008")]
+    [InlineData("baseline-property-omitted", "SPCONS001")]
     [InlineData("required-present", "SPCONS003")]
     [InlineData("required-missing", "SPCONS001")]
     public async Task Loader_RejectsSecurityAndSemanticMutations(string mutation, string code)
@@ -132,7 +155,11 @@ public sealed class ConsumerScenarioSchemaTests
             "large-timeout" => json.Replace("00:01:00", "00:31:00", StringComparison.Ordinal),
             "shell-command" => json.Replace("\"set\": \"current\"", "\"set\": \"current\", \"command\": \"cmd /c evil\"", StringComparison.Ordinal),
             "unknown-mode" => json.Replace("build-and-run", "shell", StringComparison.Ordinal),
+            "net11-native" => json.Replace("\"set\": \"current\"", "\"set\": \"current\", \"alsoRunOnNet11\": true", StringComparison.Ordinal)
+                .Replace("build-and-run", "publish-native-aot", StringComparison.Ordinal),
+            "net11-unlocked" => json.Replace("\"runSecondLockedRestore\": true", "\"runSecondLockedRestore\": false, \"alsoRunOnNet11\": true", StringComparison.Ordinal),
             "baseline-missing" => json.Replace("build-and-run", "binary-compatibility", StringComparison.Ordinal),
+            "baseline-property-omitted" => json.Replace("\"baselineVersion\": null,", string.Empty, StringComparison.Ordinal),
             "required-present" => json.Replace("\"requiredAtRelease\": []", "\"requiredAtRelease\": [\"fixture\"]", StringComparison.Ordinal),
             "required-missing" => json.Replace("  \"requiredAtRelease\": [],\n", string.Empty, StringComparison.Ordinal),
             _ => throw new ArgumentOutOfRangeException(nameof(mutation)),

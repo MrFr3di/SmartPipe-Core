@@ -59,6 +59,7 @@ public sealed class FacadeSurfaceContractTests
             ActivationEpic = "existing",
             ScaffoldKind = null,
             PublishOrder = order,
+            BaselineVersion = null,
             AotContract = PackageAotContract.Full,
             CurrentDependencies = policy,
             ReleaseDependencies = policy,

@@ -153,6 +153,21 @@ public sealed class RuntimeHardeningTests
         fromArray.Select(entry => entry.StageId).Should().Equal("a", "b", "c");
     }
 
+    [Fact]
+    public void LineageTrail_RepeatedEntryReferencesCannotReclaimAnAlreadyPublishedSlot()
+    {
+        var entry = Entry("shared");
+        var prefix = LineageTrail.Append([], entry);
+        var left = LineageTrail.Append(prefix, entry);
+        var right = LineageTrail.Append(prefix, entry);
+        var leftChild = LineageTrail.Append(left, Entry("left"));
+        var rightChild = LineageTrail.Append(right, Entry("right"));
+        Assert.Equal(["shared", "shared", "left"], leftChild.Select(item => item.StageId));
+        Assert.Equal(["shared", "shared", "right"], rightChild.Select(item => item.StageId));
+        Assert.Same(entry, Assert.Single(prefix));
+        Assert.Throws<ArgumentNullException>(() => LineageTrail.Append(prefix, null!));
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(3)]

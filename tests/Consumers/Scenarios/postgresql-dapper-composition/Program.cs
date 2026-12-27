@@ -2,6 +2,7 @@ using Npgsql;
 using NpgsqlTypes;
 using SmartPipe.Core;
 using SmartPipe.Extensions.Dapper;
+using SmartPipe.Extensions.Transforms;
 using SmartPipe.Extensions.PostgreSql;
 using SmartPipe.Consumer.PostgreSql;
 
@@ -71,6 +72,8 @@ try
             await ConsumerSql.CountAsync(application, $"SELECT count(*) FROM {Schema}.sink_rows") == 2,
             "The Dapper sink did not commit the rows for the application connection to observe.");
 
+        await StreamingBatches.VerifyAsync(dataSource, application, Schema);
+
         // A deferred constraint lets every INSERT succeed before COMMIT fails.
         // Sequence increments survive rollback and expose retries even when no rows remain.
         await ConsumerSql.ExecuteAsync(application, $"""
@@ -80,8 +83,9 @@ try
                 execution bigint DEFAULT nextval('{Schema}.executions')
             );
             """);
-        var deferred = BatchDefinitions
-            .FromBatches<int>(new PipelineKey("postgresql-dapper-deferred"), [[1, 2], [3, 3], [4]])
+        var deferred = TransformPipeline.FromAsyncEnumerable(
+                new PipelineKey("postgresql-dapper-deferred"),
+                static () => new[] { 1, 2, 3, 3, 4 }.ToAsyncEnumerable().BatchAsync(2))
             .WithRuntimeOptions(new PipelineRuntimeOptions { OutputPolicy = PipelineOutputPolicy.EmitAll })
             .ToBatchCommand(
                 dataSource,

@@ -45,6 +45,20 @@ internal sealed class SharedAsyncDisposeState
             ExceptionDispatchInfo.Capture(failure).Throw();
     }
 
+    // Called from finally. A lone read error is already propagating, or is about
+    // to be considered by the record policy. A cleanup error must escape either way.
+    public static async ValueTask DisposeAfterReadAsync(IAsyncDisposable resource, Exception? primaryFailure)
+    {
+        try
+        {
+            await resource.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception cleanup) when (primaryFailure is not null)
+        {
+            throw new AggregateException("Reading and resource cleanup both failed.", primaryFailure, cleanup);
+        }
+    }
+
     private static async Task RunAsync(TaskCompletionSource completion, Func<Task> disposeCore)
     {
         try

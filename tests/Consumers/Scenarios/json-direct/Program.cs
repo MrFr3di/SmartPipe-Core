@@ -1,4 +1,6 @@
 using JsonDirectConsumer;
+using Microsoft.Extensions.Logging.Abstractions;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using SmartPipe.Core;
 using SmartPipe.Extensions;
@@ -43,6 +45,96 @@ finally
     File.Delete(outputPath);
 }
 
+var destination = new MemoryStream();
+var streamDefinition = JsonPipelineDefinitionBuilder.FromJsonStream(
+    new PipelineKey("json-stream"),
+    static _ => ValueTask.FromResult<Stream>(new MemoryStream("{\"Value\":42}\n"u8.ToArray())),
+    ConsumerJsonContext.Default.ConsumerModel,
+    ConsumerJsonContext.Default.ListConsumerModel,
+    new JsonFileSourceOptions { Format = JsonFileFormat.Ndjson })
+    .WithRuntimeOptions(new PipelineRuntimeOptions { OutputPolicy = PipelineOutputPolicy.EmitAll })
+    .ToNdjsonStream(_ => ValueTask.FromResult<Stream>(destination), ConsumerJsonContext.Default.ConsumerModel);
+
+await using var streamRun = await streamDefinition.StartAsync();
+var count = 0;
+await foreach (var result in streamRun.ReadResultsAsync())
+{
+    if (!result.IsSuccess || result.Value?.Value != 42) return 1;
+    count++;
+}
+
+await streamRun.Completion;
+if (destination.CanWrite || !destination.ToArray().AsSpan().SequenceEqual("{\"Value\":42}\n"u8)) return 1;
+if (count != 1) return 1;
+
+// An invalid record must not become a default value. A real zero must survive.
+var recovery = JsonPipelineDefinitionBuilder.FromJsonStream(
+    new PipelineKey("json-recovery"),
+    static _ => ValueTask.FromResult<Stream>(new MemoryStream("1\ninvalid\n0\n2\n"u8.ToArray())),
+    ConsumerJsonContext.Default.Int32,
+    ConsumerJsonContext.Default.ListInt32,
+    new JsonFileSourceOptions
+    {
+        Format = JsonFileFormat.Ndjson,
+        InvalidRecordBehavior = InvalidJsonRecordBehavior.SkipAndLog,
+    },
+    NullLoggerFactory.Instance).Build();
+
+await using var replay = await recovery.StartAsync();
+var recovered = new List<int>();
+await foreach (var result in replay.ReadResultsAsync())
+{
+    if (!result.IsSuccess) return 1;
+    recovered.Add(result.Value);
+}
+await replay.Completion;
+if (!recovered.SequenceEqual([1, 0, 2])) return 1;
+
+// Exercise the actual persisted envelope and replay metadata with reflection disabled.
+var failed = new DeadLetterEnvelope<ConsumerModel>
+{
+    SchemaVersion = 1,
+    PipelineId = "import",
+    RunId = "original-run",
+    TraceId = 901,
+    StageId = "store",
+    StageName = "store",
+    OriginalPayload = new ConsumerModel(42),
+    Metadata = MetadataBag.Empty.Set("partition", "batch-7"),
+    Error = new SmartPipeError("not stored", ErrorType.Permanent),
+    Attempt = 2,
+    FailedAtUtc = DateTimeOffset.UnixEpoch,
+};
+var envelopeInfo = ConsumerJsonContext.Default.DeadLetterEnvelopeConsumerModel;
+var bytes = JsonSerializer.SerializeToUtf8Bytes(failed, envelopeInfo);
+var deadLetters = JsonPipelineDefinitionBuilder.FromJsonDeadLetterStream(
+    new PipelineKey("json-dead-letter-stream"),
+    _ => ValueTask.FromResult<Stream>(new MemoryStream(bytes, writable: false)),
+    envelopeInfo,
+    new DeadLetterSourceOptions { Format = JsonFileFormat.Ndjson }).Build();
+await using var replayRun = await deadLetters.StartAsync();
+var replayed = 0;
+await foreach (var result in replayRun.ReadResultsAsync())
+{
+    if (!result.IsSuccess || result.Value?.Value != 42 || result.TraceId != 901) return 1;
+    replayed++;
+}
+await replayRun.Completion;
+if (replayed != 1) return 1;
+
+var picked = new MemoryStream("{\"Value\":7}\n{\"Value\":9}"u8.ToArray());
+var sum = 0;
+using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+var imported = await StreamImport.ReadAsync(
+    _ => ValueTask.FromResult<Stream>(picked),
+    (row, token) =>
+    {
+        token.ThrowIfCancellationRequested();
+        sum += row.Value;
+        return ValueTask.CompletedTask;
+    }, timeout.Token);
+if (sum != 16 || imported.ItemsProcessed != 2 || picked.CanRead) return 1;
+
 Console.WriteLine("CONSUMER_OK json-direct");
 return 0;
 
@@ -50,7 +142,10 @@ namespace JsonDirectConsumer
 {
     internal sealed record ConsumerModel(int Value);
 
+    [JsonSerializable(typeof(int))]
+    [JsonSerializable(typeof(List<int>))]
     [JsonSerializable(typeof(ConsumerModel))]
     [JsonSerializable(typeof(List<ConsumerModel>))]
+    [JsonSerializable(typeof(DeadLetterEnvelope<ConsumerModel>))]
     internal sealed partial class ConsumerJsonContext : JsonSerializerContext;
 }

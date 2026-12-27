@@ -58,3 +58,12 @@ SmartPipe.Core.TimedAttemptAdmissionOptions
 SmartPipe.Core.TimedAttemptAdmissionOptions.MaxOutstandingAttempts.get -> int
 SmartPipe.Core.TimedAttemptAdmissionOptions.Mode.get -> SmartPipe.Core.TimedAttemptAdmissionMode
 SmartPipe.Core.TimedAttemptAdmissionOptions.TimedAttemptAdmissionOptions(int maxOutstandingAttempts, SmartPipe.Core.TimedAttemptAdmissionMode mode) -> void
+SmartPipe.Core.PipelineDefinition<TInput, TOutput>.EffectiveOutputCapacity.get -> int
+SmartPipe.Core.PipelineDefinition<TInput, TOutput>.CanBlockOnOutput.get -> bool
+SmartPipe.Core.PipelineDefinition<TInput, TOutput>.EmitsOutput(SmartPipe.Core.PipelineResultKind kind) -> bool
+SmartPipe.Core.PipelineDefinition<TInput, TOutput>.GetFlowWarnings(bool willReadOutputs) -> System.Collections.Generic.IReadOnlyList<SmartPipe.Core.PipelineFlowWarning!>!
+SmartPipe.Core.PipelineFlowWarning
+SmartPipe.Core.PipelineFlowWarning.Code.get -> string!
+SmartPipe.Core.PipelineFlowWarning.Message.get -> string!
+SmartPipe.Core.PipelineDefinition<TInput, TOutput>.ForEachAsync(System.Func<SmartPipe.Core.PipelineResult<TOutput>, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! onResult, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<SmartPipe.Core.SmartPipeMetricsSnapshot!>!
+SmartPipe.Core.PipelineDefinition<TInput, TOutput>.UsesInputChannel.get -> bool

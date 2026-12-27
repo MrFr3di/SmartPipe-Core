@@ -1587,9 +1587,11 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
     {
         var started = _clock.GetTimestamp();
         object current = NormalizeEnvelope(sourceEnvelope);
-        foreach (var stage in _spec.Stages)
+        // The activated stage list is fixed for this run. Indexing avoids allocating
+        // an interface enumerator for each envelope and retaining it across awaits.
+        for (var index = 0; index < _spec.Stages.Count; index++)
         {
-            var stageResult = await _stageExecutor.ExecuteAsync(stage, current, ct)
+            var stageResult = await _stageExecutor.ExecuteAsync(_spec.Stages[index], current, ct)
                 .ConfigureAwait(false);
             if (stageResult.StopProcessing)
                 return new EnvelopeProcessingOutcome(stageResult.FailureAction, stageResult.Failed);
@@ -1598,17 +1600,10 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         }
 
         var outputEnvelope = (ProcessingEnvelope<TOutput>)current;
-        var result = PipelineResult<TOutput>.Success(
-            outputEnvelope.Payload,
-            outputEnvelope.TraceId
-        );
+        if (_sinkExecutor.HasSink)
+            await _sinkExecutor.WriteAsync(outputEnvelope, ct).ConfigureAwait(false);
 
-        await _sinkExecutor.WriteAsync(outputEnvelope, ct).ConfigureAwait(false);
-
-        if (_outputEmitter.ShouldEmit(PipelineResultKind.Success))
-            await _outputEmitter
-                .WriteAsync(new PipelineOutput<TOutput>(outputEnvelope, result), ct)
-                .ConfigureAwait(false);
+        await _outputEmitter.WriteSuccessAsync(outputEnvelope, ct).ConfigureAwait(false);
 
         var elapsed = _clock.GetElapsedTime(started, _clock.GetTimestamp());
         _metrics.RecordProcessed(Math.Max(0, elapsed.TotalMilliseconds));

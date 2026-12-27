@@ -6,7 +6,7 @@ internal static class CsvStrictEncoding
 {
     private const int MaximumBomLength = 4;
 
-    internal readonly record struct ProbeResult(Encoding Encoding, int ContentOffset);
+    internal readonly record struct ProbeResult(Encoding Encoding, int ContentOffset, ReadOnlyMemory<byte> Remaining);
 
     public static async ValueTask<StreamReader> OpenReaderAsync(
         string path,
@@ -38,6 +38,41 @@ internal static class CsvStrictEncoding
         catch
         {
             await stream.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    internal static async ValueTask<TextReader> OpenStreamReaderAsync(
+        Func<CancellationToken, ValueTask<Stream>> openStream,
+        CsvSourceOptionsSnapshot options,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var stream = await openStream(cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("The CSV stream factory returned null.");
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!stream.CanRead)
+                throw new NotSupportedException("CSV input requires a readable stream.");
+
+            var probe = await ProbeAsync(stream, options.Encoding,
+                options.DetectEncodingFromByteOrderMarks, cancellationToken).ConfigureAwait(false);
+            return new StreamReader(
+                probe.Remaining.IsEmpty ? stream : new PrefixStream(probe.Remaining, stream),
+                probe.Encoding, detectEncodingFromByteOrderMarks: false, bufferSize: options.BufferSize);
+        }
+        catch (Exception primary)
+        {
+            try
+            {
+                await stream.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception cleanup)
+            {
+                throw new AggregateException(primary, cleanup);
+            }
+
             throw;
         }
     }
@@ -80,7 +115,7 @@ internal static class CsvStrictEncoding
             1,
             1);
         var (encoding, contentOffset) = SelectEncoding(prefix, count, options);
-        return new ProbeResult(encoding, contentOffset);
+        return new ProbeResult(encoding, contentOffset, prefix.AsMemory(contentOffset, count - contentOffset));
     }
 
     internal static byte[] GetPreamble(Encoding encoding)

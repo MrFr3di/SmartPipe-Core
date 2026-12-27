@@ -60,13 +60,13 @@ jobs:
       package-version: ${{ steps.version.outputs.package-version }}
 
     steps:
-    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
         fetch-depth: 0
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         global-json-file: global.json
         cache: true
@@ -280,6 +280,19 @@ jobs:
     - name: Run current consumers
       shell: pwsh
       run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- run-consumers --set current --exclude-category postgresql --package-directory "$env:PACKAGE_DIRECTORY" --package-version "$env:PACKAGE_VERSION"
+
+    - name: Setup .NET 11 consumer SDK
+      if: inputs.validation-mode == 'release'
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: eng/compatibility/net11/global.json
+        # The repository SDK step already owns the NuGet cache.
+        cache: false
+
+    - name: Run .NET 11 managed consumers
+      if: inputs.validation-mode == 'release'
+      shell: pwsh
+      run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- run-consumers --set net11 --package-directory "$env:PACKAGE_DIRECTORY" --package-version "$env:PACKAGE_VERSION"
 
     - name: Core correctness regressions
       run: dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj --no-build -c Release --filter-query /[Category=CorrectnessRegression] --minimum-expected-tests 1
@@ -511,12 +524,12 @@ jobs:
     runs-on: ${{ fromJSON(inputs.runner-labels) }}
 
     steps:
-    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         global-json-file: global.json
         cache: true

@@ -1,5 +1,11 @@
 # AOT And Trimming Compatibility
 
+For a forward-only file picker, see the [native stream recipe](recipes/native-streams.md).
+The `json-direct` consumer uses source-generated metadata for stream ingestion,
+NDJSON export and dead-letter replay. The `transforms-direct` consumer exercises
+count, time and size limits and a delegate sink. User callbacks and platform
+libraries must meet their own trimming and native-code requirements.
+
 SmartPipe.Core typed runtime APIs are designed to be explicit and reflection
 light. Reflection-based extension helpers are annotated when they are not safe
 for trimming or NativeAOT.
@@ -119,6 +125,17 @@ Channels, reflection-free Transforms rules, and the safe Logging options path ar
 trim and NativeAOT consumer-tested. `ValidationTransform<T>.TransformAsync` and
 `ToFilter` are explicitly `RequiresUnreferencedCode`; use
 `RuleValidationTransform<T>` instead when publishing trimmed or NativeAOT code.
+
+The [Core NativeAOT consumer](https://github.com/MrFr3di/SmartPipe-Core/blob/main/tests/Consumers/Scenarios/core-nativeaot/Program.cs)
+checks [flow warnings](recipes/bounded-output.md#check-the-intended-reader-before-activation)
+before starting the run. Use the stable warning codes to select localized
+messages in a native UI.
+
+The [Transforms NativeAOT consumer](https://github.com/MrFr3di/SmartPipe-Core/blob/main/tests/Consumers/Scenarios/transforms-direct/Program.cs)
+also runs a typed definition with a static sequence factory, timed `BatchAsync`,
+keyed `Where` and `Select`, and bounded output inspection. Keep callbacks
+compatible with trimming and compile the actual application for each target
+runtime. A compatible source does not remove a sink's dynamic code requirements.
 
 `SmartPipe.Extensions.EntityFrameworkCore` makes no blanket trimming or NativeAOT claim: query shape,
 provider, compiled models, and generated query delegates are evaluated by the consumer. The forwarded

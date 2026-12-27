@@ -163,7 +163,9 @@
       },
       "temporaryAllowances": [],
       "consumerScenarios": [
-        "transforms-direct"
+        "transforms-direct",
+        "postgresql-dapper-composition",
+        "postgresql-system-validation"
       ]
     },
     {

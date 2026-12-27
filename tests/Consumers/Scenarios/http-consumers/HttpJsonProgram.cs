@@ -17,6 +17,8 @@ await using var server = new LoopbackHttpServer(request => request switch
         200,
         "[{\"Id\":3,\"Name\":\"third\"}]",
         "application/json"),
+    { Method: "GET", Path: "/counts.json" } => new LoopbackResponse(200, "[1,null,0]", "application/json"),
+    { Method: "GET", Path: "/counts.ndjson" } => new LoopbackResponse(200, "1\nnull\r\n0", "application/x-ndjson"),
     { Method: "POST", Path: "/orders" } => new LoopbackResponse(202, ""),
     _ => new LoopbackResponse(404, ""),
 });
@@ -85,6 +87,23 @@ using (var oversizedResponse = await sourceClient.GetAsync(OrdersJsonPath, HttpC
     {
         // Expected: the total body bound is enforced while reading.
     }
+}
+
+// Non-nullable metadata must still distinguish a skipped null from a genuine zero
+// when reflection is disabled and the application is compiled to native code.
+foreach (var ndjson in new[] { false, true })
+{
+    var countsReader = ndjson
+        ? HttpJsonResponseReaders.Ndjson(ConsumerJsonContext.Default.Int32,
+            new HttpNdjsonOptions { NullItemPolicy = HttpJsonNullItemPolicy.Skip })
+        : HttpJsonResponseReaders.JsonArray(ConsumerJsonContext.Default.Int32,
+            new HttpJsonArrayOptions { NullItemPolicy = HttpJsonNullItemPolicy.Skip });
+    using var response = await sourceClient.GetAsync(
+        ndjson ? "/counts.ndjson" : "/counts.json", HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+    var counts = new List<int>();
+    await foreach (var value in countsReader(response, CancellationToken.None).ConfigureAwait(false))
+        counts.Add(value);
+    ConsumerCheck.Require(counts.SequenceEqual([1, 0]), "The HTTP JSON reader lost a zero or converted a null.");
 }
 
 Console.WriteLine("CONSUMER_OK http-json-direct");

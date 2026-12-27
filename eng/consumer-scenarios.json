@@ -5,6 +5,7 @@
     {
       "id": "csv-direct",
       "set": "current",
+      "alsoRunOnNet11": true,
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/csv-direct/Consumer.csproj",
       "packageIds": ["SmartPipe.Core", "SmartPipe.Extensions.Csv"],
@@ -65,6 +66,7 @@
     {
       "id": "core-direct",
       "set": "current",
+      "alsoRunOnNet11": true,
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/core-direct/Consumer.csproj",
       "packageIds": ["SmartPipe.Core"],
@@ -77,6 +79,7 @@
     {
       "id": "testing-direct",
       "set": "current",
+      "alsoRunOnNet11": true,
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/testing-direct/Consumer.csproj",
       "packageIds": ["SmartPipe.Testing"],
@@ -89,6 +92,7 @@
     {
       "id": "json-direct",
       "set": "current",
+      "alsoRunOnNet11": true,
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/json-direct/Consumer.csproj",
       "packageIds": ["SmartPipe.Core", "SmartPipe.Extensions.Json"],
@@ -101,6 +105,7 @@
     {
       "id": "extensions-meta",
       "set": "current",
+      "alsoRunOnNet11": true,
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/extensions-meta/Consumer.csproj",
       "packageIds": ["SmartPipe.Extensions"],
@@ -714,6 +719,7 @@
     {
       "id": "http-json-direct",
       "set": "current",
+      "alsoRunOnNet11": true,
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/http-consumers/HttpJsonConsumer.csproj",
       "packageIds": ["SmartPipe.Core", "SmartPipe.Extensions.Http", "SmartPipe.Extensions.Http.Json"],
@@ -802,8 +808,8 @@
       "category": "postgresql",
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/postgresql-dapper-composition/Consumer.csproj",
-      "packageIds": ["SmartPipe.Core", "SmartPipe.Extensions.PostgreSql", "SmartPipe.Extensions.Dapper"],
-      "expectedSmartPipeDependencies": ["SmartPipe.Core", "SmartPipe.Extensions.PostgreSql", "SmartPipe.Extensions.Dapper"],
+      "packageIds": ["SmartPipe.Core", "SmartPipe.Extensions.PostgreSql", "SmartPipe.Extensions.Dapper", "SmartPipe.Extensions.Transforms"],
+      "expectedSmartPipeDependencies": ["SmartPipe.Core", "SmartPipe.Extensions.PostgreSql", "SmartPipe.Extensions.Dapper", "SmartPipe.Extensions.Transforms"],
       "forbiddenDependencies": ["SmartPipe.Extensions", "SmartPipe.Extensions.DependencyInjection", "SmartPipe.Extensions.EntityFrameworkCore", "SmartPipe.Extensions.Hosting"],
       "baselineVersion": null,
       "timeout": "00:05:00",
@@ -815,8 +821,8 @@
       "category": "postgresql",
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/postgresql-system-validation/Consumer.csproj",
-      "packageIds": ["SmartPipe.Core", "SmartPipe.Extensions.Csv", "SmartPipe.Extensions.Dapper", "SmartPipe.Extensions.DependencyInjection", "SmartPipe.Extensions.HealthChecks", "SmartPipe.Extensions.Hosting", "SmartPipe.Extensions.Http", "SmartPipe.Extensions.Http.Json", "SmartPipe.Extensions.Json", "SmartPipe.Extensions.OpenTelemetry", "SmartPipe.Extensions.Polly", "SmartPipe.Extensions.PostgreSql"],
-      "expectedSmartPipeDependencies": ["SmartPipe.Core", "SmartPipe.Extensions.Csv", "SmartPipe.Extensions.Dapper", "SmartPipe.Extensions.DependencyInjection", "SmartPipe.Extensions.HealthChecks", "SmartPipe.Extensions.Hosting", "SmartPipe.Extensions.Http", "SmartPipe.Extensions.Http.Json", "SmartPipe.Extensions.Json", "SmartPipe.Extensions.OpenTelemetry", "SmartPipe.Extensions.Polly", "SmartPipe.Extensions.PostgreSql"],
+      "packageIds": ["SmartPipe.Core", "SmartPipe.Extensions.Csv", "SmartPipe.Extensions.Dapper", "SmartPipe.Extensions.DependencyInjection", "SmartPipe.Extensions.HealthChecks", "SmartPipe.Extensions.Hosting", "SmartPipe.Extensions.Http", "SmartPipe.Extensions.Http.Json", "SmartPipe.Extensions.Json", "SmartPipe.Extensions.OpenTelemetry", "SmartPipe.Extensions.Polly", "SmartPipe.Extensions.PostgreSql", "SmartPipe.Extensions.Transforms"],
+      "expectedSmartPipeDependencies": ["SmartPipe.Core", "SmartPipe.Extensions.Csv", "SmartPipe.Extensions.Dapper", "SmartPipe.Extensions.DependencyInjection", "SmartPipe.Extensions.HealthChecks", "SmartPipe.Extensions.Hosting", "SmartPipe.Extensions.Http", "SmartPipe.Extensions.Http.Json", "SmartPipe.Extensions.Json", "SmartPipe.Extensions.OpenTelemetry", "SmartPipe.Extensions.Polly", "SmartPipe.Extensions.PostgreSql", "SmartPipe.Extensions.Transforms"],
       "forbiddenDependencies": ["SmartPipe.Extensions", "SmartPipe.Extensions.EntityFrameworkCore"],
       "baselineVersion": null,
       "timeout": "00:05:00",

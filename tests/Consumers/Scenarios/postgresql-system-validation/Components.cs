@@ -38,6 +38,7 @@ internal sealed class Map<T>(Func<T, StageResult<T>> map) : IPipelineTransformer
 internal sealed class Feed : HttpMessageHandler
 {
     public int Calls { get; private set; }
+    public int ResponsesDisposed { get; private set; }
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -45,18 +46,46 @@ internal sealed class Feed : HttpMessageHandler
         Calls++;
         return Task.FromResult(new HttpResponseMessage
         {
-            Content = new StringContent("1\r\n2\n3", Encoding.UTF8, "application/x-ndjson"),
+            Content = new TrackedContent(this),
         });
+    }
+
+    private sealed class TrackedContent(Feed owner) : StringContent("1\r\nnull\n2\n3", Encoding.UTF8, "application/x-ndjson")
+    {
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                owner.ResponsesDisposed++;
+            base.Dispose(disposing);
+        }
     }
 }
 
-internal sealed record Counts(int Inputs, int Results, int Filtered = 0, int Retries = 0, int Errors = 0)
+internal sealed class ChunkedInput(byte[] bytes) : MemoryStream(bytes, writable: false)
+{
+    public override bool CanSeek => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+        base.ReadAsync(buffer[..Math.Min(3, buffer.Length)], cancellationToken);
+
+    public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(3, count));
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+}
+
+internal sealed record Counts(int Inputs, int Results, int Filtered = 0, int Retries = 0, int Errors = 0, int SkippedAtSource = 0)
 {
     // W6 counts a recovered error as a result. Retries are additional attempts on the same input.
-    public int Drops => Inputs - Results - Filtered;
+    public int Drops => Inputs - SkippedAtSource - Results - Filtered;
 }
 
 [JsonSerializable(typeof(Row))]
 [JsonSerializable(typeof(List<Row>))]
 [JsonSerializable(typeof(int))]
+[JsonSerializable(typeof(DeadLetterEnvelope<int>))]
 internal sealed partial class Codecs : JsonSerializerContext;

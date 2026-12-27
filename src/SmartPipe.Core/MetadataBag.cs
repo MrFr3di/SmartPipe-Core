@@ -14,12 +14,13 @@ namespace SmartPipe.Core;
 /// </remarks>
 public sealed class MetadataBag
 {
-    private static readonly IReadOnlyDictionary<string, string> EmptyDictionary =
-        new ReadOnlyDictionary<string, string>(
-            new Dictionary<string, string>(StringComparer.Ordinal)
-        );
+    private static readonly Dictionary<string, string> EmptyDictionary = new(StringComparer.Ordinal);
+    private static readonly ReadOnlyDictionary<string, string> EmptyView = new(EmptyDictionary);
 
-    private readonly IReadOnlyDictionary<string, string> _items;
+    // Exclusively owned and never mutated after construction. A concrete dictionary permits
+    // cloning without boxing an enumerator or recomputing hashes for every existing key.
+    private readonly Dictionary<string, string> _items;
+    private ReadOnlyDictionary<string, string>? _view;
 
     /// <summary>Gets an empty metadata bag.</summary>
     public static MetadataBag Empty { get; } = new(EmptyDictionary);
@@ -32,19 +33,26 @@ public sealed class MetadataBag
     /// <param name="items">Serialized metadata items.</param>
     [JsonConstructor]
     public MetadataBag(IReadOnlyDictionary<string, string>? items)
+        : this(items is null || items.Count == 0
+            ? EmptyDictionary
+            : new Dictionary<string, string>(items, StringComparer.Ordinal))
+    { }
+
+    private MetadataBag(Dictionary<string, string> ownedItems)
     {
-        _items =
-            items is null || items.Count == 0
-                ? EmptyDictionary
-                : new ReadOnlyDictionary<string, string>(
-                    new Dictionary<string, string>(items, StringComparer.Ordinal)
-                );
+        _items = ownedItems;
+        if (ownedItems.Count == 0)
+            _view = EmptyView;
     }
 
-    private MetadataBag(ReadOnlyDictionary<string, string> ownedItems) => _items = ownedItems;
-
     /// <summary>Gets the serialized metadata items.</summary>
-    public IReadOnlyDictionary<string, string> Items => _items;
+    public IReadOnlyDictionary<string, string> Items => Volatile.Read(ref _view) ?? CreateView();
+
+    private ReadOnlyDictionary<string, string> CreateView()
+    {
+        var view = new ReadOnlyDictionary<string, string>(_items);
+        return Interlocked.CompareExchange(ref _view, view, null) ?? view;
+    }
 
     /// <summary>Creates a metadata bag from an existing dictionary.</summary>
     /// <param name="metadata">Metadata values to copy.</param>
@@ -79,7 +87,7 @@ public sealed class MetadataBag
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(value);
         var copy = new Dictionary<string, string>(_items, StringComparer.Ordinal) { [key] = value };
-        return new MetadataBag(new ReadOnlyDictionary<string, string>(copy));
+        return new MetadataBag(copy);
     }
 
     /// <summary>Checks whether a metadata key exists.</summary>
@@ -94,7 +102,7 @@ public sealed class MetadataBag
 
     /// <summary>Returns a read-only dictionary view of the metadata.</summary>
     /// <returns>Read-only metadata dictionary.</returns>
-    public IReadOnlyDictionary<string, string> AsReadOnlyDictionary() => _items;
+    public IReadOnlyDictionary<string, string> AsReadOnlyDictionary() => Items;
 
     /// <summary>Creates a mutable dictionary copy for legacy APIs.</summary>
     /// <returns>A new mutable dictionary with the current metadata.</returns>

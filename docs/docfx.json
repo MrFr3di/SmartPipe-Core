@@ -56,6 +56,9 @@
         ]
       }
     ],
+    "resource": [
+      { "files": ["reference/packages.json"] }
+    ],
     "globalMetadata": {
       "_appName": "SmartPipe.Core",
       "_appTitle": "SmartPipe documentation",

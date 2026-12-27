@@ -61,7 +61,7 @@ public sealed class CsvStrictContractTests
     }
 
     [Fact]
-    public void LeafFactories_ExposeOnlyTheFinalFileDefinitionOverloads()
+    public void LeafFactories_ExposeFileAndStreamDefinitions()
     {
         var assembly = LoadLeafAssembly();
         var components = RequireType(assembly, "CsvPipelineComponents");
@@ -69,6 +69,8 @@ public sealed class CsvStrictContractTests
         var extensions = RequireType(assembly, "CsvPipelineDefinitionBuilderExtensions");
         var registration = RequireType(assembly, "CsvMapRegistration`1");
 
+        AssertFactory(components, "StreamSource", parameterCount: 4);
+        AssertMethod(builder, "FromCsvStream", parameterCount: 5);
         AssertFactory(components, "FileSource", parameterCount: 4);
         AssertFactory(components, "FileSink", parameterCount: 3);
         AssertMethod(builder, "FromCsvFile", parameterCount: 5);
@@ -150,7 +152,7 @@ public sealed class CsvStrictContractTests
     }
 
     [Fact]
-    public void LeafPublicSurface_IsFileOnlyAndHasNoRevokedDraftMembers()
+    public void LeafPublicSurface_OnlyAcceptsStreamsThroughOwnedFactories()
     {
         var assembly = LoadLeafAssembly();
         var publicTypes = assembly.GetExportedTypes()
@@ -163,7 +165,24 @@ public sealed class CsvStrictContractTests
             foreach (var member in type.GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
             {
                 Assert.DoesNotContain("leaveOpen", member.Name, StringComparison.OrdinalIgnoreCase);
-                Assert.DoesNotContain("Stream", member.Name, StringComparison.OrdinalIgnoreCase);
+                var streamParameterIndex = (type.Name, member.Name) switch
+                {
+                    (nameof(CsvPipelineComponents), nameof(CsvPipelineComponents.StreamSink)) => 0,
+                    (nameof(CsvPipelineDefinitionBuilderExtensions), nameof(CsvPipelineDefinitionBuilderExtensions.ToCsvStream)) => 1,
+                    (nameof(CsvPipelineComponents), nameof(CsvPipelineComponents.StreamSource)) => 0,
+                    (nameof(CsvPipelineDefinitionBuilder), nameof(CsvPipelineDefinitionBuilder.FromCsvStream)) => 1,
+                    _ => -1,
+                };
+                if (streamParameterIndex < 0)
+                    Assert.DoesNotContain("Stream", member.Name, StringComparison.OrdinalIgnoreCase);
+                else
+                {
+                    var factory = Assert.IsAssignableFrom<MethodInfo>(member);
+                    Assert.True(factory.IsStatic && factory.IsGenericMethodDefinition);
+                    var streamParameter = factory.GetParameters()[streamParameterIndex];
+                    Assert.Equal("openStream", streamParameter.Name);
+                    Assert.Equal(typeof(Func<CancellationToken, ValueTask<Stream>>), streamParameter.ParameterType);
+                }
                 Assert.DoesNotContain("ByteLimit", member.Name, StringComparison.OrdinalIgnoreCase);
 
                 if (member is MethodBase method)
@@ -171,7 +190,8 @@ public sealed class CsvStrictContractTests
                     foreach (var parameter in method.GetParameters())
                     {
                         Assert.DoesNotContain("leaveOpen", parameter.Name, StringComparison.OrdinalIgnoreCase);
-                        Assert.DoesNotContain("Stream", GetTypeName(parameter.ParameterType), StringComparison.OrdinalIgnoreCase);
+                        if (parameter.Position != streamParameterIndex)
+                            Assert.DoesNotContain("Stream", GetTypeName(parameter.ParameterType), StringComparison.OrdinalIgnoreCase);
                         Assert.DoesNotContain("PipeReader", GetTypeName(parameter.ParameterType), StringComparison.OrdinalIgnoreCase);
                     }
                 }

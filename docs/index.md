@@ -17,6 +17,7 @@ evidence are maintainer material, not product guidance.
 
 ## How-to guides
 
+- [Native app streams and cancellation](recipes/native-streams.md)
 - [Bounded output](recipes/bounded-output.md)
 - [Graceful shutdown](recipes/graceful-shutdown.md)
 - [Retry, timeout, and dead-letter handling](recipes/retry-timeout-deadletter.md)
@@ -50,6 +51,9 @@ each package.
 
 ## Upgrading
 
+- [SmartPipe 2.4.0 development notes](releases/2.4.0.md)
+- [2.3.1 → 2.4.0 migration](migration/2.4.0-integration-packages.md)
+- [2.3.1 → 2.4.0 compatibility](reference/compatibility/2.3.1-to-2.4.0.md)
 - [SmartPipe 2.3.1 release notes](releases/2.3.1.md)
 - [2.3.0 → 2.3.1 migration](migration/2.3.1-integration-packages.md)
 - [2.3.0 → 2.3.1 compatibility](reference/compatibility/2.3.0-to-2.3.1.md)

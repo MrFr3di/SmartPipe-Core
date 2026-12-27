@@ -21,9 +21,20 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "set", "mode", "templatePath", "packageIds", "expectedSmartPipeDependencies", "forbiddenDependencies", "baselineVersion", "timeout", "runSecondLockedRestore"],
+      "if": {
+        "required": ["alsoRunOnNet11"],
+        "properties": { "alsoRunOnNet11": { "const": true } }
+      },
+      "then": {
+        "properties": {
+          "mode": { "const": "build-and-run" },
+          "runSecondLockedRestore": { "const": true }
+        }
+      },
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z0-9-]+(?:\\.[a-z0-9-]+)*$" },
         "set": { "const": "current" },
+        "alsoRunOnNet11": { "type": "boolean" },
         "category": { "type": "string", "pattern": "^[a-z0-9-]+(?:\\.[a-z0-9-]+)*$" },
         "mode": { "enum": ["build-and-run", "publish-trimmed", "publish-native-aot", "binary-compatibility"] },
         "templatePath": { "type": "string", "pattern": "^tests/Consumers/Scenarios/[a-z0-9-]+(?:\\.[a-z0-9-]+)*/[^/]+\\.(cs|csproj)$" },

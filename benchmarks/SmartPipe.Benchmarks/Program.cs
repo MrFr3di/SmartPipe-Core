@@ -1,6 +1,12 @@
 using BenchmarkDotNet.Running;
 using SmartPipe.Benchmarks;
 
+if (args is ["--runtime-sink-profile", var sinkProfilePath])
+{
+    await RuntimeSinkProfile.WriteAsync(sinkProfilePath);
+    return;
+}
+
 if (args is ["--circuit-qualification", var qualificationPath])
 {
     CircuitQualificationReport.Write(qualificationPath);
