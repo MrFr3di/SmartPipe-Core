@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\PooledRecordBuffer.cs" Link="PooledRecordBuffer.cs" />
+    <Compile Include="..\Shared\InvalidRecordTracker.cs" Link="InvalidRecordTracker.cs" />
     <ProjectReference Include="..\SmartPipe.Core\SmartPipe.Core.csproj" />
   </ItemGroup>
 

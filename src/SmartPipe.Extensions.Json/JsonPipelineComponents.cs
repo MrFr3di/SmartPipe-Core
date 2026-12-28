@@ -170,6 +170,21 @@ public static class JsonPipelineComponents
                         loggerFactory.CreateLogger<DeadLetterSource<T>>())));
     }
 
+    /// <summary>Writes prepared dead-letter envelopes to a fresh, owned NDJSON destination.</summary>
+    /// <remarks>Each record is flushed once. An interrupted write can leave a partial record.
+    /// No append probing, redaction or hidden retries are performed. Redact envelopes before writing.</remarks>
+    public static PipelineComponent<IPipelineSink<DeadLetterEnvelope<T>>> DeadLetterStreamSink<T>(
+        Func<CancellationToken, ValueTask<Stream>> openStream,
+        JsonTypeInfo<DeadLetterEnvelope<T>> envelopeTypeInfo)
+    {
+        ArgumentNullException.ThrowIfNull(openStream);
+        var metadata = JsonMetadataSnapshot.ForDeadLetterEnvelope(envelopeTypeInfo);
+        return PipelineComponent.RuntimeOwned<IPipelineSink<DeadLetterEnvelope<T>>>(
+            (_, _) => ValueTask.FromResult<IPipelineSink<DeadLetterEnvelope<T>>>(
+                new NdjsonStreamSink<DeadLetterEnvelope<T>>(openStream, metadata,
+                    static envelope => envelope is not null && envelope.OriginalPayload is not null)));
+    }
+
     /// <summary>Creates a lazy, per-run dead-letter JSON sink component.</summary>
     public static PipelineComponent<IPipelineSink<DeadLetterEnvelope<T>>> DeadLetterSink<T>(
         string path,

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using SmartPipe.Core;
 using SmartPipe.Extensions.Csv.Internal;
 
 namespace SmartPipe.Extensions.Csv.Tests;
@@ -131,6 +132,58 @@ public sealed class CsvRecoveryTests
 
         Assert.Equal(["a\rb\r\nc", "next"], names);
         Assert.Empty(log.Warnings);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Recovery_ReportsDistinctRowsAndStopsOnFirstExcess(bool limitByCount)
+    {
+        var reports = new List<InvalidRecordInfo>();
+        var input = new StringReader("Name,Age\nfirst,1\nwrong,x\n\"too long\nname\",2\nnext,3\n");
+        await using var source = Create(input, new RecordingLogger(), new CsvSourceOptions
+        {
+            InvalidRecordBehavior = CsvInvalidRecordBehavior.SkipAndLog,
+            MaxFieldSizeCharacters = 6,
+            MaxInvalidRecords = limitByCount ? 1 : null,
+            MaxInvalidRatio = limitByCount ? null : 0.5,
+            OnInvalidRecord = reports.Add
+        });
+        var rows = new List<Row>();
+        var error = await Assert.ThrowsAsync<InvalidDataException>(async () =>
+        {
+            await foreach (var row in source.ReadEnvelopesAsync(TestContext.Current.CancellationToken))
+                rows.Add(row.Payload);
+        });
+        Assert.Equal("first", Assert.Single(rows).Name);
+        Assert.DoesNotContain("wrong", error.Message);
+        Assert.Equal([
+            new InvalidRecordInfo(3, 2, 1, InvalidRecordReason.Mapping),
+            new InvalidRecordInfo(4, 3, 2, InvalidRecordReason.Limit)
+        ], reports);
+    }
+
+    [Fact]
+    public async Task Recovery_CallbackFailureIsTerminal()
+    {
+        var failure = new FormatException("callback failure");
+        await using var source = Create(new StringReader("Name,Age\nbad,x\nok,1\n"), new RecordingLogger(),
+            new CsvSourceOptions
+            {
+                InvalidRecordBehavior = CsvInvalidRecordBehavior.SkipAndLog,
+                OnInvalidRecord = _ => throw failure
+            });
+        await using var cursor = source.ReadEnvelopesAsync(TestContext.Current.CancellationToken).GetAsyncEnumerator();
+        Assert.Same(failure, await Assert.ThrowsAsync<FormatException>(() => cursor.MoveNextAsync().AsTask()));
+    }
+
+    [Fact]
+    public void Recovery_RejectsConflictingConfiguration()
+    {
+        Assert.Throws<ArgumentException>(() => CsvSourceOptionsSnapshot.Create(
+            new CsvSourceOptions { MaxInvalidRecords = 1 }, loggerAvailable: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CsvSourceOptionsSnapshot.Create(
+            new CsvSourceOptions { MaxInvalidRatio = double.PositiveInfinity }, loggerAvailable: true));
     }
 
     private static StrictCsvFileSource<Row> Create(TextReader input, RecordingLogger log, CsvSourceOptions? options = null) =>

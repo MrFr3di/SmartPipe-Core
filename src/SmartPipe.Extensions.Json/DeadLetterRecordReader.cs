@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.Logging;
 using SmartPipe.Core;
+using SmartPipe.Shared;
 using SmartPipe.Shared.JsonFraming;
 
 namespace SmartPipe.Extensions;
@@ -17,6 +18,9 @@ internal sealed class DeadLetterRecordReader<T>(JsonTypeInfo<DeadLetterEnvelope<
         string path,
         [EnumeratorCancellation] CancellationToken ct)
     {
+        var recovery = options.InvalidRecordBehavior == InvalidJsonRecordBehavior.SkipAndLog
+            ? new InvalidRecordTracker(options.MaxInvalidRecords, options.MaxInvalidRatio, options.OnInvalidRecord)
+            : null;
         var recordIndex = 0L;
         await foreach (var record in Utf8LineRecordReader.ReadAsync(stream, options.MaxRecordSizeBytes, ct).ConfigureAwait(false))
         {
@@ -74,6 +78,7 @@ internal sealed class DeadLetterRecordReader<T>(JsonTypeInfo<DeadLetterEnvelope<
             {
                 if (options.InvalidRecordBehavior == InvalidJsonRecordBehavior.Throw)
                     throw invalid;
+                recovery!.Reject(recordIndex, record.TooLarge ? InvalidRecordReason.Limit : InvalidRecordReason.InvalidFormat);
                 logger!.LogWarning("Skipping invalid dead-letter record {RecordIndex}.", recordIndex);
                 continue;
             }

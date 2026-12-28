@@ -80,3 +80,28 @@ SmartPipe.Core.StreamOwnership
 SmartPipe.Core.StreamOwnership.Borrowed = 1 -> SmartPipe.Core.StreamOwnership
 SmartPipe.Core.StreamOwnership.Owned = 0 -> SmartPipe.Core.StreamOwnership
 static SmartPipe.Core.PipelineStream.WithOwnership(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.IO.Stream!>>! openStream, SmartPipe.Core.StreamOwnership ownership) -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.IO.Stream!>>!
+SmartPipe.Core.InvalidRecordInfo
+SmartPipe.Core.InvalidRecordInfo.DataRecordCount.get -> long
+SmartPipe.Core.InvalidRecordInfo.DataRecordCount.init -> void
+SmartPipe.Core.InvalidRecordInfo.Deconstruct(out long RecordIndex, out long DataRecordCount, out long InvalidRecordCount, out SmartPipe.Core.InvalidRecordReason Reason) -> void
+SmartPipe.Core.InvalidRecordInfo.Equals(SmartPipe.Core.InvalidRecordInfo other) -> bool
+SmartPipe.Core.InvalidRecordInfo.InvalidRecordCount.get -> long
+SmartPipe.Core.InvalidRecordInfo.InvalidRecordCount.init -> void
+SmartPipe.Core.InvalidRecordInfo.InvalidRecordInfo() -> void
+SmartPipe.Core.InvalidRecordInfo.InvalidRecordInfo(long RecordIndex, long DataRecordCount, long InvalidRecordCount, SmartPipe.Core.InvalidRecordReason Reason) -> void
+SmartPipe.Core.InvalidRecordInfo.Reason.get -> SmartPipe.Core.InvalidRecordReason
+SmartPipe.Core.InvalidRecordInfo.Reason.init -> void
+SmartPipe.Core.InvalidRecordInfo.RecordIndex.get -> long
+SmartPipe.Core.InvalidRecordInfo.RecordIndex.init -> void
+SmartPipe.Core.InvalidRecordReason
+SmartPipe.Core.InvalidRecordReason.InvalidFormat = 1 -> SmartPipe.Core.InvalidRecordReason
+SmartPipe.Core.InvalidRecordReason.Limit = 0 -> SmartPipe.Core.InvalidRecordReason
+SmartPipe.Core.InvalidRecordReason.Mapping = 2 -> SmartPipe.Core.InvalidRecordReason
+SmartPipe.Core.InvalidRecordReason.NullValue = 3 -> SmartPipe.Core.InvalidRecordReason
+override SmartPipe.Core.InvalidRecordInfo.GetHashCode() -> int
+static SmartPipe.Core.InvalidRecordInfo.operator !=(SmartPipe.Core.InvalidRecordInfo left, SmartPipe.Core.InvalidRecordInfo right) -> bool
+static SmartPipe.Core.InvalidRecordInfo.operator ==(SmartPipe.Core.InvalidRecordInfo left, SmartPipe.Core.InvalidRecordInfo right) -> bool
+static SmartPipe.Core.StageDeadLetterOptions<T>.FromSerializer(System.IO.Stream! stream, SmartPipe.Core.IDeadLetterSerializer<T>! serializer, SmartPipe.Core.IDeadLetterRedactor<T>? redactor = null) -> SmartPipe.Core.StageDeadLetterOptions<T>!
+~override SmartPipe.Core.InvalidRecordInfo.Equals(object obj) -> bool
+~override SmartPipe.Core.InvalidRecordInfo.ToString() -> string
+static SmartPipe.Core.PipelineStream.ReplaceFileAsync(string! destinationPath, System.Func<System.IO.Stream!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! writeAsync, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!

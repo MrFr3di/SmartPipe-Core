@@ -4,3 +4,9 @@ static SmartPipe.Extensions.Csv.CsvPipelineDefinitionBuilder.FromCsvStream<T>(Sm
 static SmartPipe.Extensions.Csv.CsvPipelineComponents.StreamSink<T>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.IO.Stream!>>! openStream, SmartPipe.Extensions.Csv.CsvSinkOptions! options, SmartPipe.Extensions.Csv.CsvMapRegistration<T>? map = null) -> SmartPipe.Core.PipelineComponent<SmartPipe.Core.IPipelineSink<T>!>!
 static SmartPipe.Extensions.Csv.CsvPipelineDefinitionBuilderExtensions.ToCsvStream<T>(this SmartPipe.Core.PipelineDefinitionBuilder<T>! builder, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.IO.Stream!>>! openStream, SmartPipe.Extensions.Csv.CsvSinkOptions! options) -> SmartPipe.Core.PipelineDefinition<T, T>!
 static SmartPipe.Extensions.Csv.CsvPipelineDefinitionBuilderExtensions.ToCsvStream<TInput, TOutput>(this SmartPipe.Core.PipelineDefinitionBuilder<TInput, TOutput>! builder, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.IO.Stream!>>! openStream, SmartPipe.Extensions.Csv.CsvSinkOptions! options) -> SmartPipe.Core.PipelineDefinition<TInput, TOutput>!
+SmartPipe.Extensions.Csv.CsvSourceOptions.MaxInvalidRatio.get -> double?
+SmartPipe.Extensions.Csv.CsvSourceOptions.MaxInvalidRatio.init -> void
+SmartPipe.Extensions.Csv.CsvSourceOptions.MaxInvalidRecords.get -> long?
+SmartPipe.Extensions.Csv.CsvSourceOptions.MaxInvalidRecords.init -> void
+SmartPipe.Extensions.Csv.CsvSourceOptions.OnInvalidRecord.get -> System.Action<SmartPipe.Core.InvalidRecordInfo>?
+SmartPipe.Extensions.Csv.CsvSourceOptions.OnInvalidRecord.init -> void

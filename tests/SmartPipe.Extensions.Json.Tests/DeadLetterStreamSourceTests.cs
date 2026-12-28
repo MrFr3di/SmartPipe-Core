@@ -146,6 +146,42 @@ public sealed class DeadLetterStreamSourceTests
             Options with { InvalidRecordBehavior = InvalidJsonRecordBehavior.SkipAndLog }));
     }
 
+    [Fact]
+    public async Task DeadLetterStreamSink_WritesReplayableRecordsWithGeneratedMetadata()
+    {
+        var metadata = DefinitionJsonContext.Default.DeadLetterEnvelopeDefinitionItem;
+        var items = new[] { Serialize(7), Serialize(8) }
+            .Select(record => JsonSerializer.Deserialize(record, metadata)!).ToAsyncEnumerable();
+        await using var target = new MemoryStream();
+        var factory = PipelineStream.WithOwnership(_ => ValueTask.FromResult<Stream>(target), StreamOwnership.Borrowed);
+        var definition = PipelineDefinitionBuilder.From(Key,
+                PipelineComponent.RuntimeOwned<IPipelineSource<DeadLetterEnvelope<DefinitionItem>>>(
+                    (_, _) => ValueTask.FromResult(PipelineSource.FromAsyncEnumerable(items))))
+            .To(JsonPipelineComponents.DeadLetterStreamSink(factory, metadata));
+        await definition.ConsumeAsync(TestContext.Current.CancellationToken);
+        Assert.True(target.CanRead);
+        Assert.Equal(Serialize(7) + "\n" + Serialize(8) + "\n", Encoding.UTF8.GetString(target.ToArray()));
+        target.Position = 0;
+        var replay = JsonPipelineDefinitionBuilder.FromJsonDeadLetterStream(Key, factory, metadata, Options).Build();
+        Assert.Equal([7, 8], (await replay.ToListAsync(2, TestContext.Current.CancellationToken)).Select(item => item.Id));
+        Assert.True(target.CanRead);
+    }
+
+    [Fact]
+    public async Task DeadLetterStreamSink_RejectsUnreadablePayloadBeforeWriting()
+    {
+        var metadata = DefinitionJsonContext.Default.DeadLetterEnvelopeDefinitionItem;
+        var item = JsonSerializer.Deserialize(Serialize(1), metadata)! with { OriginalPayload = null! };
+        var target = new MemoryStream();
+        var definition = PipelineDefinitionBuilder.From(Key,
+                PipelineComponent.RuntimeOwned<IPipelineSource<DeadLetterEnvelope<DefinitionItem>>>(
+                    (_, _) => ValueTask.FromResult(PipelineSource.FromAsyncEnumerable(new[] { item }.ToAsyncEnumerable()))))
+            .To(JsonPipelineComponents.DeadLetterStreamSink(_ => ValueTask.FromResult<Stream>(target), metadata));
+        await Assert.ThrowsAsync<JsonException>(() => definition.ConsumeAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(target.ToArray());
+        Assert.False(target.CanWrite);
+    }
+
     private static IPipelineSource<DefinitionItem> CreateSource(
         Func<CancellationToken, ValueTask<Stream>> factory,
         DeadLetterSourceOptions? options = null, ILoggerFactory? loggerFactory = null) =>

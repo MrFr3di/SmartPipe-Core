@@ -68,6 +68,7 @@ if (destination.CanWrite || !destination.ToArray().AsSpan().SequenceEqual("{\"Va
 if (count != 1) return 1;
 
 // An invalid record must not become a default value. A real zero must survive.
+var invalidCount = 0L;
 var recovery = JsonPipelineDefinitionBuilder.FromJsonStream(
     new PipelineKey("json-recovery"),
     static _ => ValueTask.FromResult<Stream>(new MemoryStream("1\ninvalid\n0\n2\n"u8.ToArray())),
@@ -77,6 +78,8 @@ var recovery = JsonPipelineDefinitionBuilder.FromJsonStream(
     {
         Format = JsonFileFormat.Ndjson,
         InvalidRecordBehavior = InvalidJsonRecordBehavior.SkipAndLog,
+        MaxInvalidRecords = 1,
+        OnInvalidRecord = info => invalidCount = info.InvalidRecordCount,
     },
     NullLoggerFactory.Instance).Build();
 
@@ -88,7 +91,7 @@ await foreach (var result in replay.ReadResultsAsync())
     recovered.Add(result.Value);
 }
 await replay.Completion;
-if (!recovered.SequenceEqual([1, 0, 2])) return 1;
+if (invalidCount != 1 || !recovered.SequenceEqual([1, 0, 2])) return 1;
 
 // Exercise the actual persisted envelope and replay metadata with reflection disabled.
 var failed = new DeadLetterEnvelope<ConsumerModel>
@@ -106,7 +109,19 @@ var failed = new DeadLetterEnvelope<ConsumerModel>
     FailedAtUtc = DateTimeOffset.UnixEpoch,
 };
 var envelopeInfo = ConsumerJsonContext.Default.DeadLetterEnvelopeConsumerModel;
-var bytes = JsonSerializer.SerializeToUtf8Bytes(failed, envelopeInfo);
+await using var exported = new MemoryStream();
+var deadLetterWrite = PipelineDefinitionBuilder.From(new PipelineKey("export"),
+        PipelineComponent.RuntimeOwned<IPipelineSource<DeadLetterEnvelope<ConsumerModel>>>(
+            (_, _) => ValueTask.FromResult(PipelineSource.FromAsyncEnumerable(new[] { failed }.ToAsyncEnumerable()))))
+    .To(JsonPipelineComponents.DeadLetterStreamSink(
+        PipelineStream.WithOwnership(_ => ValueTask.FromResult<Stream>(exported), StreamOwnership.Borrowed),
+        envelopeInfo));
+await deadLetterWrite.ConsumeAsync();
+var bytes = exported.ToArray();
+if (!exported.CanWrite || bytes.Length == 0 || bytes[^1] != '\n') return 1;
+var stageOptions = StageDeadLetterOptions<ConsumerModel>.FromSerializer(
+    exported, new JsonLinesDeadLetterSerializer<ConsumerModel>(envelopeInfo));
+if (stageOptions.Stream != exported) return 1;
 var deadLetters = JsonPipelineDefinitionBuilder.FromJsonDeadLetterStream(
     new PipelineKey("json-dead-letter-stream"),
     _ => ValueTask.FromResult<Stream>(new MemoryStream(bytes, writable: false)),

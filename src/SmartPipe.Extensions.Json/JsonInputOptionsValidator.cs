@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using SmartPipe.Shared;
 
 namespace SmartPipe.Extensions;
 
@@ -10,6 +11,8 @@ internal static class JsonInputOptionsValidator
     internal static JsonFileSourceOptions Validate(JsonFileSourceOptions? options, bool loggerAvailable)
     {
         ArgumentNullException.ThrowIfNull(options);
+        InvalidRecordTracker.Validate(options.InvalidRecordBehavior == InvalidJsonRecordBehavior.SkipAndLog,
+            options.MaxInvalidRecords, options.MaxInvalidRatio, options.OnInvalidRecord);
         ValidateCommon(options.Format, options.InvalidRecordBehavior, options.MaxDepth,
             options.MaxRecordSizeBytes, options.MaxUnframedInputSizeBytes, loggerAvailable, nameof(options));
         if (options.InvalidRecordBehavior == InvalidJsonRecordBehavior.SkipAndLog
@@ -26,6 +29,8 @@ internal static class JsonInputOptionsValidator
     internal static DeadLetterSourceOptions Validate(DeadLetterSourceOptions? options, bool loggerAvailable)
     {
         ArgumentNullException.ThrowIfNull(options);
+        InvalidRecordTracker.Validate(options.InvalidRecordBehavior == InvalidJsonRecordBehavior.SkipAndLog,
+            options.MaxInvalidRecords, options.MaxInvalidRatio, options.OnInvalidRecord);
         ValidateCommon(options.Format, options.InvalidRecordBehavior, options.MaxDepth,
             options.MaxRecordSizeBytes, options.MaxUnframedInputSizeBytes, loggerAvailable, nameof(options));
         if (options.Format == JsonFileFormat.BatchJsonLines)

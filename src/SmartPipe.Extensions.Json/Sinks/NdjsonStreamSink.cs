@@ -8,7 +8,8 @@ namespace SmartPipe.Extensions.Sinks;
 // The runtime serializes writes and joins them before disposing this per-run sink.
 internal sealed class NdjsonStreamSink<T>(
     Func<CancellationToken, ValueTask<Stream>> openStream,
-    JsonTypeInfo<T> metadata) : IPipelineSink<T>
+    JsonTypeInfo<T> metadata,
+    Func<T, bool>? isValidEnvelope = null) : IPipelineSink<T>
 {
     // Keep an ordinary working buffer per activation. A single large item must not
     // keep its high-water allocation alive for the rest of a long-running stream.
@@ -17,6 +18,7 @@ internal sealed class NdjsonStreamSink<T>(
     private Utf8JsonWriter? _writer;
     private Stream? _stream;
     private bool _failed;
+    private long _envelopeIndex;
 
     public async ValueTask InitializeAsync(CancellationToken ct = default)
     {
@@ -54,6 +56,8 @@ internal sealed class NdjsonStreamSink<T>(
             throw new InvalidOperationException("The previous NDJSON write may have left a partial record.");
 
         ct.ThrowIfCancellationRequested();
+        if (isValidEnvelope is not null && !isValidEnvelope(envelope.Payload))
+            throw new JsonException("Dead-letter output requires an envelope and an original payload.");
         if (envelope.Payload is null)
             return;
 
@@ -71,6 +75,8 @@ internal sealed class NdjsonStreamSink<T>(
             // Custom converters can emit raw multiline JSON even with indentation disabled.
             if (buffer.WrittenSpan.ContainsAny((byte)'\r', (byte)'\n'))
                 throw new JsonException("NDJSON records cannot contain literal line breaks.");
+            if (isValidEnvelope is not null)
+                JsonRecordValidator.ValidateObject(buffer.WrittenSpan, metadata.Options.MaxDepth, "dead-letter output", ++_envelopeIndex);
             buffer.Write("\n"u8);
             ct.ThrowIfCancellationRequested();
             startedIo = true;

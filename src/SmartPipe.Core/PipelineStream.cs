@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace SmartPipe.Core;
 
 /// <summary>Controls who is responsible for closing a stream returned by a factory.</summary>
@@ -32,6 +34,71 @@ public static class PipelineStream
             },
             _ => throw new ArgumentOutOfRangeException(nameof(ownership))
         };
+    }
+
+    /// <summary>Writes a temporary file beside the destination and replaces it after successful completion.</summary>
+    /// <remarks>Use a trusted directory and coordinate other writers externally. The callback
+    /// may close the supplied view and must await all work. Throw to reject a partial export.
+    /// The last cancellation check precedes the move. Replacement uses the file system's rename
+    /// semantics and the new file's permissions. It provides no crash durability guarantee.</remarks>
+    public static async Task ReplaceFileAsync(
+        string destinationPath,
+        Func<Stream, CancellationToken, Task> writeAsync,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
+        ArgumentNullException.ThrowIfNull(writeAsync);
+        cancellationToken.ThrowIfCancellationRequested();
+        var destination = Path.GetFullPath(destinationPath);
+        if (string.IsNullOrEmpty(Path.GetFileName(destination)))
+            throw new ArgumentException("Expected a file destination.", nameof(destinationPath));
+
+        var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".smartpipe-{Guid.NewGuid():N}.tmp");
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Share = FileShare.None,
+            Access = FileAccess.Write,
+            Options = FileOptions.Asynchronous
+        };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+        // Only delete a file whose exclusive creation succeeded.
+        var stream = new FileStream(temporary, options);
+        ExceptionDispatchInfo? failure = null;
+        List<Exception>? cleanup = null;
+        try
+        {
+            using var view = new BorrowedStream(stream);
+            await writeAsync(view, cancellationToken).ConfigureAwait(false);
+            await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error)
+        {
+            failure = ExceptionDispatchInfo.Capture(error);
+        }
+
+        try { await stream.DisposeAsync().ConfigureAwait(false); }
+        catch (Exception error) { (cleanup ??= []).Add(error); }
+
+        if (failure is null && cleanup is null)
+        {
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(temporary, destination, overwrite: true);
+                return;
+            }
+            catch (Exception error)
+            {
+                failure = ExceptionDispatchInfo.Capture(error);
+            }
+        }
+
+        try { File.Delete(temporary); }
+        catch (Exception error) { (cleanup ??= []).Add(error); }
+        RuntimeCleanup.ThrowCombined(failure, (IReadOnlyList<Exception>?)cleanup ?? []);
     }
 
     private sealed class BorrowedStream(Stream stream) : Stream

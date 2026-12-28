@@ -80,8 +80,8 @@ public sealed class StageDeadLetterOptions<T>
     /// <param name="serializer">Serializer used to persist envelopes. Uses JSON Lines by default.</param>
     /// <param name="redactor">Redactor applied before persistence. Uses no-op redaction by default.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
-    [RequiresUnreferencedCode("The default dead-letter serializer uses reflection-based JSON metadata. Pass a source-generated serializer or use the JsonTypeInfo constructor for trimming and NativeAOT.")]
-    [RequiresDynamicCode("The default dead-letter serializer may require runtime code generation. Pass a source-generated serializer or use the JsonTypeInfo constructor for NativeAOT.")]
+    [RequiresUnreferencedCode("The default dead-letter serializer uses reflection-based JSON metadata. Use FromSerializer with a source-generated serializer for trimming and NativeAOT.")]
+    [RequiresDynamicCode("The default dead-letter serializer may require runtime code generation. Use FromSerializer with a source-generated serializer for NativeAOT.")]
     public StageDeadLetterOptions(
         Stream stream,
         IDeadLetterSerializer<T>? serializer = null,
@@ -90,6 +90,26 @@ public sealed class StageDeadLetterOptions<T>
         Stream = stream ?? throw new ArgumentNullException(nameof(stream));
         Serializer = serializer ?? new JsonLinesDeadLetterSerializer<T>();
         Redactor = redactor ?? new NoOpDeadLetterRedactor<T>();
+    }
+
+    /// <summary>Configures a caller-owned destination with an explicit serializer and no reflection fallback.</summary>
+    /// <remarks>Use generated metadata with JsonLinesDeadLetterSerializer for NativeAOT.
+    /// The caller must coordinate any sharing of a stream across simultaneous runs.</remarks>
+    public static StageDeadLetterOptions<T> FromSerializer(
+        Stream stream,
+        IDeadLetterSerializer<T> serializer,
+        IDeadLetterRedactor<T>? redactor = null)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(serializer);
+        return new(serializer, stream, redactor ?? new NoOpDeadLetterRedactor<T>());
+    }
+
+    private StageDeadLetterOptions(IDeadLetterSerializer<T> serializer, Stream stream, IDeadLetterRedactor<T> redactor)
+    {
+        Stream = stream;
+        Serializer = serializer;
+        Redactor = redactor;
     }
 
     /// <summary>Gets the destination stream.</summary>

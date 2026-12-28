@@ -6,6 +6,7 @@ using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.Logging;
 using SmartPipe.Core;
 using SmartPipe.Extensions.Json;
+using SmartPipe.Shared;
 using SmartPipe.Shared.JsonFraming;
 
 namespace SmartPipe.Extensions.Selectors;
@@ -177,6 +178,9 @@ public class JsonFileSource<T> : IPipelineSource<T>
         Stream stream,
         [EnumeratorCancellation] CancellationToken ct)
     {
+        var recovery = _options.InvalidRecordBehavior == InvalidJsonRecordBehavior.SkipAndLog
+            ? new InvalidRecordTracker(_options.MaxInvalidRecords, _options.MaxInvalidRatio, _options.OnInvalidRecord)
+            : null;
         var format = _options.Format;
         var autoDetected = format == JsonFileFormat.Auto;
         var autoDetectedArray = false;
@@ -206,14 +210,14 @@ public class JsonFileSource<T> : IPipelineSource<T>
                 throw new InvalidOperationException("Batch JSON requires collection metadata.");
             if (!autoDetectedArray)
             {
-                await foreach (var (index, batch) in ReadFramedRecordsAsync(_deserializeBatchRecord, stream, ct).ConfigureAwait(false))
+                await foreach (var (index, batch) in ReadFramedRecordsAsync(_deserializeBatchRecord, stream, recovery, ct).ConfigureAwait(false))
                 {
                     foreach (var item in batch)
                     {
                         ct.ThrowIfCancellationRequested();
                         if (item is null)
                         {
-                            HandleInvalidNull(index);
+                            HandleInvalidNull(index, recovery);
                             continue;
                         }
                         yield return ProcessingEnvelope<T>.Create(item);
@@ -232,7 +236,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
                 recordIndex++;
                 if (batch == null)
                 {
-                    HandleInvalidNull(recordIndex);
+                    HandleInvalidNull(recordIndex, recovery);
                     continue;
                 }
 
@@ -241,7 +245,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
                     ct.ThrowIfCancellationRequested();
                     if (item is null)
                     {
-                        HandleInvalidNull(recordIndex);
+                        HandleInvalidNull(recordIndex, recovery);
                         continue;
                     }
                     yield return ProcessingEnvelope<T>.Create(item);
@@ -253,7 +257,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
         var topLevelValues = format == JsonFileFormat.Ndjson;
         if (format == JsonFileFormat.Ndjson && !autoDetected)
         {
-            await foreach (var (_, item) in ReadFramedRecordsAsync(_deserializeItemRecord, stream, ct).ConfigureAwait(false))
+            await foreach (var (_, item) in ReadFramedRecordsAsync(_deserializeItemRecord, stream, recovery, ct).ConfigureAwait(false))
             {
                 ct.ThrowIfCancellationRequested();
                 yield return ProcessingEnvelope<T>.Create(item);
@@ -272,7 +276,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
             ct.ThrowIfCancellationRequested();
             if (item is null)
             {
-                HandleInvalidNull(itemIndex);
+                HandleInvalidNull(itemIndex, recovery);
                 continue;
             }
             yield return ProcessingEnvelope<T>.Create(item);
@@ -282,6 +286,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
     private async IAsyncEnumerable<(long Index, TRecord Value)> ReadFramedRecordsAsync<TRecord>(
         Func<byte[], TRecord?> deserialize,
         Stream stream,
+        InvalidRecordTracker? recovery,
         [EnumeratorCancellation] CancellationToken ct)
     {
         var recordIndex = 0L;
@@ -295,6 +300,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
             {
                 if (_options.InvalidRecordBehavior == InvalidJsonRecordBehavior.Throw)
                     throw new JsonException($"JSON record {recordIndex} in '{_path}' exceeds the {_options.MaxRecordSizeBytes}-byte limit.");
+                recovery!.Reject(recordIndex, InvalidRecordReason.Limit);
                 _logger!.LogWarning("Skipping oversized JSON record {RecordIndex}.", recordIndex);
                 continue;
             }
@@ -308,6 +314,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
             catch (JsonException) when (_options.InvalidRecordBehavior == InvalidJsonRecordBehavior.SkipAndLog)
             {
                 // A failed read has no value. default(TRecord) can itself be a valid payload.
+                recovery!.Reject(recordIndex, InvalidRecordReason.InvalidFormat);
                 _logger!.LogWarning("Skipping invalid JSON record {RecordIndex}.", recordIndex);
                 continue;
             }
@@ -318,7 +325,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
 
             if (value is null)
             {
-                HandleInvalidNull(recordIndex);
+                HandleInvalidNull(recordIndex, recovery);
                 continue;
             }
             yield return (recordIndex, value);
@@ -336,10 +343,11 @@ public class JsonFileSource<T> : IPipelineSource<T>
     /// <inheritdoc />
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private void HandleInvalidNull(long recordIndex)
+    private void HandleInvalidNull(long recordIndex, InvalidRecordTracker? recovery)
     {
         if (_options.InvalidRecordBehavior == InvalidJsonRecordBehavior.Throw)
             throw new JsonException($"JSON record {recordIndex} in '{_path}' deserialized to null.");
+        recovery!.Reject(recordIndex, InvalidRecordReason.NullValue);
         _logger!.LogWarning("Skipping null JSON record {RecordIndex}.", recordIndex);
     }
 

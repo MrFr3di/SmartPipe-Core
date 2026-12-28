@@ -153,3 +153,12 @@ annotations, and Npgsql ships `IsAotCompatible` for `net8.0+`. Caller opt-ins su
 application callbacks remain outside the claim. Transport security is off by default in the slim
 builder, so a TLS deployment must call `EnableTransportSecurity()` and select its own Npgsql SSL
 verification settings. See the [PostgreSQL subsystem reference](postgresql.md).
+
+### Explicit stage dead-letter serializer
+
+Use `StageDeadLetterOptions<T>.FromSerializer(stream, serializer, redactor)`
+with a `JsonLinesDeadLetterSerializer<T>` constructed from generated
+`JsonTypeInfo<DeadLetterEnvelope<T>>`. This factory has no reflection fallback.
+Custom serializers and redactors must themselves be safe for the target.
+For single-value NDJSON streams, `FromNdjsonStream` only needs
+`JsonTypeInfo<T>`. See the [native stream recipe](recipes/native-streams.md).

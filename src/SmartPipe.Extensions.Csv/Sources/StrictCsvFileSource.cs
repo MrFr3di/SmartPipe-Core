@@ -5,6 +5,7 @@ using CsvHelper.Configuration;
 using Microsoft.Extensions.Logging;
 using SmartPipe.Core;
 using SmartPipe.Extensions.Csv.Internal;
+using SmartPipe.Shared;
 
 namespace SmartPipe.Extensions.Csv;
 
@@ -104,7 +105,27 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
         var csv = _csv
             ?? throw new InvalidOperationException("CSV source initialization did not create its CsvReader.");
         _recordIndex = 0;
+        var recovery = _options.InvalidRecordBehavior == CsvInvalidRecordBehavior.SkipAndLog
+            ? new InvalidRecordTracker(_options.MaxInvalidRecords, _options.MaxInvalidRatio, _options.OnInvalidRecord)
+            : null;
         Exception? primaryFailure = null;
+
+        void Reject(long index, string category, InvalidRecordReason reason)
+        {
+            try
+            {
+                recovery!.Reject(index, reason, _options.HasHeaderRecord);
+                LogSkipped(index, category);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            catch (Exception failure)
+            {
+                // User callbacks and logging failures must never be treated as malformed CSV.
+                primaryFailure = failure;
+                throw;
+            }
+        }
+
         try
         {
             if (_options.HasHeaderRecord)
@@ -128,7 +149,7 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
             }
 
             if (_options.InvalidRecordBehavior == CsvInvalidRecordBehavior.SkipAndLog)
-                _bridge!.OnSkippedLimit = () => LogSkipped(++_recordIndex, "limit");
+                _bridge!.OnSkippedLimit = () => Reject(++_recordIndex, "limit", InvalidRecordReason.Limit);
 
             while (primaryFailure is null)
             {
@@ -140,22 +161,24 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
 
                     _recordIndex++;
                     envelope = MapRecord(csv, _recordIndex);
+                    if (envelope is null)
+                        Reject(_recordIndex, MappingCategory, InvalidRecordReason.Mapping);
                     cancellationToken.ThrowIfCancellationRequested();
                 }
                 catch (InvalidDataException exception) when (
-                    exception.Data[CsvLogicalRecordFramer.FailureKindDataKey] is string kind)
+                    primaryFailure is null && exception.Data[CsvLogicalRecordFramer.FailureKindDataKey] is string kind)
                 {
                     var category = kind == CsvLogicalRecordFramer.LimitFailureKind ? "limit" : "framing";
                     primaryFailure = CreateDataException(_recordIndex + 1, exception, category);
                     break;
                 }
-                catch (CsvHelperException exception)
+                catch (CsvHelperException exception) when (primaryFailure is null)
                 {
                     _recordIndex++;
                     if (_options.InvalidRecordBehavior == CsvInvalidRecordBehavior.Throw)
                         primaryFailure = CreateDataException(_recordIndex, exception, "reading");
                     else
-                        LogSkipped(_recordIndex, "reading");
+                        Reject(_recordIndex, "reading", InvalidRecordReason.InvalidFormat);
                     continue;
                 }
                 catch (Exception exception)
@@ -191,7 +214,6 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
         {
             if (_options.InvalidRecordBehavior == CsvInvalidRecordBehavior.Throw)
                 throw CreateDataException(recordIndex, exception, MappingCategory);
-            LogSkipped(recordIndex, MappingCategory);
             return null;
         }
     }

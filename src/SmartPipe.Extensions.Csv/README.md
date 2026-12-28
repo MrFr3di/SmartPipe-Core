@@ -87,3 +87,18 @@ For a stream managed by the application, pass
 `PipelineStream.WithOwnership(openStream, StreamOwnership.Borrowed)` to
 `FromCsvStream` or `ToCsvStream`. The caller owns final disposal and
 positioning. The component still reads ahead or explicitly flushes writes.
+
+## Limit recoverable imports
+
+With `SkipAndLog` and an application logger, set `MaxInvalidRecords` to a
+nonnegative count, `MaxInvalidRatio` to a fraction in [0, 1], or both.
+The first logical record that exceeds either limit stops the source with
+`InvalidDataException`. Equality is accepted. The ratio applies from the
+first data row, so a bad first row exceeds any fraction below one. The
+CSV header counts in record ordinals but never in the fraction.
+
+`OnInvalidRecord` receives the ordinal, examined and rejected counts and a
+bounded reason, including the record that breaches a limit. The callback
+runs synchronously and may be shared across runs. Throwing stops import.
+Limits reset per enumeration. Input failures and unsafe framing remain
+terminal. Earlier writes may already be committed.

@@ -199,3 +199,32 @@ for one value per line. This overload never probes the stream or resolves
 `List<T>` metadata. It honors the same record-size, depth and recovery limits.
 Pass `PipelineStream.WithOwnership(openRead, StreamOwnership.Borrowed)` to
 keep an application-owned stream open. Supply a separate cursor for each run.
+
+### Limit record recovery
+
+With `SkipAndLog` and a logger, configure `MaxInvalidRecords` (nonnegative),
+`MaxInvalidRatio` (a fraction in [0, 1]) or both. Each enumeration starts
+fresh. Equality is allowed. A higher cumulative count or fraction stops
+the source with `InvalidDataException`. A malformed first record has a
+fraction of one. Use the count limit alone if an initial burst is acceptable.
+
+`OnInvalidRecord` reports the first reason for each rejected logical
+record, including the record that breaches a limit. A batch line containing
+multiple null elements counts once. Valid siblings can still be emitted.
+The callback receives no input bytes, paths or exceptions. It runs on the
+reader, may be shared across runs and stops reading if it throws. The same
+limits apply to framed dead-letter replay. Limits never reverse earlier writes.
+
+### Export dead letters
+
+Pass `JsonPipelineComponents.DeadLetterStreamSink(openWrite, envelopeTypeInfo)`
+to `To` on a builder carrying prepared `DeadLetterEnvelope<T>` values.
+Use a fresh destination and generated metadata. Redact sensitive values
+before emission. The sink writes one object and LF, then flushes. An I/O
+failure can leave a partial record and is never retried. Reconcile or
+replace the destination before replay.
+
+For a stage's failure policy, use
+`StageDeadLetterOptions<T>.FromSerializer(stream, serializer, redactor)`.
+That stream belongs to the caller. Writes are serialized within one run.
+Coordinate concurrent runs separately.

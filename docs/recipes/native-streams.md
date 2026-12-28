@@ -120,3 +120,24 @@ still have buffered results. Keep draining outputs and await `run.Completion`
 for the actual outcome. Cancelling just the monitor leaves the run active.
 Observe the monitor task too. UI notifications already queued by `Progress<T>`
 can arrive after cancellation, so ignore updates for a closed screen.
+
+## Replace a local file after success
+
+For a path in a trusted, application-controlled directory, stage an export
+beside its destination. Here `builder` emits `ConsumerModel` values.
+
+```csharp
+await PipelineStream.ReplaceFileAsync(path, async (stream, token) =>
+{
+    var export = builder.ToNdjsonStream(
+        _ => ValueTask.FromResult(stream), ConsumerJsonContext.Default.ConsumerModel);
+    await export.ConsumeAsync(token);
+}, cancellationToken);
+```
+
+Await all work inside the callback. Throw on a failed business check before
+returning. Failed writes, cancellation observed before the final move or a
+failed close prevent publication. The move uses the file system's replacement
+semantics. The new file has its own permissions. Coordinate other writers and
+account for leftover temporary files after a process crash. This technique
+requires a real path and cannot provide a transactional picker or cloud upload.

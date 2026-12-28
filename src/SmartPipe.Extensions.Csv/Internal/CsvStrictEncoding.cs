@@ -103,23 +103,7 @@ internal static class CsvStrictEncoding
             count += read;
         }
 
-        var options = new CsvSourceOptionsSnapshot(
-            ',',
-            '"',
-            System.Globalization.CultureInfo.InvariantCulture,
-            configuredEncoding,
-            detectEncodingFromByteOrderMarks,
-            true,
-            CsvInvalidRecordBehavior.Throw,
-            CsvMissingFieldBehavior.Throw,
-            CsvHeaderValidationBehavior.Throw,
-            true,
-            true,
-            1,
-            1,
-            1,
-            1);
-        var (encoding, contentOffset) = SelectEncoding(prefix, count, options);
+        var (encoding, contentOffset) = SelectEncoding(prefix, count, configuredEncoding, detectEncodingFromByteOrderMarks);
         return new ProbeResult(encoding, contentOffset, prefix.AsMemory(contentOffset, count - contentOffset));
     }
 
@@ -144,10 +128,11 @@ internal static class CsvStrictEncoding
     private static (Encoding Encoding, int ContentOffset) SelectEncoding(
         byte[] prefix,
         int count,
-        CsvSourceOptionsSnapshot options)
+        Encoding configuredEncoding,
+        bool detectEncodingFromByteOrderMarks)
     {
-        if (!options.DetectEncodingFromByteOrderMarks)
-            return (options.Encoding, 0);
+        if (!detectEncodingFromByteOrderMarks)
+            return (configuredEncoding, 0);
 
         if (count >= 4 && prefix[0] == 0xFF && prefix[1] == 0xFE && prefix[2] == 0x00 && prefix[3] == 0x00)
             return (new UTF32Encoding(false, false, true), 4);
@@ -160,6 +145,6 @@ internal static class CsvStrictEncoding
         if (count >= 2 && prefix[0] == 0xFE && prefix[1] == 0xFF)
             return (new UnicodeEncoding(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true), 2);
 
-        return (options.Encoding, 0);
+        return (configuredEncoding, 0);
     }
 }
