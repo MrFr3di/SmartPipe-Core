@@ -20,6 +20,23 @@ internal static class Program
             source.DisposeCount != 0)
             return 1;
 
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var input = new ControlledSource<int>(capacity: 1);
+        await using var sink = new RecordingSink<int>(maxItems: 1);
+        var observer = new RecordingObserver(maxEvents: 32);
+        var definition = PipelineDefinitionBuilder.From(new("orders"), PipelineComponent.Borrowed<IPipelineSource<int>>(input))
+            .WithObserver(observer)
+            .WithRuntimeOptions(new PipelineRuntimeOptions { OutputCapacity = 1, OutputPolicy = PipelineOutputPolicy.EmitAll })
+            .To(PipelineComponent.Borrowed<IPipelineSink<int>>(sink));
+
+        await input.WriteEnvelopeAsync(envelopes[0], limit.Token);
+        input.TryComplete();
+        var report = await TestPipelineRunner.RunAsync(definition, maxResults: 1, limit.Token);
+        if (report.SuccessCount != 1 || report.Metrics.ItemsProcessed != 1 ||
+            sink.Snapshot().Single().Payload != 42 || report.Results.Single().TraceId != envelopes[0].TraceId ||
+            observer.OverflowCount != 0 || !observer.Snapshot().OfType<PipelineCompletedEvent>().Any())
+            return 1;
+
         Console.WriteLine("CONSUMER_OK testing-direct");
         return 0;
     }

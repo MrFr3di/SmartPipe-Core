@@ -24,83 +24,76 @@ when the source can wait there. The caller owns source initialization and
 disposal; the helper disposes its enumerator. If reading and enumerator cleanup
 both fail, it reports both in that order.
 
-## Success Path
+## Test a bounded run
 
 ```csharp
-var sink = new CollectingSink<string>();
+using SmartPipe.Core;
+using SmartPipe.Testing;
 
-var run = PipelineBuilder
-    .From(new ArraySource<int>(1, 2, 3))
-    .Transform(new MapStage<int, string>(x => x.ToString(CultureInfo.InvariantCulture)))
-    .WithRuntimeOptions(new PipelineRuntimeOptions
-    {
-        OutputPolicy = PipelineOutputPolicy.EmitAll,
-    })
-    .To(sink);
-
-var outputs = new List<PipelineOutput<string>>();
-await foreach (var output in run.Outputs.ReadAllAsync())
-    outputs.Add(output);
-
-await run.Completion;
-
-outputs.Select(x => x.Result.Value).Should().Equal("1", "2", "3");
-sink.Payloads.Should().Equal("1", "2", "3");
-```
-
-Read `run.Outputs` before awaiting `run.Completion` when output is bounded and
-the test opts into success outputs. This mirrors production use and avoids
-accidental backpressure deadlocks.
-
-## Failure Policy
-
-```csharp
-var observer = new RecordingObserver();
-
-var run = PipelineBuilder
-    .From(new ArraySource<int>(42))
-    .Transform(
-        new FailingStage<int, string>(),
-        new StageFailureOptions
-        {
-            OnPermanentFailure = FailureAction.Skip,
-        })
+using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+await using var input = new ControlledSource<int>(capacity: 1);
+await using var sink = new RecordingSink<int>(maxItems: 1);
+var observer = new RecordingObserver(maxEvents: 32);
+var definition = PipelineDefinitionBuilder.From(new("orders"), PipelineComponent.Borrowed<IPipelineSource<int>>(input))
     .WithObserver(observer)
-    .Run();
+    .WithRuntimeOptions(new PipelineRuntimeOptions { OutputCapacity = 1, OutputPolicy = PipelineOutputPolicy.EmitAll })
+    .To(PipelineComponent.Borrowed<IPipelineSink<int>>(sink));
 
-var outputs = new List<PipelineOutput<string>>();
-await foreach (var output in run.Outputs.ReadAllAsync())
-    outputs.Add(output);
-
-await run.Completion;
-
-outputs.Should().BeEmpty();
-observer.Events.OfType<StageFailedEvent>().Should().ContainSingle();
-observer.Events.OfType<PipelineCompletedEvent>().Should().ContainSingle();
+await input.WriteAsync(42, limit.Token);
+input.TryComplete();
+var report = await TestPipelineRunner.RunAsync(definition, maxResults: 1, limit.Token);
+if (report.SuccessCount != 1 || sink.Snapshot().Single().Payload != 42 || observer.OverflowCount != 0)
+    throw new InvalidOperationException("Unexpected delivery.");
 ```
 
-## Deterministic Time
+The runner drains the configured outputs and joins the run. The first
+emitted result beyond the bound aborts it. Runtime faults and cancellation
+propagate. A stage failure emitted as data stays in `report.Results`.
+An output policy may hide successes. Compare `report.Metrics` and
+`sink.Snapshot()` with the emitted counts.
 
-Use `PipelineRuntimeOptions.Clock` for typed runtime timestamps and retry
-scheduling tests.
+| Test task | Helper |
+| --- | --- |
+| Supply data or fail after queued input | `ControlledSource<T>.WriteAsync`, `WriteEnvelopeAsync` and `TryComplete(error)` |
+| Observe sink backpressure | Await `BlockingSink<T>.FirstWrite.WaitAsync(token)` and call `Release()` |
+| Fail after a finite input prefix | `new FailingSource<int>([1, 2], error)` |
+| Fail writes after one success | `new FailingSink<int>(error, successfulWrites: 1)` |
+| Assert the original envelopes | `RecordingSink<T>.Snapshot()` returns the accepted envelopes. Extra writes fail. |
+| Inspect delivered events | `RecordingObserver.Snapshot()` retains a bounded prefix. Check `OverflowCount` and runtime observer drops. |
+
+Start the reader before writing more than the source capacity. Supply a
+test deadline to both sides. Snapshots keep references to the original
+payloads and exceptions, which may contain sensitive data. Use new helpers
+per test and dispose borrowed components after the run.
+
+## Cancel a blocked write
+
+Use the sink signal to control the order of events. A separate deadline
+bounds the test if a regression prevents the first write.
 
 ```csharp
-var clock = new ManualPipelineClock(
-    new DateTimeOffset(2026, 6, 3, 12, 0, 0, TimeSpan.Zero));
-
-var run = PipelineBuilder
-    .From(new ArraySource<int>(1))
-    .Transform(stage)
-    .WithRuntimeOptions(new PipelineRuntimeOptions { Clock = clock })
-    .Run();
+using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+using var cancel = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+await using var source = new ControlledSource<int>(1);
+await using var blocked = new BlockingSink<int>();
+var pipeline = PipelineDefinitionBuilder.From(new("cancel"), PipelineComponent.Borrowed<IPipelineSource<int>>(source))
+    .To(PipelineComponent.Borrowed<IPipelineSink<int>>(blocked));
+var running = TestPipelineRunner.RunAsync(pipeline, maxResults: 1, cancel.Token);
+await source.WriteAsync(42, deadline.Token);
+var entered = await blocked.FirstWrite.WaitAsync(deadline.Token);
+cancel.Cancel();
+try
+{
+    await running.WaitAsync(deadline.Token);
+    throw new InvalidOperationException("Expected cancellation.");
+}
+catch (OperationCanceledException) when (running.IsCanceled && !deadline.IsCancellationRequested)
+{
+    // The test observed the requested cancellation before its deadline.
+}
 ```
 
-## Rules
-
-- Test one runtime behavior per test: output, observer event, retry, timeout,
-  dead-letter, drain, or disposal.
-- Prefer fake sources and fake clocks to wall-clock sleeps.
-- Assert both `run.Outputs` and `run.Completion` when failure can affect either
-  channel completion or the run task.
-- Keep connector tests outside Core. Core tests should exercise pipeline
-  behavior through sources, transformers, sinks, observers, clocks, and options.
+For retry scheduling use a controllable `TimeProvider` through the Core
+clock contract. A write gate synchronizes work independently of virtual
+time. Assert both the output and completion task when directly using
+`StartAsync`. Keep provider-specific tests in the integration project.

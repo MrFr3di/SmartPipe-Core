@@ -255,7 +255,7 @@
     },
     {
       "id": "SmartPipe.Testing",
-      "purpose": "Read a source or activate a component in a test.",
+      "purpose": "Control inputs, block or fail writes and compare emitted results with runtime metrics in tests.",
       "lifecycle": "active",
       "aotContract": "not-runtime",
       "dependencies": [
@@ -263,7 +263,14 @@
       ],
       "entryPoints": [
         "SmartPipe.Testing.SourceReader",
-        "SmartPipe.Testing.TestActivation"
+        "SmartPipe.Testing.TestActivation",
+        "SmartPipe.Testing.TestPipelineRunner",
+        "SmartPipe.Testing.ControlledSource<T>",
+        "SmartPipe.Testing.RecordingSink<T>",
+        "SmartPipe.Testing.RecordingObserver",
+        "SmartPipe.Testing.BlockingSink<T>",
+        "SmartPipe.Testing.FailingSource<T>",
+        "SmartPipe.Testing.FailingSink<T>"
       ],
       "apiFiles": [
         "src/SmartPipe.Testing/PublicAPI.Shipped.txt",

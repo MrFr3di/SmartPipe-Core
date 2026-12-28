@@ -3,7 +3,7 @@
   <Import Project="$(SmartPipeRepositoryRoot)eng/SmartPipe.Package.props" />
   <PropertyGroup>
     <PackageId>SmartPipe.Testing</PackageId>
-    <Description>Framework-neutral helpers for testing SmartPipe.Core sources and activations.</Description>
+    <Description>Framework-neutral test sources, sinks, observers and bounded pipeline runs for SmartPipe.Core.</Description>
     <PackageTags>smartpipe;pipeline;testing</PackageTags>
     <SmartPipePackageReadmeSource>$(MSBuildProjectDirectory)/README.md</SmartPipePackageReadmeSource>
   </PropertyGroup>

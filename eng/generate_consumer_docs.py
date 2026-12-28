@@ -20,7 +20,7 @@ RECIPES = (
     ("Read and write caller-owned channels", "channels-direct", "Program.cs", ".ToChannel("),
     ("Import a picked NDJSON stream with generated metadata", "json-nativeaot", "StreamImport.cs", ".FromNdjsonStream("),
     ("Cancel, reopen and replace a file", "json-nativeaot", "Program.cs", "PipelineStream.ReplaceFileAsync("),
-    ("Test a pipeline without a test framework dependency", "testing-direct", "Program.cs", "TestActivation."),
+    ("Test a pipeline without a test framework dependency", "testing-direct", "Program.cs", "TestPipelineRunner.RunAsync("),
     ("Validate CSV and stream valid rows to NDJSON", "postgresql-system-validation", "Workloads.cs", "StreamingWithRecoveryAsync"),
     ("Batch validated CSV rows for PostgreSQL COPY", "postgresql-system-validation", "Workloads.cs", "CsvToPostgreSqlAsync"),
     ("Retry mapping between HTTP JSON and a database sink", "postgresql-system-validation", "Workloads.cs", "HttpAsync"),

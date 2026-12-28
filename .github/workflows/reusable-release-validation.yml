@@ -368,7 +368,7 @@ jobs:
       run: dotnet test --project tests/SmartPipe.Extensions.Polly.Tests/SmartPipe.Extensions.Polly.Tests.csproj --configuration Release --no-build --minimum-expected-tests 1
 
     - name: Testing helper tests
-      run: dotnet test --project tests/SmartPipe.Testing.Tests/SmartPipe.Testing.Tests.csproj --configuration Release --no-build --minimum-expected-tests 1
+      run: dotnet test --project tests/SmartPipe.Testing.Tests/SmartPipe.Testing.Tests.csproj --configuration Release --no-build --minimum-expected-tests 32
 
     - name: SP220-07 leaf tests
       shell: pwsh

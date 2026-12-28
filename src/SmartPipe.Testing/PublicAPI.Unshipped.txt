@@ -1,1 +1,47 @@
 #nullable enable
+SmartPipe.Testing.BlockingSink<T>
+SmartPipe.Testing.BlockingSink<T>.BlockingSink() -> void
+SmartPipe.Testing.BlockingSink<T>.DisposeAsync() -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.BlockingSink<T>.FirstWrite.get -> System.Threading.Tasks.Task<SmartPipe.Core.ProcessingEnvelope<T>!>!
+SmartPipe.Testing.BlockingSink<T>.InitializeAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.BlockingSink<T>.Release() -> void
+SmartPipe.Testing.BlockingSink<T>.WriteAsync(SmartPipe.Core.ProcessingEnvelope<T>! envelope, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.ControlledSource<T>
+SmartPipe.Testing.ControlledSource<T>.ControlledSource(int capacity) -> void
+SmartPipe.Testing.ControlledSource<T>.DisposeAsync() -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.ControlledSource<T>.InitializeAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.ControlledSource<T>.ReadEnvelopesAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<SmartPipe.Core.ProcessingEnvelope<T>!>!
+SmartPipe.Testing.ControlledSource<T>.TryComplete(System.Exception? error = null) -> bool
+SmartPipe.Testing.ControlledSource<T>.WriteAsync(T value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.ControlledSource<T>.WriteEnvelopeAsync(SmartPipe.Core.ProcessingEnvelope<T>! envelope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.FailingSink<T>
+SmartPipe.Testing.FailingSink<T>.Attempts.get -> long
+SmartPipe.Testing.FailingSink<T>.DisposeAsync() -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.FailingSink<T>.FailingSink(System.Exception! error, int successfulWrites = 0) -> void
+SmartPipe.Testing.FailingSink<T>.InitializeAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.FailingSink<T>.WriteAsync(SmartPipe.Core.ProcessingEnvelope<T>! envelope, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.FailingSource<T>
+SmartPipe.Testing.FailingSource<T>.DisposeAsync() -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.FailingSource<T>.FailingSource(System.Collections.Generic.IEnumerable<T>! prefix, System.Exception! error) -> void
+SmartPipe.Testing.FailingSource<T>.InitializeAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.FailingSource<T>.ReadEnvelopesAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<SmartPipe.Core.ProcessingEnvelope<T>!>!
+SmartPipe.Testing.PipelineTestResult<T>
+SmartPipe.Testing.PipelineTestResult<T>.FailureCount.get -> int
+SmartPipe.Testing.PipelineTestResult<T>.FilteredCount.get -> int
+SmartPipe.Testing.PipelineTestResult<T>.Metrics.get -> SmartPipe.Core.SmartPipeMetricsSnapshot!
+SmartPipe.Testing.PipelineTestResult<T>.Results.get -> System.Collections.Generic.IReadOnlyList<SmartPipe.Core.PipelineResult<T>>!
+SmartPipe.Testing.PipelineTestResult<T>.SkippedCount.get -> int
+SmartPipe.Testing.PipelineTestResult<T>.SuccessCount.get -> int
+SmartPipe.Testing.RecordingObserver
+SmartPipe.Testing.RecordingObserver.OnEventAsync(SmartPipe.Core.PipelineEvent! pipelineEvent, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.RecordingObserver.OverflowCount.get -> long
+SmartPipe.Testing.RecordingObserver.RecordingObserver(int maxEvents) -> void
+SmartPipe.Testing.RecordingObserver.Snapshot() -> System.Collections.Generic.IReadOnlyList<SmartPipe.Core.PipelineEvent!>!
+SmartPipe.Testing.RecordingSink<T>
+SmartPipe.Testing.RecordingSink<T>.DisposeAsync() -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.RecordingSink<T>.InitializeAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.RecordingSink<T>.RecordingSink(int maxItems) -> void
+SmartPipe.Testing.RecordingSink<T>.Snapshot() -> System.Collections.Generic.IReadOnlyList<SmartPipe.Core.ProcessingEnvelope<T>!>!
+SmartPipe.Testing.RecordingSink<T>.WriteAsync(SmartPipe.Core.ProcessingEnvelope<T>! envelope, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+SmartPipe.Testing.TestPipelineRunner
+static SmartPipe.Testing.TestPipelineRunner.RunAsync<TInput, TOutput>(SmartPipe.Core.PipelineDefinition<TInput, TOutput>! definition, int maxResults, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<SmartPipe.Testing.PipelineTestResult<TOutput>!>!

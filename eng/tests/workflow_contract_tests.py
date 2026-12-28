@@ -993,8 +993,8 @@ def assert_csv_integration_contract(ci: dict, reusable: dict) -> None:
     testing_step = named_step(reusable_steps, "Testing helper tests")
     require(" ".join(str(testing_step.get("run", "")).split()) == (
         f"dotnet test --project {TESTING_TEST_PROJECT} --configuration Release --no-build "
-        "--minimum-expected-tests 1"
-    ), "Reusable validation must run the complete Testing test project with a non-empty gate.")
+        "--minimum-expected-tests 32"
+    ), "Reusable validation must cover the source reader, controlled components and bounded test runner.")
     correctness = str(named_step(reusable_steps, "Extensions correctness regressions").get("run", ""))
     require("HttpSelectorTests" not in correctness
             and f"--project {HTTP_TEST_PROJECT} --no-build -c Release "
@@ -2731,7 +2731,7 @@ def main() -> int:
         lambda docs: named_step(
             docs["reusable-release-validation.yml"]["jobs"]["build-test-pack"]["steps"],
             "Testing helper tests").update({"run": "dotnet test --project " + TESTING_TEST_PROJECT}),
-        "complete Testing test project with a non-empty gate",
+        "cover the source reader, controlled components and bounded test runner",
     )
     assert_mutation_rejected(
         documents,

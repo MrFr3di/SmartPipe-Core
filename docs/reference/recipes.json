@@ -43,7 +43,7 @@
       "scenario": "testing-direct",
       "project": "tests/Consumers/Scenarios/testing-direct/Consumer.csproj",
       "source": "tests/Consumers/Scenarios/testing-direct/Program.cs",
-      "find": "TestActivation."
+      "find": "TestPipelineRunner.RunAsync("
     },
     {
       "task": "Validate CSV and stream valid rows to NDJSON",
