@@ -16,25 +16,33 @@ public class SourceBatchBenchmarks
     public int BatchSize { get; set; }
 
     [Benchmark]
-    public Task<int> CountOnly() => ConsumeAsync(_input.BatchAsync(BatchSize));
+    public Task<int> CountOnly() => ConsumeAsync(_input.BatchAsync(BatchSize), BatchSize);
 
     [Benchmark]
-    public Task<int> CountAndTime() => ConsumeAsync(_input.BatchAsync(BatchSize, Interval));
+    public Task<int> CountAndTime() => ConsumeAsync(_input.BatchAsync(BatchSize, Interval), BatchSize);
 
-    private async Task<int> ConsumeAsync(IAsyncEnumerable<IReadOnlyList<int>> input)
+    [Benchmark]
+    public Task<int> ItemFillsSizeLimit() =>
+        ConsumeAsync(_input.BatchBySizeAsync(BatchSize, 1, static _ => 1), 1);
+
+    [Benchmark]
+    public Task<int> CountAndSize() =>
+        ConsumeAsync(_input.BatchBySizeAsync(BatchSize, BatchSize, static _ => 1), BatchSize);
+
+    private static async Task<int> ConsumeAsync(IAsyncEnumerable<IReadOnlyList<int>> input, int expectedSize)
     {
         var count = 0;
         var batches = 0;
         await foreach (var group in input)
         {
-            if (group.Count is 0 || group.Count > BatchSize ||
+            if (group.Count is 0 || group.Count > expectedSize ||
                 group[0] != count + 1 || group[^1] != count + group.Count)
                 throw new InvalidDataException("Invalid batch boundary.");
             count += group.Count;
             batches++;
         }
 
-        if (count != Count || batches != (Count + BatchSize - 1) / BatchSize)
+        if (count != Count || batches != (Count + expectedSize - 1) / expectedSize)
             throw new InvalidDataException("Missing batch or tail.");
         return count;
     }

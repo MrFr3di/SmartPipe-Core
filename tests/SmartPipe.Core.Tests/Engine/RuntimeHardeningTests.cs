@@ -132,6 +132,24 @@ public sealed class RuntimeHardeningTests
     }
 
     [Fact]
+    public void LineageTrail_FirstEntrySurvivesBranchingAndCannotBeReplaced()
+    {
+        var first = Entry("first");
+        var root = LineageTrail.Append([], first);
+        var left = LineageTrail.Append(root, Entry("left"));
+        var right = LineageTrail.Append(root, Entry("right"));
+
+        Assert.Same(first, Assert.Single(root));
+        Assert.Same(first, left[0]);
+        Assert.Same(first, right[0]);
+        if (root is IList<LineageEntry> list)
+            Assert.Throws<NotSupportedException>(() => list[0] = Entry("replacement"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => root[-1]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => root[1]);
+        Assert.Same(first, root[0]);
+    }
+
+    [Fact]
     public void LineageTrail_AppendsFromSharedPrefix_KeepEachViewImmutable()
     {
         var first = Entry("a");

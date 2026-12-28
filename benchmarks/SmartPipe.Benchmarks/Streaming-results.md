@@ -1,7 +1,8 @@
 # Streaming and runtime measurements for 2.4.0
 
 The most repeatable change in Core was lower allocation. A sequential
-10,000-item run saved about 640,000 bytes. Elapsed time and high-concurrency
+10,000-item run saved about 640,000 bytes in the original comparison
+and a further 640,000 in the single-entry comparison. Elapsed time and high-concurrency
 sink latency varied substantially between runs. Keep the serialized sink
 contract and measure queueing with the intended sink and worker count.
 
@@ -129,6 +130,46 @@ B/A elapsed time for count-only batches of 1, 32 and 512 was 0.565,
 0.972 and 1.016 respectively. At 512 items with the timer enabled, the
 ratio was 1.010 and allocation fell from 135,952 to 71,744 bytes.
 
+## Single entries and one-item batches
+
+The follow-up comparison starts from [2.4.0 RC3](https://github.com/MrFr3di/SmartPipe-Core/tree/202e587af2ca0b327fcdb53637239d54de0ef5b7)
+(A). B includes the application helpers through `2da1aeb`, a compact
+first lineage entry and read-only single-item batches. Both builds use
+the same benchmark sources, including the weighted batch cases. The
+`compact` group in the assembly hashes identifies these binaries. These
+are incremental savings relative to RC3.
+
+| Operation | Median allocated bytes A → B | Median paired time B/A | Middle 50% |
+|---|---:|---:|---:|
+| Append one entry | 88 → 24 | 0.609 | 0.571–0.695 |
+| Append two entries | 120 → 112 | 0.872 | 0.814–0.921 |
+| Append four entries | 184 → 176 | 0.888 | 0.831–0.936 |
+| Append 16 entries | 808 → 800 | 0.958 | 0.929–0.985 |
+| Sequential pipeline, 10,000 items | 4,341,408 → 3,701,336 | 0.996 | 0.927–1.052 |
+| Count limit 1 | 917,952 → 393,568 | 0.798 | 0.741–0.888 |
+| Count limit 32 | 90,696 → 90,696 | 0.983 | 0.922–1.029 |
+| Count limit 512 | 71,592 → 71,592 | 0.993 | 0.952–1.027 |
+| Count limit 512, one item fills the size limit | 918,216 → 393,744 | 0.824 | 0.808–0.856 |
+
+The [process medians](results/streaming-2.4.0/compact-profiles.csv) use
+the same machine settings as above. Each build had three launches, with
+seven measurement iterations targeting 190 ms per case. A ran before B.
+Separate launches showed substantial variation, including a 20% higher
+median time for the successful stage and a 13% increase with 16 workers.
+In [41 interleaved pairs](results/streaming-2.4.0/compact-pairs.csv) their
+median time ratios were 1.004 and 1.005 respectively. Use the allocation
+results for sizing. Throughput needs measurement in the application.
+
+Each pair used separate assembly load contexts after six warmup pairs,
+alternating which build ran first. Lineage rows time 80,000 invocations
+per side. The table divides those allocation counts by 80,000. Remaining
+rows report per-call time and process-wide allocated bytes, averaged over
+three calls for pipelines, four calls for single-item batches and eight
+for larger batches. Each batch workload consumed 16,387 items and checked
+boundaries and counts. A singleton avoids allocating a backing array.
+When a second lineage entry is appended, the new view allocates a shared
+array and the first view stays immutable.
+
 ## Integrated run
 
 The packaged `postgresql-system-validation` consumer ran for five minutes
@@ -153,5 +194,9 @@ bench=benchmarks/SmartPipe.Benchmarks/bin/Release/net10.0/SmartPipe.Benchmarks.d
 export DOTNET_PROCESSOR_COUNT=2 DOTNET_TieredCompilation=0
 dotnet "$bench" --filter '*Streaming*Benchmarks*' '*DeadLetterReplayBenchmarks*' '*SourceBatchBenchmarks*' \
   --inProcess --job short --warmupCount 3 --iterationCount 7 --iterationTime 250 --exporters json
+dotnet "$bench" --filter '*EnvelopeAllocationBenchmarks.AppendLineage*' '*SourceBatchBenchmarks.*' \
+  '*RuntimePipelineBenchmarks.TypedPipeline*' '*RuntimePipelineBenchmarks.StageExecutor_SuccessPath*' \
+  '*RuntimePipelineBenchmarks.OutputPolicy_EmitAll_WithReader*' --inProcess --job short \
+  --warmupCount 3 --iterationCount 7 --iterationTime 190 --exporters json
 dotnet "$bench" --runtime-sink-profile artifacts/sink-profile.json
 ```

@@ -7,6 +7,58 @@ namespace SmartPipe.Extensions.Transforms.Tests;
 public sealed class BatchBySizeTests
 {
     [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, 1)]
+    [InlineData(512, 1)]
+    public async Task SingleItemBatches_AreIndependentReadOnlySnapshots(int itemLimit, int weight)
+    {
+        var items = Enumerable.Range(1, 9).Select(i => new object()).ToArray();
+        var measured = 0;
+        var batches = await items.ToAsyncEnumerable()
+            .BatchBySizeAsync(itemLimit, 1, _ => { measured++; return weight; })
+            .ToListAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(items.Length, measured);
+        Assert.Equal(items.Length, batches.Count);
+        for (var index = 0; index < items.Length; index++)
+        {
+            var batch = batches[index];
+            Assert.Same(items[index], Assert.Single(batch));
+            Assert.Throws<NotSupportedException>(() => ((IList<object>)batch)[0] = new object());
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(512, 1)]
+    public async Task SingleItemBatch_CancellationDuringMeasurementDiscardsTheItem(int itemLimit, int weight)
+    {
+        using var cancel = new CancellationTokenSource();
+        var input = new[] { "only" }.ToAsyncEnumerable();
+        await using var reader = input.BatchBySizeAsync(itemLimit, 1, _ =>
+        {
+            cancel.Cancel();
+            return weight;
+        }).GetAsyncEnumerator(cancel.Token);
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.MoveNextAsync().AsTask());
+        Assert.Equal(cancel.Token, error.CancellationToken);
+    }
+
+    [Fact]
+    public async Task WholeSizeItem_BetweenFullBatchesPreservesLookaheadAndTail()
+    {
+        int[] input = [1, 2, 1, 4, 3, 4, 1, 2, 1, 2];
+        var measured = new List<int>();
+        var groups = await input.ToAsyncEnumerable()
+            .BatchBySizeAsync(32, 4, item => { measured.Add(item); return item; })
+            .ToListAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(input, measured);
+        Assert.Equal([3, 1, 1, 1, 3, 1], groups.Select(batch => batch.Count));
+        Assert.Equal(input, groups.SelectMany(batch => batch));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task SeededSizes_PreserveMembershipAndMeasureEachItemOnce(bool timed)

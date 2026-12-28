@@ -74,7 +74,7 @@ public static class BatchExtensions
             var capacity = Math.Min(16, maxItems);
             while (true)
             {
-                T[] items;
+                IReadOnlyList<T> batch;
                 int count;
                 try
                 {
@@ -85,22 +85,30 @@ public static class BatchExtensions
                         break;
                     }
                     ct.ThrowIfCancellationRequested();
-                    items = new T[capacity];
-                    items[0] = reader.Current;
                     count = 1;
-                    while (count < maxItems)
+                    if (maxItems == 1)
                     {
-                        // Current can execute source code and trigger cancellation.
-                        ct.ThrowIfCancellationRequested();
-                        if (!await reader.MoveNextAsync().ConfigureAwait(false))
-                            break;
-                        ct.ThrowIfCancellationRequested();
-                        if (count == items.Length)
-                            Array.Resize(ref items, (int)Math.Min(maxItems, (long)count * 2));
-                        items[count++] = reader.Current;
+                        batch = [reader.Current];
                     }
-                    if (count < items.Length)
-                        Array.Resize(ref items, count);
+                    else
+                    {
+                        var items = new T[capacity];
+                        items[0] = reader.Current;
+                        while (count < maxItems)
+                        {
+                            // Current can execute source code and trigger cancellation.
+                            ct.ThrowIfCancellationRequested();
+                            if (!await reader.MoveNextAsync().ConfigureAwait(false))
+                                break;
+                            ct.ThrowIfCancellationRequested();
+                            if (count == items.Length)
+                                Array.Resize(ref items, (int)Math.Min(maxItems, (long)count * 2));
+                            items[count++] = reader.Current;
+                        }
+                        if (count < items.Length)
+                            Array.Resize(ref items, count);
+                        batch = Array.AsReadOnly(items);
+                    }
                     ct.ThrowIfCancellationRequested();
                 }
                 catch (Exception failure)
@@ -109,7 +117,7 @@ public static class BatchExtensions
                     throw;
                 }
 
-                yield return Array.AsReadOnly(items);
+                yield return batch;
                 if (count < maxItems)
                     yield break;
                 capacity = maxItems;
@@ -181,6 +189,12 @@ public static class BatchExtensions
             var (item, size) = _carry ?? Measure(reader.Current);
             _carry = null;
             var remainingSize = maxSize - size;
+            if (maxItems == 1 || remainingSize == 0)
+            {
+                // A full first item needs no lookahead or buffer based on the previous group.
+                ct.ThrowIfCancellationRequested();
+                return [item];
+            }
             var items = new T[_capacity == 0 ? Math.Min(maxItems, 16) : _capacity];
             items[0] = item;
             var count = 1;
