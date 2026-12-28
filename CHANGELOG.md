@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- Prevent the legacy `SmartPipeHostedService` from hanging when shutdown overlaps factory activation. A run returned after the host stops waiting is disposed by the service.
 - CSV recovery preserves logical record numbers and column checks across skipped rows, including oversized multiline fields and CR-only boundaries. Invalid value types no longer produce default rows. Reader failures remain terminal. CSV stream sources await asynchronous disposal and stop probing the encoding on cancellation.
 - JSON recovery skips malformed value-type records without fabricating defaults, avoids duplicate warnings and reports the correct batch record index. JSON and dead-letter skip warnings omit file paths and parser exceptions.
 - HTTP JSON readers apply the null policy to raw JSON nulls even for non-nullable value types and custom converters. Cancellation after a read prevents delivery of a buffered item.

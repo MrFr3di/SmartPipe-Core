@@ -17,7 +17,9 @@ public class SmartPipeHostedService<TInput, TOutput> : BackgroundService
     private readonly ILogger<SmartPipeHostedService<TInput, TOutput>> _logger;
     private readonly SmartPipeHostedServiceOptions _options;
     private readonly IHostApplicationLifetime? _applicationLifetime;
-    private PipelineRun<TOutput>? _typedRun;
+    private readonly TaskCompletionSource<PipelineRun<TOutput>?> _activation =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _drainStarted;
 
     /// <summary>
     /// Initializes a new instance of <see cref="SmartPipeHostedService{TInput, TOutput}"/>.
@@ -63,16 +65,26 @@ public class SmartPipeHostedService<TInput, TOutput> : BackgroundService
             typeof(TInput).Name,
             typeof(TOutput).Name);
 
+        PipelineRun<TOutput>? run = null;
         try
         {
-            _typedRun = await _typedFactory.StartAsync(ct).ConfigureAwait(false);
-            await _typedRun.Completion.ConfigureAwait(false);
+            var activated = await _typedFactory.StartAsync(ct).ConfigureAwait(false);
+            if (!_activation.TrySetResult(activated))
+            {
+                // The host stopped waiting before the factory returned.
+                await activated.DisposeAsync().ConfigureAwait(false);
+                return;
+            }
+
+            run = activated;
+            await run.Completion.ConfigureAwait(false);
             _logger.LogInformation("Typed SmartPipe pipeline completed normally");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             _logger.LogInformation("Typed SmartPipe pipeline cancelled, draining...");
-            await DrainPipelineAsync(ct).ConfigureAwait(false);
+            if (run is not null)
+                await DrainPipelineAsync(run, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -87,25 +99,47 @@ public class SmartPipeHostedService<TInput, TOutput> : BackgroundService
         _logger.LogInformation("Typed SmartPipe pipeline stopping, draining...");
 
         List<Exception> errors = [];
-        if (ct.IsCancellationRequested)
+        var skipDrain = ct.IsCancellationRequested;
+        if (ExecuteTask is not { } execution)
+        {
+            await base.StopAsync(ct).ConfigureAwait(false);
+            return;
+        }
+
+        if (skipDrain)
+            Interlocked.Exchange(ref _drainStarted, 1);
+        Task? pendingStop = null;
+        if (!_activation.Task.IsCompleted)
+        {
+            // Cancel pending activation first. A factory may need that signal to return.
+            // Waiting only for base.StopAsync would deadlock a run that needs draining.
+            pendingStop = base.StopAsync(skipDrain ? CancellationToken.None : ct);
+            await Task.WhenAny(_activation.Task, execution, pendingStop).ConfigureAwait(false);
+        }
+
+        // Close the handoff even if activation failed or the host deadline elapsed.
+        _activation.TrySetResult(null);
+        var run = await _activation.Task.ConfigureAwait(false);
+        if (skipDrain)
         {
             _logger.LogWarning("Typed SmartPipe pipeline graceful drain skipped because host cancellation was already requested");
         }
-        else
+        else if (run is not null)
         {
-            await CollectStopExceptionAsync(errors, () => DrainPipelineAsync(ct)).ConfigureAwait(false);
+            await CollectStopExceptionAsync(errors, () => DrainPipelineAsync(run, ct)).ConfigureAwait(false);
         }
 
-        var baseStopToken = ct.IsCancellationRequested ? CancellationToken.None : ct;
-        await CollectStopExceptionAsync(errors, () => base.StopAsync(baseStopToken)).ConfigureAwait(false);
+        await CollectStopExceptionAsync(errors, () => pendingStop ?? base.StopAsync(
+            ct.IsCancellationRequested ? CancellationToken.None : ct)).ConfigureAwait(false);
         CollectExecuteTaskExceptions(errors);
-        await CollectStopExceptionAsync(errors, DisposePipelineAsync).ConfigureAwait(false);
+        if (run is not null)
+            await CollectStopExceptionAsync(errors, () => run.DisposeAsync().AsTask()).ConfigureAwait(false);
         ThrowIfStopFailed(errors);
     }
 
-    private async Task DrainPipelineAsync(CancellationToken stoppingToken)
+    private async Task DrainPipelineAsync(PipelineRun<TOutput> run, CancellationToken stoppingToken)
     {
-        if (_typedRun is null)
+        if (Interlocked.Exchange(ref _drainStarted, 1) != 0)
             return;
 
         using var timeoutCts = new CancellationTokenSource(_options.DrainTimeout);
@@ -114,7 +148,7 @@ public class SmartPipeHostedService<TInput, TOutput> : BackgroundService
             timeoutCts.Token);
         try
         {
-            await _typedRun.DrainAsync(_options.DrainTimeout, linkedCts.Token).ConfigureAwait(false);
+            await run.DrainAsync(_options.DrainTimeout, linkedCts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException ex) when (stoppingToken.IsCancellationRequested)
         {
@@ -136,12 +170,6 @@ public class SmartPipeHostedService<TInput, TOutput> : BackgroundService
                 ex,
                 "Typed SmartPipe pipeline drain observed pipeline cancellation");
         }
-    }
-
-    private async Task DisposePipelineAsync()
-    {
-        if (_typedRun is not null)
-            await _typedRun.DisposeAsync().ConfigureAwait(false);
     }
 
     private static async Task CollectStopExceptionAsync(

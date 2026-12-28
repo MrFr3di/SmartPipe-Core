@@ -343,7 +343,8 @@ jobs:
       run: dotnet run --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj --no-build -c Release -- --filter-trait Category=Stress --timeout 15m
 
     - name: Extensions tests
-      run: dotnet test --project tests/SmartPipe.Extensions.Tests/SmartPipe.Extensions.Tests.csproj --no-build --verbosity normal -c Release
+      timeout-minutes: 10
+      run: dotnet test --project tests/SmartPipe.Extensions.Tests/SmartPipe.Extensions.Tests.csproj --no-build --verbosity normal -c Release --minimum-expected-tests 211 --timeout 5m
 
     - name: CSV Extensions tests
       run: dotnet test --project tests/SmartPipe.Extensions.Csv.Tests/SmartPipe.Extensions.Csv.Tests.csproj --configuration Release --no-build --minimum-expected-tests 1
