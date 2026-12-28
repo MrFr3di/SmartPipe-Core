@@ -236,3 +236,25 @@ Concurrent workers can emit in a different order than the source.
 The collection limit bounds retained results, not provider prefetch, work
 already in flight or external side effects. These checks cover Core channels
 only. A provider can have its own drop or recovery policy.
+
+## Inspect configuration before executing
+
+`definition.Describe(willReadOutputs: true, requireOrderedResults: true)`
+returns a resource-free description with stage keys, names, timeouts, retry
+and breaker settings, channel capacities, output policies and warnings.
+Calling it never invokes a factory or retry predicate. Keys and names come
+from the application. Review them before sharing a description.
+
+The description includes the `GetFlowWarnings` checks plus the following
+advisories. These do not change runtime behavior.
+
+| Code | Condition | Action |
+| --- | --- | --- |
+| `SPF007` | Multiple workers share a serialized sink. | Measure write latency before increasing concurrency. |
+| `SPF008` | The caller requested ordered results with parallel workers. | Use one worker for source order. |
+| `SPF010` | The shortest first retry cannot fit even if the first attempt takes zero time. | Inspect stages marked `RetryBlockedByTimeout`. Review the delay, attempt timeout and overall deadline. |
+
+The retry check allows zero delay for full jitter. It uses the runtime's
+minimum retry budget. Absence of a warning does not guarantee a retry.
+External HTTP handlers, database policies, side effects, AOT compatibility
+and provider batch limits require separate checks.

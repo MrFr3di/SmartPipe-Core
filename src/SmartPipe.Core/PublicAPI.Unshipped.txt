@@ -105,3 +105,36 @@ static SmartPipe.Core.StageDeadLetterOptions<T>.FromSerializer(System.IO.Stream!
 ~override SmartPipe.Core.InvalidRecordInfo.Equals(object obj) -> bool
 ~override SmartPipe.Core.InvalidRecordInfo.ToString() -> string
 static SmartPipe.Core.PipelineStream.ReplaceFileAsync(string! destinationPath, System.Func<System.IO.Stream!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! writeAsync, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+SmartPipe.Core.PipelineDefinition<TInput, TOutput>.Describe(bool willReadOutputs = false, bool requireOrderedResults = false) -> SmartPipe.Core.PipelineDescription!
+SmartPipe.Core.PipelineDescription
+SmartPipe.Core.PipelineDescription.AdaptiveParallelism.get -> bool
+SmartPipe.Core.PipelineDescription.HasSink.get -> bool
+SmartPipe.Core.PipelineDescription.InputCapacity.get -> int?
+SmartPipe.Core.PipelineDescription.InputFullMode.get -> System.Threading.Channels.BoundedChannelFullMode?
+SmartPipe.Core.PipelineDescription.IsReusable.get -> bool
+SmartPipe.Core.PipelineDescription.Key.get -> string!
+SmartPipe.Core.PipelineDescription.LineageMode.get -> SmartPipe.Core.LineageMode
+SmartPipe.Core.PipelineDescription.MaxConcurrency.get -> int
+SmartPipe.Core.PipelineDescription.ObserverMode.get -> SmartPipe.Core.ObserverDispatchMode
+SmartPipe.Core.PipelineDescription.OutputCapacity.get -> int
+SmartPipe.Core.PipelineDescription.OutputFullMode.get -> System.Threading.Channels.BoundedChannelFullMode
+SmartPipe.Core.PipelineDescription.OutputPolicy.get -> SmartPipe.Core.PipelineOutputPolicy
+SmartPipe.Core.PipelineDescription.RetryBudget.get -> SmartPipe.Core.RetryBudgetOptions?
+SmartPipe.Core.PipelineDescription.Stages.get -> System.Collections.Generic.IReadOnlyList<SmartPipe.Core.PipelineStageDescription!>!
+SmartPipe.Core.PipelineDescription.TimedAttemptAdmission.get -> SmartPipe.Core.TimedAttemptAdmissionOptions?
+SmartPipe.Core.PipelineDescription.Warnings.get -> System.Collections.Generic.IReadOnlyList<SmartPipe.Core.PipelineFlowWarning!>!
+SmartPipe.Core.PipelineStageDescription
+SmartPipe.Core.PipelineStageDescription.AttemptTimeout.get -> System.TimeSpan?
+SmartPipe.Core.PipelineStageDescription.Backoff.get -> SmartPipe.Core.BackoffStrategy?
+SmartPipe.Core.PipelineStageDescription.CircuitBreaker.get -> SmartPipe.Core.CircuitBreakerPolicy?
+SmartPipe.Core.PipelineStageDescription.Jitter.get -> SmartPipe.Core.RetryJitterMode?
+SmartPipe.Core.PipelineStageDescription.Key.get -> string!
+SmartPipe.Core.PipelineStageDescription.MaxRetries.get -> int
+SmartPipe.Core.PipelineStageDescription.MaxRetryDelay.get -> System.TimeSpan?
+SmartPipe.Core.PipelineStageDescription.Name.get -> string!
+SmartPipe.Core.PipelineStageDescription.OnPermanentFailure.get -> SmartPipe.Core.FailureAction
+SmartPipe.Core.PipelineStageDescription.OnRetryExhausted.get -> SmartPipe.Core.FailureAction
+SmartPipe.Core.PipelineStageDescription.RetryBlockedByTimeout.get -> bool
+SmartPipe.Core.PipelineStageDescription.RetryDelay.get -> System.TimeSpan?
+SmartPipe.Core.PipelineStageDescription.StageTimeout.get -> System.TimeSpan?
+SmartPipe.Core.PipelineStageDescription.TimeoutRetryMode.get -> SmartPipe.Core.TimeoutRetryMode?

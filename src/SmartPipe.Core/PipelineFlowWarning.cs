@@ -29,4 +29,13 @@ public sealed class PipelineFlowWarning
 
     internal static readonly PipelineFlowWarning IgnoredObserverFailure = new("SPF006",
         "Ignore overrides a critical observer or fault policy. Select UseRegistrationPolicy to honor the observer registration.");
+
+    internal static readonly PipelineFlowWarning SerializedSink = new("SPF007",
+        "Workers share a serialized sink. Measure write latency before increasing worker concurrency.");
+
+    internal static readonly PipelineFlowWarning Unordered = new("SPF008",
+        "Parallel workers can reorder results. Use one worker when source order is required.");
+
+    internal static readonly PipelineFlowWarning RetryBlocked = new("SPF010",
+        "A retry cannot fit within the stage deadline. Review retry delays and attempt timeouts.");
 }
