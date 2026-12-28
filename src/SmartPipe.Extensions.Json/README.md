@@ -191,3 +191,11 @@ applications should reference `SmartPipe.Extensions.Json` directly.
 
 The forwarding dependency is the supported compatibility contract for the 2.x
 line; no bridge-removal release is promised.
+
+### NDJSON with item metadata only
+
+Use `JsonPipelineDefinitionBuilder.FromNdjsonStream(key, openRead, itemTypeInfo)`
+for one value per line. This overload never probes the stream or resolves
+`List<T>` metadata. It honors the same record-size, depth and recovery limits.
+Pass `PipelineStream.WithOwnership(openRead, StreamOwnership.Borrowed)` to
+keep an application-owned stream open. Supply a separate cursor for each run.

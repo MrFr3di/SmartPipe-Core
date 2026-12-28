@@ -82,3 +82,8 @@ The legacy `CsvFileSource<T>`, `CsvFileSink<T>`, and `CsvTransform<TInput,TOutpu
 ## Trimming and NativeAOT
 
 CsvHelper object mapping uses reflection, expression trees, and compiled delegates. This package intentionally does not advertise blanket NativeAOT compatibility; heed the RUC/RDC diagnostics on executable mapping entry points.
+
+For a stream managed by the application, pass
+`PipelineStream.WithOwnership(openStream, StreamOwnership.Borrowed)` to
+`FromCsvStream` or `ToCsvStream`. The caller owns final disposal and
+positioning. The component still reads ahead or explicitly flushes writes.

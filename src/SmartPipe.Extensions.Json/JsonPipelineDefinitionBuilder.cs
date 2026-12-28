@@ -9,6 +9,18 @@ namespace SmartPipe.Extensions.Json;
 /// <summary>Starts typed pipeline definitions backed by JSON files and streams.</summary>
 public static class JsonPipelineDefinitionBuilder
 {
+    /// <summary>Reads one JSON value per line with generated item metadata only.</summary>
+    /// <remarks>The factory transfers ownership. Omit the format or specify Ndjson.</remarks>
+    public static PipelineDefinitionBuilder<T> FromNdjsonStream<T>(
+        PipelineKey pipelineKey,
+        Func<CancellationToken, ValueTask<Stream>> openStream,
+        JsonTypeInfo<T> itemTypeInfo,
+        JsonFileSourceOptions? options = null,
+        ILoggerFactory? loggerFactory = null) =>
+        SmartPipe.Core.PipelineDefinitionBuilder.From(
+            pipelineKey,
+            JsonPipelineComponents.NdjsonStreamSource(openStream, itemTypeInfo, options, loggerFactory));
+
     /// <summary>Starts a definition with an owned, optionally non-seekable JSON stream.</summary>
     /// <remarks>Supply a fresh readable stream per enumeration and an explicit format.
     /// The source disposes the stream when enumeration ends.</remarks>

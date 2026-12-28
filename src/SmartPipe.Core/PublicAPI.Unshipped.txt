@@ -74,3 +74,9 @@ SmartPipe.Core.PipelineDefinition<TInput, TOutput>.ToListAsync(int maxItems, Sys
 SmartPipe.Core.PipelineItemException
 SmartPipe.Core.PipelineItemException.Error.get -> SmartPipe.Core.SmartPipeError
 SmartPipe.Core.PipelineItemException.TraceId.get -> ulong
+SmartPipe.Core.PipelineRun<TOutput>.ReportProgressAsync(System.IProgress<SmartPipe.Core.SmartPipeMetricsSnapshot!>! progress, System.TimeSpan interval, System.TimeProvider? timeProvider = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+SmartPipe.Core.PipelineStream
+SmartPipe.Core.StreamOwnership
+SmartPipe.Core.StreamOwnership.Borrowed = 1 -> SmartPipe.Core.StreamOwnership
+SmartPipe.Core.StreamOwnership.Owned = 0 -> SmartPipe.Core.StreamOwnership
+static SmartPipe.Core.PipelineStream.WithOwnership(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.IO.Stream!>>! openStream, SmartPipe.Core.StreamOwnership ownership) -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.IO.Stream!>>!

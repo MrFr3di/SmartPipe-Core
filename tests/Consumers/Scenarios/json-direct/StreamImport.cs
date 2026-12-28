@@ -12,13 +12,11 @@ internal static class StreamImport
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(accept);
-        var definition = JsonPipelineDefinitionBuilder.FromJsonStream(
+        var definition = JsonPipelineDefinitionBuilder.FromNdjsonStream(
                 new PipelineKey("local-import"), openRead,
                 ConsumerJsonContext.Default.ConsumerModel,
-                ConsumerJsonContext.Default.ListConsumerModel,
                 new JsonFileSourceOptions
                 {
-                    Format = JsonFileFormat.Ndjson,
                     MaxRecordSizeBytes = 64 * 1024,
                 })
             .WithRuntimeOptions(new PipelineRuntimeOptions { OutputCapacity = 8 })

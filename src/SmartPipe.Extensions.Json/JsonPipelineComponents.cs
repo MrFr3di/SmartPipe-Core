@@ -12,6 +12,26 @@ namespace SmartPipe.Extensions.Json;
 /// <summary>Creates runtime-owned JSON pipeline components.</summary>
 public static class JsonPipelineComponents
 {
+    /// <summary>Creates a forward-only NDJSON source without requiring collection metadata.</summary>
+    /// <remarks>Each enumeration owns its input. Auto selects NDJSON without probing the stream.</remarks>
+    public static PipelineComponent<IPipelineSource<T>> NdjsonStreamSource<T>(
+        Func<CancellationToken, ValueTask<Stream>> openStream,
+        JsonTypeInfo<T> itemTypeInfo,
+        JsonFileSourceOptions? options = null,
+        ILoggerFactory? loggerFactory = null)
+    {
+        ArgumentNullException.ThrowIfNull(openStream);
+        options ??= new JsonFileSourceOptions();
+        if (options.Format is not (JsonFileFormat.Auto or JsonFileFormat.Ndjson))
+            throw new ArgumentException("Only NDJSON records are supported.", nameof(options));
+        var validated = JsonInputOptionsValidator.Validate(
+            options with { Format = JsonFileFormat.Ndjson }, loggerFactory is not null);
+        var metadata = JsonMetadataSnapshot.ForValue(itemTypeInfo, validated.MaxDepth);
+        return PipelineComponent.RuntimeOwned<IPipelineSource<T>>(
+            (_, _) => ValueTask.FromResult<IPipelineSource<T>>(
+                new JsonFileSource<T>(openStream, metadata, validated, loggerFactory?.CreateLogger<JsonFileSource<T>>())));
+    }
+
     /// <summary>Reads an explicitly framed JSON stream without seeking.</summary>
     /// <remarks>Each enumeration calls the factory once and owns the returned readable stream.
     /// Return a fresh stream positioned at the first byte. Auto detection requires a seekable file.</remarks>

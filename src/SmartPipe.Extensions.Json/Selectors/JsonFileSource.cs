@@ -18,10 +18,10 @@ public class JsonFileSource<T> : IPipelineSource<T>
     private readonly JsonFileSourceOptions _options;
     private readonly ILogger<JsonFileSource<T>>? _logger;
     private readonly Func<CancellationToken, ValueTask<Stream>> _openStream;
-    private readonly Func<Stream, bool, CancellationToken, IAsyncEnumerable<T?>> _deserializeItems;
-    private readonly Func<Stream, CancellationToken, IAsyncEnumerable<List<T>?>> _deserializeBatches;
+    private readonly Func<Stream, bool, CancellationToken, IAsyncEnumerable<T?>>? _deserializeItems;
+    private readonly Func<Stream, CancellationToken, IAsyncEnumerable<List<T>?>>? _deserializeBatches;
     private readonly Func<byte[], T?> _deserializeItemRecord;
-    private readonly Func<byte[], List<T>?> _deserializeBatchRecord;
+    private readonly Func<byte[], List<T>?>? _deserializeBatchRecord;
 
     /// <summary>Create an auto-detecting source.</summary>
     [RequiresUnreferencedCode("Reflection-based JSON file reading is not trimming-safe. Use a JsonTypeInfo constructor.")]
@@ -151,6 +151,21 @@ public class JsonFileSource<T> : IPipelineSource<T>
         _openStream = openStream;
     }
 
+    internal JsonFileSource(
+        Func<CancellationToken, ValueTask<Stream>> openStream,
+        JsonTypeInfo<T> frozenItemTypeInfo,
+        JsonFileSourceOptions options,
+        ILogger<JsonFileSource<T>>? logger)
+    {
+        if (options.Format != JsonFileFormat.Ndjson)
+            throw new ArgumentException("Item-only metadata requires NDJSON.", nameof(options));
+        _path = "NDJSON stream";
+        _openStream = openStream;
+        _options = options;
+        _logger = logger;
+        _deserializeItemRecord = bytes => JsonSerializer.Deserialize(bytes, frozenItemTypeInfo);
+    }
+
     /// <inheritdoc />
     public ValueTask InitializeAsync(CancellationToken ct = default) => ValueTask.CompletedTask;
 
@@ -187,6 +202,8 @@ public class JsonFileSource<T> : IPipelineSource<T>
 
         if (format == JsonFileFormat.BatchJsonLines)
         {
+            if (_deserializeBatches is null || _deserializeBatchRecord is null)
+                throw new InvalidOperationException("Batch JSON requires collection metadata.");
             if (!autoDetectedArray)
             {
                 await foreach (var (index, batch) in ReadFramedRecordsAsync(_deserializeBatchRecord, stream, ct).ConfigureAwait(false))
@@ -244,6 +261,8 @@ public class JsonFileSource<T> : IPipelineSource<T>
             yield break;
         }
 
+        if (_deserializeItems is null)
+            throw new InvalidOperationException("Unframed JSON requires document metadata.");
         using var limitedItemStream = JsonUnframedInputLimit.Create(stream, _options.MaxUnframedInputSizeBytes, _path);
         Stream itemStream = limitedItemStream;
         var itemIndex = 0L;

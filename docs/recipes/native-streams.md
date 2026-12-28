@@ -17,7 +17,6 @@ using SmartPipe.Extensions.Json;
 internal sealed record ConsumerModel(int Value);
 
 [JsonSerializable(typeof(ConsumerModel))]
-[JsonSerializable(typeof(List<ConsumerModel>))]
 internal sealed partial class ConsumerJsonContext : JsonSerializerContext;
 
 internal static class StreamImport
@@ -28,13 +27,11 @@ internal static class StreamImport
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(accept);
-        var definition = JsonPipelineDefinitionBuilder.FromJsonStream(
+        var definition = JsonPipelineDefinitionBuilder.FromNdjsonStream(
                 new PipelineKey("local-import"), openRead,
                 ConsumerJsonContext.Default.ConsumerModel,
-                ConsumerJsonContext.Default.ListConsumerModel,
                 new JsonFileSourceOptions
                 {
-                    Format = JsonFileFormat.Ndjson,
                     MaxRecordSizeBytes = 64 * 1024,
                 })
             .WithRuntimeOptions(new PipelineRuntimeOptions { OutputCapacity = 8 })
@@ -51,8 +48,9 @@ internal static class StreamImport
 ```
 
 The [compiled consumer](https://github.com/MrFr3di/SmartPipe-Core/blob/main/tests/Consumers/Scenarios/json-direct/StreamImport.cs)
-runs with reflection-based JSON serialization disabled. The generated list
-metadata is part of the factory contract, even for one object per line.
+runs with reflection-based JSON serialization disabled. For NDJSON, only the item
+metadata is required. Use `FromJsonStream` with both metadata types for arrays
+or batch records.
 The record limit applies to encoded bytes. The channel limit applies to
 queued results. Memory also includes active deserialization and application
 state retained by `accept`.
@@ -95,3 +93,30 @@ sequence, a record at the byte limit, a cancelled read and a slow consumer.
 An OS-specific picker, database driver or UI toolkit may have separate
 platform and linker requirements. See [package AOT contracts](../aot-compatibility.md)
 before choosing a provider. The CSV object mapper uses reflection and dynamic code.
+
+## Keep an application-owned stream open
+
+A factory normally hands ownership to the runtime. To keep a parent stream
+open for later use, wrap the factory before passing it to a CSV, JSON or
+dead-letter component.
+
+```csharp
+var borrowed = PipelineStream.WithOwnership(openRead, StreamOwnership.Borrowed);
+```
+
+All reads, writes and explicit flushes still reach the original stream.
+Keep it alive for the entire operation and close it yourself. A parser can
+read ahead, so the final position need not match the last delivered item.
+Avoid sharing one cursor across overlapping runs.
+
+## Sample progress from a running pipeline
+
+When using `StartAsync`, create a `Progress<SmartPipeMetricsSnapshot>` on
+the UI thread and pass it to `run.ReportProgressAsync(progress, interval,
+cancellationToken: token)`. Start the monitor alongside the output reader.
+It samples metrics independently of emission policy, sends a final snapshot
+when the run ends and never takes items from the reader. A completed run can
+still have buffered results. Keep draining outputs and await `run.Completion`
+for the actual outcome. Cancelling just the monitor leaves the run active.
+Observe the monitor task too. UI notifications already queued by `Progress<T>`
+can arrive after cancellation, so ignore updates for a closed screen.
