@@ -33,7 +33,7 @@ The sink stages one character-bounded record, supports create or append, validat
 Use `CsvPipelineDefinitionBuilder.FromCsvStream<T>` or
 `CsvPipelineComponents.StreamSource<T>` with a factory returning a fresh
 readable stream for each run. The source takes ownership, reads from the
-current position and closes the stream on completion or failure. Keep any
+current position and awaits `DisposeAsync` on completion, failure or early exit. Keep any
 parent archive open until the run completes.
 
 ```csharp

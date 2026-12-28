@@ -68,6 +68,49 @@ public sealed class ConsumerScenarioRunnerTests
         }
     }
 
+    [Theory]
+    [InlineData("net11", true)]
+    [InlineData("current", false)]
+    public async Task ManagedReplay_IsolatesBothRestoresAndBuildFromSharedServers(string set, bool isolated)
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
+        var process = new StopAtBuild();
+        try
+        {
+            var failure = await Assert.ThrowsAsync<ConsumerScenarioException>(() =>
+                new ConsumerScenarioRunner(new DotNetProcessRunner(process)).RunAsync(
+                    new(root, set, Path.Combine(root, "artifacts/packages"), "2.4.0-rc.1",
+                        "eng/consumer-scenarios.json", Scenario: "core-direct"), TestContext.Current.CancellationToken));
+            Assert.Equal("SPCONS014", failure.Code);
+            Assert.Equal(["restore", "restore", "build"], process.Requests.Select(r => r.Arguments[0]));
+            Assert.Contains("--locked-mode", process.Requests[1].Arguments);
+            Assert.All(process.Requests, request =>
+            {
+                Assert.Equal(isolated, request.Arguments.Contains("--disable-build-servers"));
+                Assert.Equal(isolated, request.Arguments.Contains("-p:TargetFramework=net11.0"));
+            });
+            Assert.Contains("during build", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("No process output", failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (process.Requests.Count > 0)
+                Directory.Delete(Path.GetDirectoryName(process.Requests[0].WorkingDirectory!)!, recursive: true);
+        }
+    }
+
+    private sealed class StopAtBuild : IProcessRunner
+    {
+        public List<ProcessRequest> Requests { get; } = [];
+
+        public Task<ProcessResult> RunAsync(ProcessRequest request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            return Task.FromResult(new ProcessResult(request.Arguments[0] == "build" ? 1 : 0, "", "",
+                Path.Combine(request.OutputLogDirectory!, "stdout.log"), Path.Combine(request.OutputLogDirectory!, "stderr.log")));
+        }
+    }
+
     [Fact]
     public void NativeAotLibraryPreflight_IsNoOpOutsideWindows()
     {
@@ -231,6 +274,21 @@ public sealed class ConsumerScenarioRunnerTests
         Assert.Contains("Microsoft.Extensions.Compliance.Abstractions", packageIds);
         Assert.Contains("Polly.Extensions", packageIds);
         Assert.DoesNotContain("SmartPipe.Extensions", packageIds);
+    }
+
+    [Fact]
+    public void ProcessFailure_IdentifiesLockedRestoreAndCodeWithoutEchoingTheLogOrArguments()
+    {
+        using var fixture = new RepositoryTestDirectory();
+        var result = new DotNetProcessResult(1, "project : error NU1004: confidential payload", "private feed",
+            Path.Combine(fixture.Path, "stdout.log"), Path.Combine(fixture.Path, "stderr.log"),
+            "dotnet restore secret-project.csproj --locked-mode", DateTimeOffset.UnixEpoch, 22);
+        var error = ConsumerScenarioRunner.BuildProcessFailure(result, fixture.Path);
+        Assert.Contains("during locked restore", error.Message, StringComparison.Ordinal);
+        Assert.Contains("NU1004", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("private feed", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("payload", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-project", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

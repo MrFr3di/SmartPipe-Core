@@ -382,6 +382,15 @@ use the additional SDK. They repeat the restore in locked mode and keep
 reports under `artifacts/consumers/net11`. The current set still exercises all
 registered scenarios on .NET 10, including trimming and NativeAOT.
 
+CI checks the reports against `eng/consumer-scenarios.json` before upload.
+Each scenario needs one report per selected target framework. Run each job
+in a fresh workspace so earlier reports cannot satisfy the check. For a
+local replay, run `python eng/consumer_reports.py --mode release --version "$version"`
+after both managed target frameworks and the .NET 10 trim, NativeAOT and
+binary checks complete. Use `--mode current` for the default .NET 10 job and
+`--mode postgresql` for the separate PostgreSQL job. The archive verifier
+uses the scenario manifest from the tagged commit.
+
 ### Compatibility-sensitive changes
 
 Depending on the surface, evidence may include:

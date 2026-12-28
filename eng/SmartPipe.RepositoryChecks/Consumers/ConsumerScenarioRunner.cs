@@ -121,7 +121,13 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
         var packages = Path.Combine(workspace, "packages");
         var rid = RuntimeIdentifier();
         var restore = new List<string> { "restore", project, "--configfile", config, "--packages", packages, "--use-lock-file", "--force-evaluate" };
-        if (net11) restore.Add($"-p:TargetFramework={framework}");
+        if (net11)
+        {
+            // These SDK 11 processes run concurrently under independent process hosts.
+            // A persistent server can be torn down when another host exits.
+            restore.Add("--disable-build-servers");
+            restore.Add($"-p:TargetFramework={framework}");
+        }
         if (scenario.Mode is ConsumerMode.PublishTrimmed or ConsumerMode.PublishNativeAot) { restore.Add("-r"); restore.Add(rid); }
         if (scenario.Mode == ConsumerMode.PublishNativeAot) restore.Add("-p:PublishAot=true");
         if (scenario.ExpectedPublishDiagnostic is { } restoreExpectation)
@@ -151,7 +157,11 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
         else
         {
             var build = new List<string> { "build", project, "-c", "Release", "--no-restore" };
-            if (net11) build.Add($"-p:TargetFramework={framework}");
+            if (net11)
+            {
+                build.Add("--disable-build-servers");
+                build.Add($"-p:TargetFramework={framework}");
+            }
             await RunRequiredAsync("dotnet", build, source, logs, options.RepositoryRoot, scenario.Timeout, events, ct).ConfigureAwait(false);
             outputDirectory = Path.Combine(source, "bin", "Release", framework);
         }
@@ -362,20 +372,22 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
         var evidence = Path.GetRelativePath(root, stderrLog).Replace('\\', '/');
         if (evidence.Length > 768 || evidence.IndexOfAny(['\r', '\n']) >= 0)
             throw new ConsumerScenarioException("SPCONS009", "Consumer stderr evidence path is invalid.");
-        var prefix = $"Consumer command failed ({result.ExitCode}); stderr evidence: {evidence}";
-        var diagnostic = DotNetProcessRunner.Redact(
-                string.IsNullOrWhiteSpace(result.StandardError) ? result.StandardOutput : result.StandardError)
-            .Replace('\r', ' ')
-            .Replace('\n', ' ')
-            .Trim();
-        const string separator = "; diagnostic: ";
-        var available = 1024 - prefix.Length - separator.Length;
-        var suffix = available > 0 && diagnostic.Length > 0
-            ? separator + diagnostic[^Math.Min(available, diagnostic.Length)..]
-            : string.Empty;
-        return new ConsumerScenarioException(
-            "SPCONS014",
-            prefix + suffix);
+        // Keep command arguments, provider errors and consumer payloads in local logs.
+        var phase = result.Command.Split(' ', 3) switch
+        {
+            ["dotnet", "restore", var args] => args.Split(' ').Contains("--locked-mode") ? "locked restore" : "restore",
+            ["dotnet", "build", ..] => "build",
+            ["dotnet", "publish", ..] => "publish",
+            ["dotnet", "msbuild", ..] => "msbuild",
+            _ => "execution",
+        };
+        var output = result.StandardError + "\n" + result.StandardOutput;
+        var diagnostic = Regex.Match(output, @"\berror\s+((?:NU|CS|CA|IL|RS|MSB|SYSLIB|NETSDK)[0-9]{4}):",
+            RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+        var detail = diagnostic.Success ? $" Diagnostic {diagnostic.Groups[1].Value}."
+            : string.IsNullOrWhiteSpace(output) ? " No process output." : string.Empty;
+        return new ConsumerScenarioException("SPCONS014",
+            $"Consumer command failed ({result.ExitCode}) during {phase}.{detail} Local stderr log {evidence}");
     }
 
     private static async Task<IReadOnlyList<string>> InspectDependenciesAsync(string assetsPath, ConsumerScenario scenario, string framework, CancellationToken ct)

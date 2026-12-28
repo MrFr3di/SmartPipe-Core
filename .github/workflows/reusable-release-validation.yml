@@ -492,6 +492,10 @@ jobs:
           $lines,
           [Text.UTF8Encoding]::new($false))
 
+    - name: Verify consumer report inventory
+      shell: pwsh
+      run: python eng/consumer_reports.py --mode "$env:VALIDATION_MODE" --version "$env:PACKAGE_VERSION"
+
     - name: Upload immutable packages and reports
       id: packages
       if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && inputs.package-artifact-id == ''

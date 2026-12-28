@@ -1,6 +1,6 @@
 namespace SmartPipe.Extensions.Csv.Internal;
 
-// Replay only the bytes read past the BOM, even when a character spans the probe boundary.
+// Borrow the stream and replay only the bytes read past the BOM, even across a character boundary.
 internal sealed class PrefixStream(ReadOnlyMemory<byte> prefix, Stream source) : Stream
 {
     private ReadOnlyMemory<byte> _remaining = prefix;
@@ -34,13 +34,6 @@ internal sealed class PrefixStream(ReadOnlyMemory<byte> prefix, Stream source) :
         _remaining.Span[..count].CopyTo(buffer);
         _remaining = _remaining[count..];
         return count;
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-            source.Dispose();
-        base.Dispose(disposing);
     }
 
     public override void Flush() { }

@@ -287,9 +287,16 @@ Leaf packages must not depend back on the broad facade.
 
 ## Version compatibility
 
+The 2.4.0 development packages target .NET 10. For an application on
+2.3.1, review the [upgrade guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.4.0-integration-packages.md)
+and [compatibility matrix](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/2.3.1-to-2.4.0.md).
+Check skipped-record counts when importing CSV or JSON. Applications using
+the CSV mapper or the facade should keep CsvHelper on 33.1.0.
+
+The [2.3.1 matrix](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/2.3.0-to-2.3.1.md)
+covers the latest stable patch, including retry accounting and error handling.
 The [2.3.0 compatibility matrix](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/2.2.1-to-2.3.0.md) covers API, configuration, logging, and tracing changes since 2.2.1.
 It also lists [tested package combinations](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/2.2.1-to-2.3.0.md#package-combinations).
-Circuit breakers now count actual outcomes and check thresholds on success as well as failure.
 
 ### Compatibility with 2.1.2
 

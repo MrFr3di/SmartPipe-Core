@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 import copy
+import json
+import runpy
 import unittest
 
 from workflow_contract_tests import ROOT, load_workflows, named_step, require
+
+verify_reports = runpy.run_path(str(ROOT / 'eng/consumer_reports.py'))['verify_reports']
 
 REPLAY = "inputs.package-artifact-id != ''"
 PRODUCER = "inputs.package-artifact-id == ''"
@@ -245,6 +249,23 @@ def assert_telemetry_test_contract(documents: dict) -> None:
             and not step.get('if') and not step.get('continue-on-error'), 'OpenTelemetry unit suite must run on both producer and Windows replay')
 
 
+def assert_report_inventory_contract(documents: dict) -> None:
+    for workflow, job, previous, gate, uploads, mode in [
+        ('reusable-release-validation.yml', 'build-test-pack', 'Run .NET 11 managed consumers',
+         'Verify consumer report inventory', ['Upload immutable packages and reports', 'Upload replay reports'],
+         '"$env:VALIDATION_MODE"'),
+        ('reusable-postgresql-validation.yml', 'postgresql-consumers', 'Run PostgreSQL consumer scenarios',
+         'Verify PostgreSQL consumer report inventory', ['Upload PostgreSQL consumer results'], 'postgresql'),
+    ]:
+        steps = documents[workflow]['jobs'][job]['steps']
+        check = named_step(steps, gate)
+        require(steps.index(named_step(steps, previous)) < steps.index(check)
+                and all(steps.index(check) < steps.index(named_step(steps, name)) for name in uploads)
+                and 'if' not in check and 'continue-on-error' not in check and check.get('shell') == 'pwsh'
+                and check.get('run') == f'python eng/consumer_reports.py --mode {mode} --version "$env:PACKAGE_VERSION"',
+                'Verify the complete consumer matrix before uploading results.')
+
+
 def assert_fixture_runner_contract() -> None:
     wrapper = (ROOT / 'eng/tests/workflow-contract.Tests.ps1').read_text()
     require("$releaseTestScript = Join-Path $PSScriptRoot 'release_validation_contract_tests.py'" in wrapper
@@ -258,7 +279,89 @@ def assert_release_contract(documents: dict) -> None:
     assert_publication_contract(documents)
     assert_ci_release_contract(documents)
     assert_telemetry_test_contract(documents)
+    assert_report_inventory_contract(documents)
     assert_fixture_runner_contract()
+
+
+class ConsumerReportTests(unittest.TestCase):
+    version = '2.4.0-rc.1'
+
+    def setUp(self):
+        self.manifest = {'scenarios': [
+            {'id': 'core', 'mode': 'build-and-run', 'alsoRunOnNet11': True, 'runSecondLockedRestore': True,
+             'expectedSmartPipeDependencies': ['SmartPipe.Core']},
+            {'id': 'pg', 'mode': 'build-and-run', 'category': 'postgresql', 'runSecondLockedRestore': True,
+             'expectedSmartPipeDependencies': ['SmartPipe.Core', 'SmartPipe.Extensions.PostgreSql']},
+        ]}
+
+    def report(self, name='core', net11=False, run='one', **changes):
+        suffix = ' -p:TargetFramework=net11.0' if net11 else ''
+        commands = ['dotnet restore project' + suffix, 'dotnet restore project' + suffix + ' --locked-mode',
+                    'dotnet build project' + suffix,
+                    'dotnet C:\\bin\\net11.0\\App.dll' if net11 else 'dotnet /bin/net10.0/App.dll']
+        dependencies = ['SmartPipe.Core']
+        if name == 'pg':
+            dependencies.append('SmartPipe.Extensions.PostgreSql')
+        data = dict(schemaVersion=1, scenario=name, status='passed', packageVersion=self.version,
+                    restoreLocked=True, observedSmartPipeDependencies=dependencies,
+                    commands=[dict(phase='process', exitCode=0, command=c) for c in commands])
+        data.update(changes)
+        path = ('net11/' if net11 else '') + f'{name}/{run}/result.json'
+        return path, json.dumps(data).encode()
+
+    def test_exact_inventory_per_mode(self):
+        for mode, reports in [('current', [self.report()]), ('release', [self.report(), self.report(net11=True)]),
+                              ('postgresql', [self.report('pg')])]:
+            self.assertEqual(len(reports), verify_reports(self.manifest, reports, self.version, mode))
+
+    def test_missing_duplicate_unexpected_and_substituted_evidence_is_rejected(self):
+        current, newer = self.report(), self.report(net11=True)
+        for reports in ([], [current], [newer], [current, self.report(run='two')],
+                        [current, newer, self.report('pg')], [current, (newer[0], current[1])],
+                        [(current[0], newer[1]), newer], [self.report(scenario='pg'), newer],
+                        [self.report(status='failed'), newer], [self.report(packageVersion='2.3.1'), newer],
+                        [self.report(restoreLocked=False), newer], [self.report(commands=[]), newer],
+                        [self.report(observedSmartPipeDependencies=[]), newer]):
+            with self.subTest(paths=[name for name, _ in reports]), self.assertRaises(ValueError):
+                verify_reports(self.manifest, reports, self.version, 'release')
+
+    def test_native_trim_binary_and_expected_diagnostic_evidence(self):
+        scenario = self.manifest['scenarios'][0]
+        path, data = self.report()
+        report = json.loads(data)
+        events = report['commands']
+
+        def verify():
+            return verify_reports(self.manifest, [(path, json.dumps(report))], self.version, 'current')
+
+        scenario['mode'] = 'binary-compatibility'
+        with self.assertRaisesRegex(ValueError, 'replacement'):
+            verify()
+        events.insert(-1, dict(phase='binary-runtime-replacement', exitCode=0))
+        self.assertEqual(1, verify())
+        events.pop(-2)
+        scenario['mode'] = 'publish-trimmed'
+        with self.assertRaisesRegex(ValueError, 'publish-trimmed'):
+            verify()
+        events[2]['command'] = 'dotnet publish project -p:PublishTrimmed=true'
+        events[3]['command'] = 'dotnet /publish/Consumer.dll'
+        self.assertEqual(1, verify())
+        scenario['expectedPublishDiagnostic'] = {'code': 'IL2026'}
+        with self.assertRaisesRegex(ValueError, 'diagnostic'):
+            verify()
+        events.append(dict(phase='expected-publish-diagnostic', exitCode=1))
+        self.assertEqual(1, verify())
+        events.pop()
+        del scenario['expectedPublishDiagnostic']
+        scenario['mode'] = 'publish-native-aot'
+        events[2]['command'] += ' -p:PublishAot=true'
+        with self.assertRaisesRegex(ValueError, 'publish-native-aot'):
+            verify()
+        events[3]['command'] = '/publish/Consumer'
+        self.assertEqual(1, verify())
+        events[3]['exitCode'] = 1
+        with self.assertRaisesRegex(ValueError, 'failed consumer'):
+            verify()
 
 
 class ReleaseValidationContractTests(unittest.TestCase):
@@ -267,6 +370,17 @@ class ReleaseValidationContractTests(unittest.TestCase):
 
     def test_producer_enforces_release_gates(self):
         assert_producer_contract(self.documents)
+
+    def test_report_inventory_cannot_be_bypassed(self):
+        assert_report_inventory_contract(self.documents)
+        for workflow, job, gate in (
+                ('reusable-release-validation.yml', 'build-test-pack', 'Verify consumer report inventory'),
+                ('reusable-postgresql-validation.yml', 'postgresql-consumers', 'Verify PostgreSQL consumer report inventory')):
+            for override in ({'if': PRODUCER}, {'continue-on-error': True}, {'run': 'echo skipped'}):
+                modified = copy.deepcopy(self.documents)
+                named_step(modified[workflow]['jobs'][job]['steps'], gate).update(override)
+                with self.assertRaises(AssertionError):
+                    assert_report_inventory_contract(modified)
 
     def test_replay_uses_verified_producer_feed_without_repacking(self):
         assert_replay_contract(self.documents)

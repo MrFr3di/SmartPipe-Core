@@ -148,6 +148,12 @@ jobs:
           --configuration Release --no-build -- run-consumers --set current --category postgresql
           --package-directory downloaded/artifacts/packages --package-version "$env:PACKAGE_VERSION"
 
+      - name: Verify PostgreSQL consumer report inventory
+        shell: pwsh
+        env:
+          PACKAGE_VERSION: ${{ inputs.package-version }}
+        run: python eng/consumer_reports.py --mode postgresql --version "$env:PACKAGE_VERSION"
+
       - name: Upload PostgreSQL consumer results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

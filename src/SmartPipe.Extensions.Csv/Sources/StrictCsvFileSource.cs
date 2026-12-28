@@ -19,10 +19,12 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
     private readonly SemaphoreSlim _initializeGate = new(1, 1);
 
     private readonly Func<string, CsvSourceOptionsSnapshot, CancellationToken, ValueTask<TextReader>> _readerFactory;
+    private readonly Func<CancellationToken, ValueTask<Stream>>? _openStream;
     private readonly Func<CsvLogicalRecordFramer, CancellationToken, CsvBoundedRecordTextReader> _bridgeFactory;
     private readonly object _disposeSync = new();
 
     private TextReader? _reader;
+    private Stream? _ownedStream;
     private CsvBoundedRecordTextReader? _bridge;
     private CsvReader? _csv;
     private long _recordIndex;
@@ -37,7 +39,8 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
         ILogger<StrictCsvFileSource<T>>? logger,
         CancellationToken activationCancellationToken,
         Func<string, CsvSourceOptionsSnapshot, CancellationToken, ValueTask<TextReader>>? readerFactory = null,
-        Func<CsvLogicalRecordFramer, CancellationToken, CsvBoundedRecordTextReader>? bridgeFactory = null)
+        Func<CsvLogicalRecordFramer, CancellationToken, CsvBoundedRecordTextReader>? bridgeFactory = null,
+        Func<CancellationToken, ValueTask<Stream>>? openStream = null)
     {
         _path = path;
         _options = options;
@@ -45,6 +48,7 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
         _logger = logger;
         _activationCancellationToken = activationCancellationToken;
         _readerFactory = readerFactory ?? OpenReaderAsync;
+        _openStream = openStream;
         _bridgeFactory = bridgeFactory ?? (static (framer, cancellationToken) =>
             new CsvBoundedRecordTextReader(framer, cancellationToken));
     }
@@ -59,7 +63,12 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
                 return;
 
             using var linked = CreateLinkedCancellation(ct, out var cancellationToken);
-            _reader = await _readerFactory(_path, _options, cancellationToken).ConfigureAwait(false);
+            if (_openStream is null)
+                _reader = await _readerFactory(_path, _options, cancellationToken).ConfigureAwait(false);
+            else
+                (_reader, _ownedStream) = await CsvStrictEncoding.OpenStreamReaderAsync(
+                    _openStream, _options, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             _bridge = _bridgeFactory(
                 new CsvLogicalRecordFramer(
                     _reader,
@@ -291,7 +300,7 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
         return configuration;
     }
 
-    private ValueTask<IReadOnlyList<Exception>> DisposeResourcesAsync()
+    private async ValueTask<IReadOnlyList<Exception>> DisposeResourcesAsync()
     {
         var failures = new List<Exception>();
         var csv = Interlocked.Exchange(ref _csv, null);
@@ -324,8 +333,19 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
             failures.Add(exception);
         }
 
+        var stream = Interlocked.Exchange(ref _ownedStream, null);
+        try
+        {
+            if (stream is not null)
+                await stream.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
+
         _initialized = false;
-        return ValueTask.FromResult<IReadOnlyList<Exception>>(failures);
+        return failures;
     }
 
     private static async ValueTask<TextReader> OpenReaderAsync(

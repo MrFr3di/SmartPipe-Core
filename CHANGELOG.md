@@ -14,7 +14,7 @@
 
 ### Fixed
 
-- CSV recovery preserves logical record numbers and column checks across skipped rows, including oversized multiline fields and CR-only boundaries. Invalid value types no longer produce default rows. Reader failures remain terminal.
+- CSV recovery preserves logical record numbers and column checks across skipped rows, including oversized multiline fields and CR-only boundaries. Invalid value types no longer produce default rows. Reader failures remain terminal. CSV stream sources await asynchronous disposal and stop probing the encoding on cancellation.
 - JSON recovery skips malformed value-type records without fabricating defaults, avoids duplicate warnings and reports the correct batch record index. JSON and dead-letter skip warnings omit file paths and parser exceptions.
 - HTTP JSON readers apply the null policy to raw JSON nulls even for non-nullable value types and custom converters. Cancellation after a read prevents delivery of a buffered item.
 - Dead-letter readers reject null envelopes. Owned JSON input and dead-letter serialization preserve the original failure if cleanup also fails.
@@ -29,9 +29,10 @@
 - Update Dapper to 2.1.100, Mapster to 10.0.16 and Polly.Core to 8.9.1. Refresh application lock files. The [migration guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.4.0-integration-packages.md) covers CsvHelper compatibility.
 - Update DocFX to 2.82.0 and test tooling to Microsoft.NET.Test.Sdk 18.13.0, xUnit v3 4.0.4, the Visual Studio runner 4.0.2, FluentAssertions 8.12.1 and Microsoft.Extensions.TimeProvider.Testing 10.11.1.
 - Pin SDK 10.0.405, use the 20 published 2.3.1 package baselines and extend packaged consumer checks for streams, batching, generated JSON metadata and PostgreSQL COPY.
-- Validate six managed .NET 11 applications against the same .NET 10 packages. Update checkout to 7.0.1 and setup-dotnet to 6.1.0.
+- Validate six managed .NET 11 applications against the same .NET 10 packages. Isolate their restore and build processes from shared build servers. Update checkout to 7.0.1 and setup-dotnet to 6.1.0.
 - Locate consumer dependencies even when a checkout lives under an `artifacts` directory. Skip generated directories and package caches before scanning lock files.
 - Check required and optional properties across the full package and consumer manifests. Reject omitted baseline and activation fields even where their values may be null.
+- Verify consumer reports before upload and against the original commit during archive checks. Missing, duplicate or mismatched reports fail validation, including a .NET 10 result substituted for a .NET 11 run.
 
 ## [2.3.1] - 2026-12-20
 

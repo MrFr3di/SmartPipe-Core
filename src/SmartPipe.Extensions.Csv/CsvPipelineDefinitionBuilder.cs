@@ -4,12 +4,12 @@ using SmartPipe.Core;
 
 namespace SmartPipe.Extensions.Csv;
 
-/// <summary>Starts typed pipeline definitions backed by strict CSV files.</summary>
+/// <summary>Starts typed pipeline definitions backed by strict CSV files and streams.</summary>
 public static class CsvPipelineDefinitionBuilder
 {
     /// <summary>Starts a typed definition with a strict CSV stream source.</summary>
     /// <remarks>Return a fresh readable stream for every activation. The source takes ownership
-    /// and reads from the current position. Seeking is not required.</remarks>
+    /// and reads from the current position. It awaits stream disposal on completion, failure or early exit.</remarks>
     [RequiresUnreferencedCode("CsvHelper object mapping uses reflection.")]
     [RequiresDynamicCode("CsvHelper object mapping compiles delegates at runtime.")]
     public static PipelineDefinitionBuilder<T> FromCsvStream<T>(

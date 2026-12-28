@@ -42,7 +42,7 @@ internal static class CsvStrictEncoding
         }
     }
 
-    internal static async ValueTask<TextReader> OpenStreamReaderAsync(
+    internal static async ValueTask<(StreamReader Reader, Stream Owner)> OpenStreamReaderAsync(
         Func<CancellationToken, ValueTask<Stream>> openStream,
         CsvSourceOptionsSnapshot options,
         CancellationToken cancellationToken)
@@ -58,9 +58,12 @@ internal static class CsvStrictEncoding
 
             var probe = await ProbeAsync(stream, options.Encoding,
                 options.DetectEncodingFromByteOrderMarks, cancellationToken).ConfigureAwait(false);
-            return new StreamReader(
+            // StreamReader.Dispose is synchronous. Keep the stream with the source so
+            // cleanup can await the provider even when the BOM consumed the whole probe.
+            var reader = new StreamReader(
                 probe.Remaining.IsEmpty ? stream : new PrefixStream(probe.Remaining, stream),
-                probe.Encoding, detectEncodingFromByteOrderMarks: false, bufferSize: options.BufferSize);
+                probe.Encoding, detectEncodingFromByteOrderMarks: false, bufferSize: options.BufferSize, leaveOpen: true);
+            return (reader, stream);
         }
         catch (Exception primary)
         {
@@ -90,9 +93,11 @@ internal static class CsvStrictEncoding
         var count = 0;
         while (count < prefix.Length)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var read = await stream.ReadAsync(
                 prefix.AsMemory(count, prefix.Length - count),
                 cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             if (read == 0)
                 break;
             count += read;

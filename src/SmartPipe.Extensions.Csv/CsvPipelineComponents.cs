@@ -10,7 +10,7 @@ public static class CsvPipelineComponents
 {
     /// <summary>Creates a lazy, per-run strict CSV stream source.</summary>
     /// <remarks>Return a fresh readable stream for every activation. The source takes ownership
-    /// and reads from the current position. Seeking is not required.</remarks>
+    /// and reads from the current position. It awaits stream disposal on completion, failure or early exit.</remarks>
     [RequiresUnreferencedCode("CsvHelper object mapping uses reflection.")]
     [RequiresDynamicCode("CsvHelper object mapping compiles delegates at runtime.")]
     public static PipelineComponent<IPipelineSource<T>> StreamSource<T>(
@@ -31,7 +31,7 @@ public static class CsvPipelineComponents
                     registration,
                     loggerFactory?.CreateLogger<StrictCsvFileSource<T>>(),
                     cancellationToken,
-                    (_, options, token) => CsvStrictEncoding.OpenStreamReaderAsync(openStream, options, token))));
+                    openStream: openStream)));
     }
 
     /// <summary>Creates a lazy, per-run strict CSV file source.</summary>
