@@ -129,3 +129,25 @@ item or outstanding read is held. An item larger than the whole limit or
 a negative measurement raises `InvalidDataException`. Zero-size items
 still count toward `maxItems`. This budget excludes object overhead,
 source buffering and other in-flight batches.
+
+## Synchronous inputs and side effects
+
+Use `FromSingle(key, () => item)` or `FromEnumerable(key, () => items)`
+for synchronous producers. Each run invokes the factory once. Acquire fresh
+enumerables for concurrent runs. For blocking I/O use an asynchronous source.
+
+`WhereNotNull(new("present"))` filters nulls and narrows nullable values and
+references in one stage. `Tap` and `TapAsync` observe and forward the same
+payload. A thrown exception uses the stage failure policy. Side effects can
+overlap across workers and cannot be undone. Pass asynchronous callbacks to
+`TapAsync` so their completion and exceptions are observed.
+
+For collections, use .NET 10 LINQ before admission. Each child then gets
+its own trace identity. For example, given an `IAsyncEnumerable<object?>`
+factory named `ReadAsync`,
+
+```csharp
+var import = TransformPipeline.FromAsyncEnumerable(
+    new PipelineKey("ids"),
+    () => ReadAsync().OfType<int[]>().SelectMany(static ids => ids));
+```

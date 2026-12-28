@@ -5,7 +5,7 @@ namespace SmartPipe.Extensions.Transforms;
 /// <summary>Composes reusable typed definitions from asynchronous sequences and delegates.</summary>
 /// <remarks>Factories are called once per activation. Captured state remains application-owned
 /// and must support the configured concurrency and any simultaneous runs.</remarks>
-public static class TransformPipeline
+public static partial class TransformPipeline
 {
     /// <summary>Starts a reusable definition with a fresh async sequence for each run.</summary>
     public static PipelineDefinitionBuilder<T> FromAsyncEnumerable<T>(
