@@ -216,3 +216,23 @@ Use `Wait` when output loss is not acceptable.
   controlled by the pipeline and stage design, not by ignoring outputs.
 - Core does not contain connectors. Connector-specific backpressure belongs in
   application code, SmartPipe.Extensions, or future extension packages.
+
+## Choose a terminal operation
+
+| Operation on a definition | Result |
+| --- | --- |
+| `ForEachAsync(handler, token)` | Observe every emitted result, including item failures, and return final metrics. |
+| `ReadValuesAsync(token)` | Start on enumeration and yield successful payloads in emission order. Early disposal aborts pending work and joins cleanup. |
+| `ToListAsync(maxItems, token)` | Collect successes up to a nonnegative limit. The next success fails the operation without returning a partial list. |
+| `CountAsync(token)` | Count successes in a checked 64-bit counter. |
+| `ConsumeAsync(token)` | Drain a sink-backed run and return final metrics. |
+
+The last four operations reject lossy active channels and suppressed failure
+results before activation. Value readers require success emission as well.
+They omit filtered and skipped items. A failed result raises
+`PipelineItemException` with its trace ID and structured error. Treat the
+error and inner exception as sensitive. Runtime faults still propagate.
+Concurrent workers can emit in a different order than the source.
+The collection limit bounds retained results, not provider prefetch, work
+already in flight or external side effects. These checks cover Core channels
+only. A provider can have its own drop or recovery policy.

@@ -7,7 +7,7 @@ using System.Threading.Channels;
 namespace SmartPipe.Core;
 
 /// <summary>Immutable typed pipeline definition.</summary>
-public sealed class PipelineDefinition<TInput, TOutput>
+public sealed partial class PipelineDefinition<TInput, TOutput>
 {
     private readonly PipelineDefinitionState<TInput, TOutput> _state;
     private readonly PipelineComponent<IPipelineSink<TOutput>>? _sink;
@@ -140,7 +140,6 @@ public sealed class PipelineDefinition<TInput, TOutput>
         ArgumentNullException.ThrowIfNull(onResult);
         var run = await StartAsync(cancellationToken).ConfigureAwait(false);
         Exception? primary = null;
-        List<Exception>? secondary = null;
         var inHandler = false;
         try
         {
@@ -155,19 +154,28 @@ public sealed class PipelineDefinition<TInput, TOutput>
         catch (Exception error)
         {
             primary = error;
-            if (run.State is PipelineRunState.Running or PipelineRunState.Draining)
-            {
-                // A full Wait channel cannot finish once its only reader leaves.
-                try { await run.AbortAsync(CancellationToken.None).ConfigureAwait(false); }
-                catch (Exception abortError) { (secondary ??= []).Add(abortError); }
-            }
+        }
+
+        await FinishConsumptionAsync(run, primary, inHandler, earlyExit: false).ConfigureAwait(false);
+        return run.Metrics;
+    }
+
+    private static async ValueTask FinishConsumptionAsync(
+        PipelineRun<TOutput> run, Exception? primary, bool inHandler, bool earlyExit)
+    {
+        List<Exception>? secondary = null;
+        if ((primary is not null || earlyExit) && run.State is PipelineRunState.Running or PipelineRunState.Draining)
+        {
+            // A full Wait channel cannot finish once its only reader leaves.
+            try { await run.AbortAsync(CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception abortError) { (secondary ??= []).Add(abortError); }
         }
 
         try { await run.Completion.ConfigureAwait(false); }
         catch (Exception error)
         {
             // Completion owns terminal errors, including any wrapped by the channel.
-            if (!inHandler)
+            if (!inHandler && !(earlyExit && run.Completion.IsCanceled))
                 primary = error;
             else if (!run.Completion.IsCanceled && !ReferenceEquals(error, primary))
                 (secondary ??= []).Add(error);
@@ -182,7 +190,6 @@ public sealed class PipelineDefinition<TInput, TOutput>
 
         RuntimeCleanup.ThrowCombined(primary is null ? null : ExceptionDispatchInfo.Capture(primary),
             (IReadOnlyList<Exception>?)secondary ?? []);
-        return run.Metrics;
     }
 
     private static void AddDistinctCleanupError(Exception error, Exception? primary, ref List<Exception>? secondary)

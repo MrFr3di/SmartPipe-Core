@@ -115,6 +115,67 @@ public sealed class ForEachTests
         Assert.Equal(0, activations);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public async Task Values_EarlyExitJoinsAndDisposesBackpressuredRun(int concurrency)
+    {
+        var source = new TestSource();
+        var starts = 0;
+        var values = Create(() => { starts++; return source; }, concurrency).ReadValuesAsync(Token);
+        Assert.Equal(0, starts);
+        await foreach (var item in values.WithCancellation(Token))
+        {
+            Assert.True(item > 0);
+            await source.Backpressured.Task.WaitAsync(TimeSpan.FromSeconds(10), Token);
+            break;
+        }
+
+        Assert.Equal(1, starts);
+        Assert.True(source.IteratorClosed);
+        Assert.Equal(1, source.Disposals);
+    }
+
+    [Fact]
+    public async Task Values_CancellationStopsBufferedDelivery()
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var source = new TestSource();
+        await using var cursor = Create(() => source).ReadValuesAsync().GetAsyncEnumerator(cts.Token);
+        Assert.True(await cursor.MoveNextAsync());
+        await source.Backpressured.Task.WaitAsync(TimeSpan.FromSeconds(10), Token);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cursor.MoveNextAsync().AsTask());
+        Assert.Equal(1, source.Disposals);
+    }
+
+    [Fact]
+    public async Task Values_SourceAndCleanupFailureAreReportedOnce()
+    {
+        var failure = new FormatException();
+        var cleanup = new IOException();
+        var source = new TestSource { ReadFailure = failure, CleanupFailure = cleanup };
+        var error = await Assert.ThrowsAsync<AggregateException>(() =>
+            Create(() => source).ReadValuesAsync(Token).ToListAsync(Token).AsTask());
+        Assert.Equal([failure, cleanup], error.Flatten().InnerExceptions);
+        Assert.Equal(1, source.Disposals);
+    }
+
+    [Fact]
+    public async Task Values_EarlyExitPreservesCleanupFailure()
+    {
+        var failure = new IOException();
+        var source = new TestSource { CleanupFailure = failure };
+        var error = await Record.ExceptionAsync(async () =>
+        {
+            await foreach (var value in Create(() => source).ReadValuesAsync(Token))
+                break;
+        });
+        Assert.NotNull(error);
+        Assert.Contains(failure, new AggregateException(error).Flatten().InnerExceptions);
+        Assert.Equal(1, source.Disposals);
+    }
+
     private static PipelineDefinition<int, int> Create(Func<IPipelineSource<int>> source, int concurrency = 1) =>
         PipelineDefinitionBuilder.From(new PipelineKey("results"), PipelineComponent.RuntimeOwned<IPipelineSource<int>>(
                 (_, _) => ValueTask.FromResult(source())))

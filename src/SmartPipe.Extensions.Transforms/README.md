@@ -151,3 +151,29 @@ var import = TransformPipeline.FromAsyncEnumerable(
     new PipelineKey("ids"),
     () => ReadAsync().OfType<int[]>().SelectMany(static ids => ids));
 ```
+
+## Batch after a transform
+
+Use the first definition as a lazy stream of successful values. The second
+pipeline owns the enumeration and applies backpressure to the first.
+
+```csharp
+var clean = TransformPipeline.FromEnumerable<int?>(
+        new PipelineKey("ids"), static () => [1, null, 2, 3])
+    .WhereNotNull(new("present"))
+    .Build();
+
+var totals = TransformPipeline.FromAsyncEnumerable(
+        new PipelineKey("batches"), () => clean.ReadValuesAsync().BatchAsync(2))
+    .Select(new("sum"), static batch => batch.Sum())
+    .Build();
+
+var values = await totals.ToListAsync(maxItems: 2); // 3, 3
+```
+
+These are two runs. The second has new trace IDs, metadata, lineage and
+metrics. Carry row identifiers in the payload if they must survive grouping.
+Both runs must support reuse to repeat the operation. A failure result in
+the first run faults the source of the second. An unfinished batch is
+discarded. An early stop in the second run stops the first and joins its
+cleanup. Already accepted batches can have committed external side effects.

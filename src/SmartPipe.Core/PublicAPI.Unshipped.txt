@@ -67,3 +67,10 @@ SmartPipe.Core.PipelineFlowWarning.Code.get -> string!
 SmartPipe.Core.PipelineFlowWarning.Message.get -> string!
 SmartPipe.Core.PipelineDefinition<TInput, TOutput>.ForEachAsync(System.Func<SmartPipe.Core.PipelineResult<TOutput>, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! onResult, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<SmartPipe.Core.SmartPipeMetricsSnapshot!>!
 SmartPipe.Core.PipelineDefinition<TInput, TOutput>.UsesInputChannel.get -> bool
+SmartPipe.Core.PipelineDefinition<TInput, TOutput>.ConsumeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<SmartPipe.Core.SmartPipeMetricsSnapshot!>!
+SmartPipe.Core.PipelineDefinition<TInput, TOutput>.CountAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<long>!
+SmartPipe.Core.PipelineDefinition<TInput, TOutput>.ReadValuesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<TOutput>!
+SmartPipe.Core.PipelineDefinition<TInput, TOutput>.ToListAsync(int maxItems, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.List<TOutput>!>!
+SmartPipe.Core.PipelineItemException
+SmartPipe.Core.PipelineItemException.Error.get -> SmartPipe.Core.SmartPipeError
+SmartPipe.Core.PipelineItemException.TraceId.get -> ulong

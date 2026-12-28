@@ -53,5 +53,16 @@ var metrics = await bounded.ForEachAsync(
 if (metrics.ItemsProcessed != 4 || !sizes.SequenceEqual([3, 3, 4, 5]))
     return 1;
 
+var tapped = new List<int>();
+var input = TransformPipeline.FromEnumerable<int?>(new("rows"), static () => [1, null, 2, 3])
+    .WhereNotNull(new("present"))
+    .Tap(new("observe"), tapped.Add)
+    .Build();
+var batches = TransformPipeline.FromAsyncEnumerable(new("batches"), () => input.ReadValuesAsync().BatchAsync(2))
+    .Select(new("sum"), static batch => batch.Sum())
+    .Build();
+if (!(await batches.ToListAsync(2, limit.Token)).SequenceEqual([3, 3]) || !tapped.SequenceEqual([1, 2, 3]))
+    return 1;
+
 Console.WriteLine("CONSUMER_OK transforms-direct");
 return 0;
