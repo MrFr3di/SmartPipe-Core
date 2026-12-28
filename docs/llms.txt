@@ -1,0 +1,25 @@
+# SmartPipe
+
+> Typed .NET streaming pipelines. This checkout targets 2.4.0 with a 2.3.1 compatibility baseline.
+> Check the application's installed version. A version prefix alone does not establish publication.
+
+## Application development
+
+- [Start here](getting-started.md)
+- [Choose the owning package and inspect signatures](reference/api-overview.md)
+- [Output, backpressure and preflight warnings](recipes/bounded-output.md)
+- [Import streams, cancellation and ownership](recipes/native-streams.md)
+- [Test a pipeline](recipes/testing-pipelines.md)
+- [Native AOT and trimming by package](aot-compatibility.md)
+
+## Machine-readable reference
+
+- [Packages and API entry points](reference/packages.json)
+- [Package catalog schema](reference/packages.schema.json)
+- [Executable examples](reference/recipes.json)
+- [Warning codes and actions](reference/diagnostics.json)
+- [Configured consumer checks, not test results](reference/compatibility.json)
+
+Paths inside the JSON files are relative to the repository root.
+Use the XML documentation and assemblies for the installed version.
+Compile generated code and check the complete application on its target platform.

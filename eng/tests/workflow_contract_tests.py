@@ -509,6 +509,10 @@ def assert_documentation_site_contract(document: dict) -> None:
         "eng/package-graph.json",
         "eng/consumer-scenarios.json",
         "eng/SmartPipe.RepositoryChecks/Documentation/**",
+        "eng/SmartPipe.Versions.props",
+        "eng/generate_consumer_docs.py",
+        "eng/tests/consumer_docs_tests.py",
+        "tests/Consumers/Scenarios/**/*.csproj",
         "src/**/PublicAPI.*.txt",
         "tests/Consumers/Scenarios/**/*.cs",
         "src/**/*.cs",
@@ -558,6 +562,14 @@ def assert_documentation_site_contract(document: dict) -> None:
             "dotnet tool run docfx -- docs/docfx.json --warningsAsErrors",
             "Documentation workflow must fail on DocFX warnings.")
     upload = named_step(job_steps, "Upload documentation preview")
+    indexes = named_step(job_steps, "Check application indexes")
+    offline = named_step(job_steps, "Assemble offline reference")
+    require(str(indexes.get("run", "")).strip().splitlines() ==
+            ["python3 eng/tests/consumer_docs_tests.py", "python3 eng/generate_consumer_docs.py --check"]
+            and offline.get("run") == "python3 eng/generate_consumer_docs.py --site"
+            and job_steps.index(verify_docs) < job_steps.index(indexes) < job_steps.index(docfx)
+            < job_steps.index(offline) < job_steps.index(upload),
+            "Check consumer indexes before DocFX and assemble offline documentation before upload.")
     require(upload.get("uses") ==
             "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
             "Documentation preview must use the pinned upload-artifact action.")

@@ -39,6 +39,7 @@ internal sealed class Workloads(NpgsqlDataSource database, string schema, Direct
         await CheckAsync(round, "W2", StreamingAsync);
         await CheckAsync(round, "W2-stream", StreamingWithRecoveryAsync);
         await CheckAsync(round, "W3", IngestAsync);
+        await CheckAsync(round, "W3-csv", CsvToPostgreSqlAsync);
         await CheckAsync(round, "W4", HttpAsync);
         await CheckAsync(round, "W5", HostedAsync);
         await CheckAsync(round, "W6", RecoveryAsync);
@@ -115,9 +116,15 @@ internal sealed class Workloads(NpgsqlDataSource database, string schema, Direct
     {
         var input = new ChunkedInput("Id,Name\r\n1,Καφές\r\n2,extra,column\r\n-1,reject\r\n3,\"hello\r\nworld\""u8.ToArray());
         var destination = new MemoryStream();
+        var rejected = new List<InvalidRecordInfo>();
         var definition = CsvPipelineDefinitionBuilder.FromCsvStream<Row>(
                 new PipelineKey("stream-etl"), _ => ValueTask.FromResult<Stream>(input),
-                new CsvSourceOptions { InvalidRecordBehavior = CsvInvalidRecordBehavior.SkipAndLog },
+                new CsvSourceOptions
+                {
+                    InvalidRecordBehavior = CsvInvalidRecordBehavior.SkipAndLog,
+                    MaxInvalidRecords = 1,
+                    OnInvalidRecord = rejected.Add,
+                },
                 loggerFactory: NullLoggerFactory.Instance)
             .WithRuntimeOptions(new PipelineRuntimeOptions
             {
@@ -148,7 +155,39 @@ internal sealed class Workloads(NpgsqlDataSource database, string schema, Direct
             && filtered == 1 && metrics.ItemsFiltered == 1 && metrics.ItemsProcessed == 2
             && metrics.ItemsFailed == 0 && metrics.ItemsDropped == 0 && metrics.OutputItemsDropped == 0,
             "Stream recovery, filtering or NDJSON output changed.");
-        return new Counts(4, seen.Count, Filtered: filtered, SkippedAtSource: 1);
+        Require(rejected is [{ RecordIndex: 3, DataRecordCount: 2, InvalidRecordCount: 1 }],
+            "The malformed CSV row was not reported exactly once.");
+        return new Counts(4, seen.Count, Filtered: filtered, SkippedAtSource: rejected.Count);
+    }
+
+    private async Task<Counts> CsvToPostgreSqlAsync()
+    {
+        await using (var setup = await database.OpenConnectionAsync())
+            await ConsumerSql.ExecuteAsync(setup, $"TRUNCATE {schema}.items");
+
+        var input = new ChunkedInput("Id,Name\r\n1,a\r\n-1,reject\r\n2,b\r\n3,c"u8.ToArray());
+        var clean = CsvPipelineDefinitionBuilder.FromCsvStream<Row>(
+                new PipelineKey("csv"), _ => ValueTask.FromResult<Stream>(input), new CsvSourceOptions())
+            .Where(new("positive"), row => row.Id > 0)
+            .Select(new("id"), row => row.Id)
+            .WithRuntimeOptions(new PipelineRuntimeOptions { InputCapacity = 1, OutputCapacity = 1 })
+            .Build();
+        // Both runs apply backpressure. Each COPY is a separate commit boundary.
+        var copy = TransformPipeline.FromAsyncEnumerable(new PipelineKey("csv-copy"),
+                () => clean.ReadValuesAsync().BatchAsync(2))
+            .WithRuntimeOptions(new PipelineRuntimeOptions { InputCapacity = 1, OutputCapacity = 1 })
+            .ToPostgreSqlBinaryCopy(database, $"COPY {schema}.items (id) FROM STDIN (FORMAT BINARY)",
+                async (importer, id, ct) => await importer.WriteAsync(id, NpgsqlDbType.Integer, ct),
+                new PostgreSqlBinaryCopySinkOptions { OperationName = "copy-csv", MaxRowsPerBatch = 2 });
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var metrics = await copy.ConsumeAsync(limit.Token);
+        Require(!input.CanRead && metrics.ItemsProcessed == 2 && metrics.ItemsFailed == 0
+            && metrics.ItemsRetried == 0 && metrics.ItemsDropped == 0, "CSV batch count or ownership changed.");
+        await using var app = await database.OpenConnectionAsync(limit.Token);
+        var committed = await ConsumerSql.CountAsync(app, $"SELECT count(*) FROM {schema}.items WHERE id IN (1,2,3)");
+        Require(committed == 3 && await ConsumerSql.CountAsync(app, $"SELECT count(*) FROM {schema}.items") == committed,
+            "Unexpected CSV rows after COPY or missing final partial batch.");
+        return new Counts(4, checked((int)committed), Filtered: 1);
     }
 
     private async Task<Counts> IngestAsync()

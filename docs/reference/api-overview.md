@@ -44,6 +44,26 @@ The schema version is 1. `verify-docs` checks the catalog against the graph,
 API declarations and consumer scenarios. Only types declared in a package's
 own API manifests are listed as entry points.
 
+## Use the offline reference
+
+The [catalog schema](packages.schema.json) describes the version 1 document.
+Use [recipes.json](recipes.json) to locate [compiled applications](../recipes/compiled-examples.md),
+[diagnostics.json](diagnostics.json) to resolve stable flow warning codes
+and [compatibility.json](compatibility.json) to see the configured consumer
+checks. A listed check describes CI coverage. Consult the run for its result.
+The extra .NET 11 checks apply only to marked managed applications.
+
+Start with `docs/llms.txt` from the same checkout. The DocFX preview also
+contains `llms-full.txt` with selected application guides and
+`reference/api-index.json` with signatures grouped by owning package.
+Removed signatures are excluded. Check nullability and generic constraints
+against the installed reference assembly before generating code.
+
+To refresh the indexes, run `python3 eng/generate_consumer_docs.py --write`.
+Run `python3 eng/generate_consumer_docs.py --check` to verify them. After a
+DocFX build, `python3 eng/generate_consumer_docs.py --site` assembles the
+offline files in `docs/_site`.
+
 ## Core pipeline model
 
 The primary abstractions are:

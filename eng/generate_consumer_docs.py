@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Check the small application indexes or build the full offline DocFX bundle."""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCS = ROOT / "docs"
+SCENARIOS = "tests/Consumers/Scenarios"
+
+# Point to real, registered NuGet consumers. Never scan arbitrary checkouts,
+# logs or maintainer evidence for material to include in a public bundle.
+RECIPES = (
+    ("Describe and run a pipeline with Native AOT", "core-nativeaot", "Program.cs", "definition.Describe("),
+    ("Filter nulls, observe values and batch after a stage", "transforms-direct", "Program.cs", ".ReadValuesAsync()"),
+    ("Read and write caller-owned channels", "channels-direct", "Program.cs", ".ToChannel("),
+    ("Import a picked NDJSON stream with generated metadata", "json-nativeaot", "StreamImport.cs", ".FromNdjsonStream("),
+    ("Cancel, reopen and replace a file", "json-nativeaot", "Program.cs", "PipelineStream.ReplaceFileAsync("),
+    ("Test a pipeline without a test framework dependency", "testing-direct", "Program.cs", "TestActivation."),
+    ("Validate CSV and stream valid rows to NDJSON", "postgresql-system-validation", "Workloads.cs", "StreamingWithRecoveryAsync"),
+    ("Batch validated CSV rows for PostgreSQL COPY", "postgresql-system-validation", "Workloads.cs", "CsvToPostgreSqlAsync"),
+    ("Retry mapping between HTTP JSON and a database sink", "postgresql-system-validation", "Workloads.cs", "HttpAsync"),
+    ("Check hosted service readiness and shutdown", "postgresql-system-validation", "Workloads.cs", "HostedAsync"),
+    ("Replay dead letters with trace correlation", "postgresql-system-validation", "Workloads.cs", "RecoveryAsync"),
+)
+
+GUIDES = (
+    "getting-started.md", "recipes/compiled-examples.md", "reference/api-overview.md", "recipes/bounded-output.md",
+    "recipes/native-streams.md", "recipes/testing-pipelines.md", "recipes/graceful-shutdown.md",
+    "recipes/retry-timeout-deadletter.md", "runtime-contracts.md", "aot-compatibility.md",
+    "postgresql.md", "transforms.md", "channels.md",
+)
+
+
+def read(path):
+    return path.read_text(encoding="utf-8-sig")
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, indent=2) + "\n"
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def diagnostics(source, guide):
+    codes = re.findall(r'"(SPF[0-9]+)"', source)
+    rows = re.findall(r"^\| `(SPF[0-9]+)` \| ([^|\n]+) \| ([^|\n]+) \|$", guide, re.MULTILINE)
+    require(codes and len(codes) == len(set(codes)) and Counter(codes) == Counter(r[0] for r in rows),
+            "Each PipelineFlowWarning code must have exactly one row in bounded-output.md.")
+    return [{"code": code, "condition": condition, "action": action} for code, condition, action in rows]
+
+
+def active_api(shipped, unshipped):
+    def lines(text):
+        return {s.strip() for s in text.splitlines() if s.strip() and not s.startswith("#")}
+
+    current = lines(unshipped)
+    removed = {s.removeprefix("*REMOVED*") for s in current if s.startswith("*REMOVED*")}
+    return sorted((lines(shipped) - removed) | {s for s in current if not s.startswith("*REMOVED*")})
+
+
+def package_api(package):
+    name = package["id"]
+    require(re.fullmatch(r"SmartPipe(?:\.[A-Za-z0-9]+)+", name), "Unexpected package ID.")
+    files = [f"src/{name}/PublicAPI.{state}.txt" for state in ("Shipped", "Unshipped")]
+    require(files == package["apiFiles"], f"Check API manifest ownership for {name}.")
+    signatures = active_api(*(read(ROOT / f) for f in files))
+    require(signatures and set(package["entryPoints"]) <= set(signatures),
+            f"Missing or removed entry point in {name}.")
+    return {"id": name, "signatures": signatures}
+
+
+def recipes(scenarios):
+    result = []
+    for task, key, file, marker in RECIPES:
+        scenario = scenarios[key]
+        project = scenario["templatePath"]
+        require(re.fullmatch(rf"{SCENARIOS}/[a-z0-9.-]+/Consumer\.csproj", project),
+                f"Unexpected example location for {key}.")
+        source = Path(project).with_name(file)
+        require(marker in read(ROOT / source), f"Missing {marker} in {source}.")
+        result.append({"task": task, "scenario": key, "project": project,
+                       "source": source.as_posix(), "find": marker})
+    return result
+
+
+def compatibility(catalog, scenarios):
+    result = []
+    for scenario in scenarios.values():
+        entry = {"id": scenario["id"], "mode": scenario["mode"], "packages": scenario["packageIds"]}
+        if scenario.get("alsoRunOnNet11"):
+            entry["alsoRunOnNet11"] = True
+        if "category" in scenario:
+            entry["category"] = scenario["category"]
+        if scenario.get("baselineVersion"):
+            entry["binaryBaseline"] = scenario["baselineVersion"]
+        if "expectedPublishDiagnostic" in scenario:
+            entry["expectedDiagnostic"] = scenario["expectedPublishDiagnostic"]["code"]
+        result.append(entry)
+    return {"targetFramework": catalog["targetFramework"],
+            "aotContracts": {p["id"]: p["aotContract"] for p in catalog["packages"]},
+            "configuredChecks": result}
+
+
+def overview(prefix, previous):
+    return f"""# SmartPipe
+
+> Typed .NET streaming pipelines. This checkout targets {prefix} with a {previous} compatibility baseline.
+> Check the application's installed version. A version prefix alone does not establish publication.
+
+## Application development
+
+- [Start here](getting-started.md)
+- [Choose the owning package and inspect signatures](reference/api-overview.md)
+- [Output, backpressure and preflight warnings](recipes/bounded-output.md)
+- [Import streams, cancellation and ownership](recipes/native-streams.md)
+- [Test a pipeline](recipes/testing-pipelines.md)
+- [Native AOT and trimming by package](aot-compatibility.md)
+
+## Machine-readable reference
+
+- [Packages and API entry points](reference/packages.json)
+- [Package catalog schema](reference/packages.schema.json)
+- [Executable examples](reference/recipes.json)
+- [Warning codes and actions](reference/diagnostics.json)
+- [Configured consumer checks, not test results](reference/compatibility.json)
+
+Paths inside the JSON files are relative to the repository root.
+Use the XML documentation and assemblies for the installed version.
+Compile generated code and check the complete application on its target platform.
+"""
+
+
+def generate(write, site):
+    catalog = json.loads(read(DOCS / "reference/packages.json"))
+    all_scenarios = json.loads(read(ROOT / "eng/consumer-scenarios.json"))["scenarios"]
+    scenarios = {s["id"]: s for s in all_scenarios if s["set"] == "current"}
+    versions = ET.parse(ROOT / "eng/SmartPipe.Versions.props")
+    prefix = versions.findtext(".//SmartPipeVersionPrefix")
+    previous = versions.findtext(".//SmartPipePreviousStableVersion")
+    require(prefix and previous, "Missing package version metadata.")
+    header = {"schemaVersion": 1, "versionPrefix": prefix, "previousStableVersion": previous}
+    codes = diagnostics(read(ROOT / "src/SmartPipe.Core/PipelineFlowWarning.cs"),
+                        read(DOCS / "recipes/bounded-output.md"))
+    manifest = [package_api(package) for package in catalog["packages"]]
+    files = {
+        "llms.txt": overview(prefix, previous),
+        "reference/diagnostics.json": encode({**header, "diagnostics": codes}),
+        "reference/recipes.json": encode({**header, "recipes": recipes(scenarios)}),
+        "reference/compatibility.json": encode({**header, **compatibility(catalog, scenarios)}),
+    }
+    for path, content in files.items():
+        target = DOCS / path
+        if write:
+            target.write_text(content, encoding="utf-8", newline="\n")
+        else:
+            require(target.exists() and read(target) == content,
+                    f"Stale {path}. Run python3 eng/generate_consumer_docs.py --write.")
+    if site:
+        output = DOCS / "_site"
+        for path in ["reference/packages.json", "reference/packages.schema.json", *(p for p in files if p != "llms.txt")]:
+            require(read(output / path) == read(DOCS / path), f"Missing or stale DocFX resource {path}.")
+        index = files["llms.txt"].replace(".md)", ".html)") + """
+## Offline reference
+
+- [Public signatures by package](reference/api-index.json)
+- [Collected application guides](llms-full.txt)
+"""
+        for link in re.findall(r"\]\(([^)]+\.html)\)", index):
+            require((output / link).is_file(), f"Missing DocFX page {link}.")
+        full = index + "".join(f"\n---\n\nSource: docs/{path}\n\n{read(DOCS / path).strip()}\n" for path in GUIDES)
+        for path, text in [("reference/api-index.json", encode({**header, "packages": manifest})),
+                           ("llms-full.txt", full), ("llms.txt", index)]:
+            (output / path).write_text(text, encoding="utf-8", newline="\n")
+    print(f"Verified {len(manifest)} packages, {len(scenarios)} scenarios, {len(RECIPES)} recipes and {len(codes)} warnings.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--check", action="store_true", help="Check committed indexes (default).")
+    modes.add_argument("--write", action="store_true", help="Refresh committed indexes.")
+    modes.add_argument("--site", action="store_true", help="Check indexes and augment a fresh docs/_site.")
+    args = parser.parse_args()
+    try:
+        generate(args.write, args.site)
+    except (KeyError, OSError, ValueError, ET.ParseError) as error:
+        sys.exit(f"Consumer documentation failed. {error}")

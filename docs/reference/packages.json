@@ -13,7 +13,9 @@
         "SmartPipe.Core.PipelineDefinitionBuilder",
         "SmartPipe.Core.PipelineDefinition<TInput, TOutput>",
         "SmartPipe.Core.PipelineComponent",
-        "SmartPipe.Core.PipelineRun<TOutput>"
+        "SmartPipe.Core.PipelineRun<TOutput>",
+        "SmartPipe.Core.PipelineStream",
+        "SmartPipe.Core.PipelineDescription"
       ],
       "apiFiles": [
         "src/SmartPipe.Core/PublicAPI.Shipped.txt",
@@ -27,14 +29,15 @@
     },
     {
       "id": "SmartPipe.Extensions.Channels",
-      "purpose": "Merge multiple channel readers into one stream.",
+      "purpose": "Read, write and merge caller-owned channels with backpressure.",
       "lifecycle": "active",
       "aotContract": "full",
       "dependencies": [
         "SmartPipe.Core"
       ],
       "entryPoints": [
-        "SmartPipe.Extensions.ChannelMerge"
+        "SmartPipe.Extensions.ChannelMerge",
+        "SmartPipe.Extensions.ChannelPipeline"
       ],
       "apiFiles": [
         "src/SmartPipe.Extensions.Channels/PublicAPI.Shipped.txt",

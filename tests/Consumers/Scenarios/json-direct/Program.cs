@@ -137,6 +137,28 @@ await foreach (var result in replayRun.ReadResultsAsync())
 await replayRun.Completion;
 if (replayed != 1) return 1;
 
+// Closing a screen cancels its import. A second import must own a fresh stream.
+var cancelledInput = new MemoryStream("{\"Value\":1}\n{\"Value\":2}"u8.ToArray());
+using (var screen = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
+{
+    var callbacks = 0;
+    try
+    {
+        await StreamImport.ReadAsync(_ => ValueTask.FromResult<Stream>(cancelledInput), (_, token) =>
+        {
+            callbacks++;
+            screen.Cancel();
+            token.ThrowIfCancellationRequested();
+            return ValueTask.CompletedTask;
+        }, screen.Token);
+        return 1;
+    }
+    catch (OperationCanceledException) when (screen.IsCancellationRequested)
+    {
+        if (callbacks != 1 || cancelledInput.CanRead) return 1;
+    }
+}
+
 var picked = new MemoryStream("{\"Value\":7}\n{\"Value\":9}"u8.ToArray());
 var sum = 0;
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -149,6 +171,25 @@ var imported = await StreamImport.ReadAsync(
         return ValueTask.CompletedTask;
     }, timeout.Token);
 if (sum != 16 || imported.ItemsProcessed != 2 || picked.CanRead) return 1;
+
+try
+{
+    await File.WriteAllTextAsync(outputPath, "old");
+    await PipelineStream.ReplaceFileAsync(outputPath, async (target, token) =>
+    {
+        var export = JsonPipelineDefinitionBuilder.FromNdjsonStream(
+                new PipelineKey("replace"),
+                _ => ValueTask.FromResult<Stream>(new MemoryStream("{\"Value\":16}"u8.ToArray())),
+                ConsumerJsonContext.Default.ConsumerModel)
+            .ToNdjsonStream(_ => ValueTask.FromResult(target), ConsumerJsonContext.Default.ConsumerModel);
+        await export.ConsumeAsync(token);
+    }, timeout.Token);
+    if (await File.ReadAllTextAsync(outputPath) != "{\"Value\":16}\n") return 1;
+}
+finally
+{
+    File.Delete(outputPath);
+}
 
 Console.WriteLine("CONSUMER_OK json-direct");
 return 0;

@@ -1,0 +1,666 @@
+{
+  "schemaVersion": 1,
+  "versionPrefix": "2.4.0",
+  "previousStableVersion": "2.3.1",
+  "targetFramework": "net10.0",
+  "aotContracts": {
+    "SmartPipe.Core": "full",
+    "SmartPipe.Extensions.Channels": "full",
+    "SmartPipe.Extensions.Transforms": "full",
+    "SmartPipe.Extensions.Logging": "full",
+    "SmartPipe.Extensions.Json": "full-json-type-info",
+    "SmartPipe.Extensions.Csv": "verified-no-blanket",
+    "SmartPipe.Extensions.Dapper": "explicit-sql",
+    "SmartPipe.Extensions.EntityFrameworkCore": "no-blanket",
+    "SmartPipe.Extensions.Mapster": "unsupported-blanket",
+    "SmartPipe.Extensions.Polly": "verified",
+    "SmartPipe.Extensions.Http": "transport-full",
+    "SmartPipe.Testing": "not-runtime",
+    "SmartPipe.Extensions.Http.Json": "full-json-type-info",
+    "SmartPipe.Extensions.DependencyInjection": "full",
+    "SmartPipe.Extensions.OpenTelemetry": "verified",
+    "SmartPipe.Extensions.Hosting": "full",
+    "SmartPipe.Extensions.HealthChecks": "full",
+    "SmartPipe.Extensions.DataAnnotations": "annotated-reflection",
+    "SmartPipe.Extensions": "no-blanket",
+    "SmartPipe.Extensions.PostgreSql": "verified"
+  },
+  "configuredChecks": [
+    {
+      "id": "csv-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Csv"
+      ],
+      "alsoRunOnNet11": true
+    },
+    {
+      "id": "csv-di-composition",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Csv",
+        "SmartPipe.Extensions.DependencyInjection"
+      ]
+    },
+    {
+      "id": "csv-facade-source",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions"
+      ]
+    },
+    {
+      "id": "csv-facade-binary-2.1.2",
+      "mode": "binary-compatibility",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions"
+      ],
+      "binaryBaseline": "2.1.2"
+    },
+    {
+      "id": "csv-trim-diagnostic",
+      "mode": "publish-trimmed",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Csv"
+      ]
+    },
+    {
+      "id": "core-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core"
+      ],
+      "alsoRunOnNet11": true
+    },
+    {
+      "id": "testing-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Testing"
+      ],
+      "alsoRunOnNet11": true
+    },
+    {
+      "id": "json-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Json"
+      ],
+      "alsoRunOnNet11": true
+    },
+    {
+      "id": "extensions-meta",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Extensions"
+      ],
+      "alsoRunOnNet11": true
+    },
+    {
+      "id": "legacy-binary-2.1.2",
+      "mode": "binary-compatibility",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions",
+        "SmartPipe.Extensions.Json"
+      ],
+      "binaryBaseline": "2.1.2"
+    },
+    {
+      "id": "core-trim",
+      "mode": "publish-trimmed",
+      "packages": [
+        "SmartPipe.Core"
+      ]
+    },
+    {
+      "id": "core-nativeaot",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Core"
+      ]
+    },
+    {
+      "id": "json-nativeaot",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Json"
+      ]
+    },
+    {
+      "id": "json-trim",
+      "mode": "publish-trimmed",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Json"
+      ]
+    },
+    {
+      "id": "json-dependency-injection-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.Json"
+      ]
+    },
+    {
+      "id": "dependency-injection-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection"
+      ]
+    },
+    {
+      "id": "dependency-injection-keyed",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection"
+      ]
+    },
+    {
+      "id": "dependency-injection-from-keyed-services",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection"
+      ]
+    },
+    {
+      "id": "dependency-injection-facade-source",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions"
+      ]
+    },
+    {
+      "id": "dependency-injection-facade-binary-2.1.2",
+      "mode": "binary-compatibility",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.Json"
+      ],
+      "binaryBaseline": "2.1.2"
+    },
+    {
+      "id": "dependency-injection-trim",
+      "mode": "publish-trimmed",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection"
+      ]
+    },
+    {
+      "id": "dependency-injection-nativeaot",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection"
+      ]
+    },
+    {
+      "id": "hosting-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.Hosting"
+      ],
+      "category": "hosting"
+    },
+    {
+      "id": "hosting-facade-source",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Hosting",
+        "SmartPipe.Extensions"
+      ],
+      "category": "hosting"
+    },
+    {
+      "id": "hosting-facade-binary-2.1.2",
+      "mode": "binary-compatibility",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.Hosting",
+        "SmartPipe.Extensions.Json"
+      ],
+      "category": "hosting",
+      "binaryBaseline": "2.1.2"
+    },
+    {
+      "id": "hosting-trim",
+      "mode": "publish-trimmed",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.Hosting"
+      ],
+      "category": "hosting"
+    },
+    {
+      "id": "hosting-nativeaot",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.Hosting"
+      ],
+      "category": "hosting"
+    },
+    {
+      "id": "health-checks-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.HealthChecks"
+      ],
+      "category": "health-checks"
+    },
+    {
+      "id": "health-checks-aspnet",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.HealthChecks"
+      ],
+      "category": "health-checks"
+    },
+    {
+      "id": "health-checks-trim",
+      "mode": "publish-trimmed",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.HealthChecks"
+      ],
+      "category": "health-checks"
+    },
+    {
+      "id": "health-checks-nativeaot",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.HealthChecks"
+      ],
+      "category": "health-checks"
+    },
+    {
+      "id": "opentelemetry-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.OpenTelemetry"
+      ],
+      "category": "opentelemetry"
+    },
+    {
+      "id": "opentelemetry-otlp",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.OpenTelemetry"
+      ],
+      "category": "opentelemetry"
+    },
+    {
+      "id": "opentelemetry-facade",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Extensions"
+      ],
+      "category": "opentelemetry"
+    },
+    {
+      "id": "opentelemetry-trim",
+      "mode": "publish-trimmed",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.OpenTelemetry"
+      ],
+      "category": "opentelemetry"
+    },
+    {
+      "id": "opentelemetry-nativeaot",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.OpenTelemetry"
+      ],
+      "category": "opentelemetry"
+    },
+    {
+      "id": "channels-direct",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Extensions.Channels"
+      ],
+      "category": "sp220-07"
+    },
+    {
+      "id": "transforms-direct",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Extensions.Transforms"
+      ],
+      "category": "sp220-07"
+    },
+    {
+      "id": "logging-direct",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Extensions.Logging"
+      ],
+      "category": "sp220-07"
+    },
+    {
+      "id": "data-annotations-direct",
+      "mode": "publish-trimmed",
+      "packages": [
+        "SmartPipe.Extensions.DataAnnotations"
+      ],
+      "category": "sp220-07",
+      "expectedDiagnostic": "IL2026"
+    },
+    {
+      "id": "data-annotations-runtime",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Extensions.DataAnnotations"
+      ],
+      "category": "sp220-07"
+    },
+    {
+      "id": "dapper-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Dapper"
+      ]
+    },
+    {
+      "id": "dapper-di-composition",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Dapper",
+        "SmartPipe.Extensions.DependencyInjection"
+      ]
+    },
+    {
+      "id": "dapper-facade-source",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions"
+      ]
+    },
+    {
+      "id": "dapper-facade-binary-2.1.2",
+      "mode": "binary-compatibility",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions"
+      ],
+      "binaryBaseline": "2.1.2"
+    },
+    {
+      "id": "dapper-trim-diagnostic",
+      "mode": "publish-trimmed",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Dapper"
+      ]
+    },
+    {
+      "id": "entity-framework-core-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.EntityFrameworkCore"
+      ]
+    },
+    {
+      "id": "entity-framework-core-di-composition",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.EntityFrameworkCore",
+        "SmartPipe.Extensions.DependencyInjection"
+      ]
+    },
+    {
+      "id": "entity-framework-core-facade-source",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions"
+      ]
+    },
+    {
+      "id": "entity-framework-core-facade-binary-2.1.2",
+      "mode": "binary-compatibility",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions"
+      ],
+      "binaryBaseline": "2.1.2"
+    },
+    {
+      "id": "entity-framework-core-trim-diagnostic",
+      "mode": "publish-trimmed",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.EntityFrameworkCore"
+      ]
+    },
+    {
+      "id": "mapster-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Mapster"
+      ]
+    },
+    {
+      "id": "mapster-facade-binary-2.1.2",
+      "mode": "binary-compatibility",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions"
+      ],
+      "binaryBaseline": "2.1.2"
+    },
+    {
+      "id": "mapster-trim-diagnostic",
+      "mode": "publish-trimmed",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Mapster"
+      ]
+    },
+    {
+      "id": "http-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Http"
+      ]
+    },
+    {
+      "id": "http-trim",
+      "mode": "publish-trimmed",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Http"
+      ]
+    },
+    {
+      "id": "http-nativeaot",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Http"
+      ]
+    },
+    {
+      "id": "http-json-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Http",
+        "SmartPipe.Extensions.Http.Json"
+      ],
+      "alsoRunOnNet11": true
+    },
+    {
+      "id": "http-json-trim",
+      "mode": "publish-trimmed",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Http",
+        "SmartPipe.Extensions.Http.Json"
+      ]
+    },
+    {
+      "id": "http-json-nativeaot",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Http",
+        "SmartPipe.Extensions.Http.Json"
+      ]
+    },
+    {
+      "id": "polly-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Polly"
+      ]
+    },
+    {
+      "id": "polly-trim",
+      "mode": "publish-trimmed",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Polly"
+      ]
+    },
+    {
+      "id": "polly-nativeaot",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Polly"
+      ]
+    },
+    {
+      "id": "postgresql-direct",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.PostgreSql"
+      ],
+      "category": "postgresql"
+    },
+    {
+      "id": "postgresql-dapper-composition",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.PostgreSql",
+        "SmartPipe.Extensions.Dapper",
+        "SmartPipe.Extensions.Transforms"
+      ],
+      "category": "postgresql"
+    },
+    {
+      "id": "postgresql-system-validation",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Csv",
+        "SmartPipe.Extensions.Dapper",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.HealthChecks",
+        "SmartPipe.Extensions.Hosting",
+        "SmartPipe.Extensions.Http",
+        "SmartPipe.Extensions.Http.Json",
+        "SmartPipe.Extensions.Json",
+        "SmartPipe.Extensions.OpenTelemetry",
+        "SmartPipe.Extensions.Polly",
+        "SmartPipe.Extensions.PostgreSql",
+        "SmartPipe.Extensions.Transforms"
+      ],
+      "category": "postgresql"
+    },
+    {
+      "id": "postgresql-efcore-composition",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.PostgreSql",
+        "SmartPipe.Extensions.EntityFrameworkCore"
+      ],
+      "category": "postgresql"
+    },
+    {
+      "id": "postgresql-di-composition",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.PostgreSql",
+        "SmartPipe.Extensions.DependencyInjection"
+      ],
+      "category": "postgresql"
+    },
+    {
+      "id": "postgresql-opentelemetry-composition",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.PostgreSql",
+        "SmartPipe.Extensions.OpenTelemetry"
+      ],
+      "category": "postgresql"
+    },
+    {
+      "id": "postgresql-trim",
+      "mode": "publish-trimmed",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.PostgreSql"
+      ],
+      "category": "postgresql"
+    },
+    {
+      "id": "postgresql-nativeaot",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.PostgreSql"
+      ],
+      "category": "postgresql"
+    }
+  ]
+}

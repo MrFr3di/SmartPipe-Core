@@ -5,6 +5,8 @@ items:
   href: getting-started.md
 - name: Guides
   items:
+  - name: Run the compiled examples
+    href: recipes/compiled-examples.md
   - name: Native app streams and cancellation
     href: recipes/native-streams.md
   - name: Bounded output
