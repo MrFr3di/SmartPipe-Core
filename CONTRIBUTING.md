@@ -83,6 +83,11 @@ dotnet test --project tests/SmartPipe.Extensions.Tests/SmartPipe.Extensions.Test
 Run the smallest deterministic test set while iterating. Run the proportional
 repository/package checks before considering the change complete.
 
+The RepositoryChecks tests exercise real process trees. In a Linux
+container, use an init process that reaps orphaned children (for example,
+`docker run --init`). Otherwise a terminated child can keep its PID and
+fail the teardown assertions.
+
 Hosted CI is authoritative for merge/release evidence, and exact-head rules
 apply where the governance policy requires them.
 
