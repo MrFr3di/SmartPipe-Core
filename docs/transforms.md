@@ -43,6 +43,23 @@ a `ValueTask`. The delegates use the default stage failure policy. Use
 `Transform` for stage-specific retry, timeout or dead-letter policies.
 Captured application state must support the configured concurrency.
 
+### Start small and grow the pipeline
+
+Use `FromSingle(new("sample"), () => 42)` for one item per activation and
+`FromEnumerable(new("rows"), () => rows)` for synchronous input. These
+are methods on `TransformPipeline`. Choose an asynchronous source for I/O.
+Use `WhereNotNull(new("present"))` for nullable references or nullable value
+types. It narrows the output type and reports a filtered result for null.
+`Tap` and `TapAsync` run an action and forward the payload on success.
+The callback is an ordinary stage and can fail. A retry or a second run
+can repeat application side effects.
+
+To batch after processing, connect two definitions using
+`first.ReadValuesAsync().BatchAsync(100)` as the second source. Each run
+has its own capacity, cancellation and trace identity. Only successful
+payloads cross this boundary. See the [complete example](recipes/compiled-examples.md)
+and [strict result operations](recipes/bounded-output.md#choose-a-terminal-operation).
+
 ### Asynchronous activation and sinks
 
 When configuration must be fetched before reading, pass a factory of type

@@ -1,6 +1,6 @@
 # SmartPipe.Extensions.Channels
 
-Channel merge primitives for SmartPipe.Core.
+Channel sources, sinks and merge primitives for SmartPipe.Core.
 
 ## Installation
 

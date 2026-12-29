@@ -14,8 +14,8 @@ Install `SmartPipe.Core` for the runtime:
 dotnet package add SmartPipe.Core
 ```
 
-Use `SmartPipe.Extensions.Json` for JSON files, JSON transforms, and JSON
-dead-letter persistence:
+Use `SmartPipe.Extensions.Json` to read JSON files, transform data and
+store dead letters. Version 2.4.0 also accepts forward-only streams.
 
 ```bash
 dotnet package add SmartPipe.Extensions.Json
@@ -27,12 +27,12 @@ from the primary package-selection path:
 
 | Capability | Package |
 |---|---|
-| Channel merge primitives | `SmartPipe.Extensions.Channels` |
+| Channel sources, sinks and merge | `SmartPipe.Extensions.Channels` |
 | Composable transforms | `SmartPipe.Extensions.Transforms` |
 | Logging sink | `SmartPipe.Extensions.Logging` |
 | DataAnnotations validation | `SmartPipe.Extensions.DataAnnotations` |
-| JSON files/transforms/dead-letter | `SmartPipe.Extensions.Json` |
-| CSV files | `SmartPipe.Extensions.Csv` |
+| JSON files, streams, transforms and dead letters | `SmartPipe.Extensions.Json` |
+| CSV files and streams | `SmartPipe.Extensions.Csv` |
 | Explicit SQL / Dapper | `SmartPipe.Extensions.Dapper` |
 | Entity Framework Core queries | `SmartPipe.Extensions.EntityFrameworkCore` |
 | Mapster | `SmartPipe.Extensions.Mapster` |
@@ -74,6 +74,11 @@ For short pipelines, [compose keyed delegates](transforms.md) and use
 to read results while the pipeline runs. For a file picker, follow the
 [native stream example](recipes/native-streams.md). See the
 [API lookup guide](reference/api-overview.md) to match examples to your installed version.
+
+[Run a compiled example](recipes/compiled-examples.md) for a bounded
+transformation or map a task to its package consumer. The
+[testing guide](recipes/testing-pipelines.md) shows how to check writes,
+cancellation and final metrics without a live provider.
 
 ## Delegate Pipeline
 

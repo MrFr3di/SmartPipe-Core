@@ -76,16 +76,17 @@ New applications should prefer the narrow leaf packages.
 
 ### Filter and map a sequence
 
-The 2.4.0 development API below uses `SmartPipe.Extensions.Transforms`.
+The 2.4.0 development API below requires a matching build of
+`SmartPipe.Extensions.Transforms`. The install commands above select stable packages.
 For a Core-only example compatible with 2.3.1, see the next section.
 
 ```csharp
 using SmartPipe.Core;
 using SmartPipe.Extensions.Transforms;
 
-var pipeline = TransformPipeline.FromAsyncEnumerable(
+var pipeline = TransformPipeline.FromEnumerable(
         new PipelineKey("even-squares"),
-        static () => Enumerable.Range(1, 6).ToAsyncEnumerable())
+        static () => Enumerable.Range(1, 6))
     .Where(new("even"), static n => n % 2 == 0)
     .Select(new("square"), static n => n * n)
     .WithRuntimeOptions(new PipelineRuntimeOptions { OutputCapacity = 1 })
@@ -109,6 +110,13 @@ run, drains emitted results sequentially, observes completion and releases
 the run. Use `ToDelegate` for a sink that receives successful payloads.
 The default sink policy suppresses success results, so a separate result
 handler can still receive failures and filtered items.
+
+For a bounded collection, use `await pipeline.ToListAsync(3, limit.Token)`
+instead of the handler. For streaming values, enumerate
+`pipeline.ReadValuesAsync(limit.Token)`. Both raise `PipelineItemException`
+on an emitted failure and omit filtered and skipped items. Each call starts
+a separate run. Use `pipeline.Describe(willReadOutputs: true)` to check stage
+settings and flow warnings without opening resources.
 
 ### Build a canonical reusable definition
 
@@ -259,11 +267,11 @@ ownership, failure-precedence, observer, and channel semantics.
 | Package | Responsibility | AOT / trimming contract |
 | --- | --- | --- |
 | `SmartPipe.Core` | Runtime, typed definitions, diagnostics | full |
-| `SmartPipe.Extensions.Channels` | Channel merge primitives | full |
-| `SmartPipe.Extensions.Transforms` | Composable transforms | full |
+| `SmartPipe.Extensions.Channels` | Read, write and merge channels | full |
+| `SmartPipe.Extensions.Transforms` | Sequence factories, batching and delegate stages | full |
 | `SmartPipe.Extensions.Logging` | Logging sinks | full |
-| `SmartPipe.Extensions.Json` | JSON files, transforms, dead-letter persistence | source-generated `JsonTypeInfo` path |
-| `SmartPipe.Extensions.Csv` | Strict bounded CSV files | verified, no blanket claim |
+| `SmartPipe.Extensions.Json` | JSON files and streams, transforms, dead-letter persistence | source-generated `JsonTypeInfo` path |
+| `SmartPipe.Extensions.Csv` | Strict bounded CSV files and streams | verified, no blanket claim |
 | `SmartPipe.Extensions.Dapper` | Explicit-SQL Dapper integration | explicit-SQL scoped contract |
 | `SmartPipe.Extensions.EntityFrameworkCore` | Provider-neutral EF Core query sources | no blanket claim |
 | `SmartPipe.Extensions.Mapster` | Mapster transforms | no blanket claim; runtime mapping is reflection/dynamic-code sensitive |
@@ -389,6 +397,12 @@ from the same revision as the target application. It maps each package to
 its public entry points, signature files, NativeAOT contract and a tested
 consumer example. Match the application's installed version before using
 features shown on the development branch.
+
+Start at [llms.txt](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/llms.txt).
+The [recipe index](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/recipes.json)
+maps tasks to executable examples. The
+[flow warning index](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/diagnostics.json)
+maps each warning code to its cause and a corrective action.
 
 - [Selecting packages and checking API signatures](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/api-overview.md)
 - [Native app streams and cancellation](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/native-streams.md)

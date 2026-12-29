@@ -41,7 +41,10 @@ Use a clean checkout with the pinned SDK and an existing set of locally
 packed archives under `artifacts/packages`. Supply the exact package
 version from those files in `PACKAGE_VERSION`. The consumer harness
 creates an isolated project from the registered template, checks package
-dependencies and runs the assertions.
+dependencies and runs the assertions. The `transforms-direct` scenario
+requires the platform's [Native AOT build tools](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#prerequisites).
+For a managed example with Channels, Transforms and Logging, use
+`--scenario channel-logging-composition` instead.
 
 ```bash
 dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj \
