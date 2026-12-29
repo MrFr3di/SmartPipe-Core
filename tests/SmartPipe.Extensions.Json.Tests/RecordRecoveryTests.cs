@@ -9,6 +9,44 @@ public sealed class RecordRecoveryTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(false, "invalid")]
+    [InlineData(false, "invalid\n")]
+    [InlineData(true, "invalid")]
+    [InlineData(true, "invalid\n")]
+    public async Task CancellationFromLastRejectedRecord_IsObservedWithOrWithoutLineEnding(bool replay, string data)
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var stream = new MemoryStream(Encoding.UTF8.GetBytes(data));
+        var reports = new List<InvalidRecordInfo>();
+        void Reject(InvalidRecordInfo record)
+        {
+            reports.Add(record);
+            cancel.Cancel();
+        }
+
+        await using IPipelineSource<DefinitionItem> source = replay
+            ? new Selectors.DeadLetterSource<DefinitionItem>(_ => ValueTask.FromResult<Stream>(stream),
+                DefinitionJsonContext.Default.DeadLetterEnvelopeDefinitionItem, new DeadLetterSourceOptions
+                {
+                    Format = JsonFileFormat.Ndjson,
+                    InvalidRecordBehavior = InvalidJsonRecordBehavior.SkipAndLog,
+                    OnInvalidRecord = Reject
+                }, NullLogger<Selectors.DeadLetterSource<DefinitionItem>>.Instance)
+            : new Selectors.JsonFileSource<DefinitionItem>(_ => ValueTask.FromResult<Stream>(stream),
+                ItemOnlyContext.Default.DefinitionItem, new JsonFileSourceOptions
+                {
+                    Format = JsonFileFormat.Ndjson,
+                    InvalidRecordBehavior = InvalidJsonRecordBehavior.SkipAndLog,
+                    OnInvalidRecord = Reject
+                }, NullLogger<Selectors.JsonFileSource<DefinitionItem>>.Instance);
+        await using var cursor = source.ReadEnvelopesAsync(cancel.Token).GetAsyncEnumerator();
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cursor.MoveNextAsync().AsTask());
+        Assert.Equal(cancel.Token, error.CancellationToken);
+        Assert.Equal(1, Assert.Single(reports).RecordIndex);
+        Assert.False(stream.CanRead);
+    }
+
     [Fact]
     public async Task ReusableSource_ResetsCountersAndChecksRatiosAtRecordBoundaries()
     {

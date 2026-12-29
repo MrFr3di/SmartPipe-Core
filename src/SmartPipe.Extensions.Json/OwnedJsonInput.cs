@@ -36,9 +36,11 @@ internal static class OwnedJsonInput
                 {
                     try
                     {
-                        if (!await items.MoveNextAsync().ConfigureAwait(false))
-                            break;
+                        var hasItem = await items.MoveNextAsync().ConfigureAwait(false);
+                        // A rejection callback may cancel while consuming the final unterminated record.
                         ct.ThrowIfCancellationRequested();
+                        if (!hasItem)
+                            break;
                     }
                     catch (Exception failure)
                     {
