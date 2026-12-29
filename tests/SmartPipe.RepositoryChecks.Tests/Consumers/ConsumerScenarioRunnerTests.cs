@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Xml.Linq;
 using SmartPipe.RepositoryChecks.Consumers;
 using SmartPipe.RepositoryChecks.Infrastructure;
 using SmartPipe.RepositoryChecks.NuGet;
@@ -702,6 +703,30 @@ public sealed class ConsumerScenarioRunnerTests
         catch (DirectoryNotFoundException)
         {
         }
+    }
+
+    [Theory]
+    [InlineData("opentelemetry-direct", "artifacts/consumers/net11")]
+    [InlineData("opentelemetry-direct", "artifacts/consumers")]
+    [InlineData("opentelemetry-otlp", "artifacts/consumers")]
+    public void TemplateCopy_TelemetryProjectCompilesTheSharedSourceFromItsOwnWorkspace(string scenario, string path)
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
+        using var fixture = new RepositoryTestDirectory();
+        var workspace = Path.Combine(fixture.Path, path, scenario, "run");
+        var source = Path.Combine(workspace, "source");
+        Directory.CreateDirectory(source);
+
+        var project = ConsumerScenarioRunner.CopyTemplateDirectory(
+            root, $"tests/Consumers/Scenarios/{scenario}/Consumer.csproj", source);
+
+        const string file = "SharedPipelineSmoke.cs";
+        var item = Assert.Single(XDocument.Load(project).Descendants("Compile"), x => (string?)x.Attribute("Link") == file);
+        var include = Assert.IsType<string>((string?)item.Attribute("Include"));
+        var resolved = Path.GetFullPath(include.Replace('\\', Path.DirectorySeparatorChar), source);
+        Assert.Equal(Path.Combine(workspace, "_shared", file), resolved);
+        Assert.Equal(File.ReadAllBytes(Path.Combine(root, "tests/Consumers/Scenarios/_shared", file)), File.ReadAllBytes(resolved));
+        Assert.Single(Directory.GetFiles(Path.Combine(workspace, "_shared")));
     }
 
     [Fact]

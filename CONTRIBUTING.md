@@ -387,6 +387,12 @@ use the additional SDK. They repeat the restore in locked mode and keep
 reports under `artifacts/consumers/net11`. The current set still exercises all
 registered scenarios on .NET 10, including trimming and NativeAOT.
 
+Keep shared consumer sources in `tests/Consumers/Scenarios/_shared`.
+Link the required file from `../_shared` in the project and copy it to
+the workspace sibling in `ConsumerScenarioRunner`. PostgreSQL and
+OpenTelemetry follow this layout. The checkout and the two SDK workspaces
+have different directory depths. Test the copy through `run-consumers`.
+
 CI checks the reports against `eng/consumer-scenarios.json` before upload.
 Each scenario needs one report per selected target framework. Run each job
 in a fresh workspace so earlier reports cannot satisfy the check. For a

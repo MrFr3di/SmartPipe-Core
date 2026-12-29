@@ -789,14 +789,14 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
             }
         }
 
-        CopyPostgreSqlSharedSupportIfRequired(root, directory, destination);
+        CopySharedSupportIfRequired(root, directory, destination);
 
         return Path.GetExtension(template).Equals(".csproj", StringComparison.OrdinalIgnoreCase)
             ? Path.Combine(destination, Path.GetFileName(template))
             : Directory.EnumerateFiles(destination, "*.csproj", SearchOption.TopDirectoryOnly).Single();
     }
 
-    private static void CopyPostgreSqlSharedSupportIfRequired(string root, string scenarioDirectory, string destination)
+    private static void CopySharedSupportIfRequired(string root, string scenarioDirectory, string destination)
     {
         var relativeDirectory = Path.GetRelativePath(Path.GetFullPath(root), scenarioDirectory)
             .Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
@@ -804,20 +804,29 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
         if (segments.Length != 4
             || !segments[0].Equals("tests", StringComparison.OrdinalIgnoreCase)
             || !segments[1].Equals("Consumers", StringComparison.OrdinalIgnoreCase)
-            || !segments[2].Equals("Scenarios", StringComparison.OrdinalIgnoreCase)
-            || !segments[3].StartsWith("postgresql-", StringComparison.OrdinalIgnoreCase))
+            || !segments[2].Equals("Scenarios", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
 
-        const string sharedSupportPath = "tests/Consumers/Scenarios/_shared/PostgreSqlConsumerSupport.cs";
-        var sharedSource = ConsumerScenarioLoader.ResolveContained(root, sharedSupportPath, "PostgreSQL shared support");
+        // Copy only the helper used by this template. The .NET 11 workspace has an extra parent directory.
+        string fileName;
+        if (segments[3].StartsWith("postgresql-", StringComparison.OrdinalIgnoreCase))
+            fileName = "PostgreSqlConsumerSupport.cs";
+        else if (segments[3].Equals("opentelemetry-direct", StringComparison.OrdinalIgnoreCase)
+            || segments[3].Equals("opentelemetry-otlp", StringComparison.OrdinalIgnoreCase))
+            fileName = "SharedPipelineSmoke.cs";
+        else
+            return;
+
+        var sharedSupportPath = $"tests/Consumers/Scenarios/_shared/{fileName}";
+        var sharedSource = ConsumerScenarioLoader.ResolveContained(root, sharedSupportPath, "Consumer shared support");
         var sharedSourceDirectory = Path.GetDirectoryName(sharedSource)!;
         if (!File.Exists(sharedSource)
             || (File.GetAttributes(sharedSourceDirectory) & FileAttributes.ReparsePoint) != 0
             || (File.GetAttributes(sharedSource) & FileAttributes.ReparsePoint) != 0)
         {
-            throw new ConsumerScenarioException("SPCONS005", "PostgreSQL shared support must be a contained regular file.");
+            throw new ConsumerScenarioException("SPCONS005", "Consumer shared support must be a contained regular file.");
         }
 
         var workspace = Path.GetFullPath(Path.GetDirectoryName(destination)!);
@@ -827,19 +836,19 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
             || (Directory.Exists(sharedDestinationDirectory)
                 && (File.GetAttributes(sharedDestinationDirectory) & FileAttributes.ReparsePoint) != 0))
         {
-            throw new ConsumerScenarioException("SPCONS005", "PostgreSQL shared support destination contains a directory link.");
+            throw new ConsumerScenarioException("SPCONS005", "Consumer shared support destination contains a directory link.");
         }
 
         Directory.CreateDirectory(sharedDestinationDirectory);
         if ((File.GetAttributes(sharedDestinationDirectory) & FileAttributes.ReparsePoint) != 0)
-            throw new ConsumerScenarioException("SPCONS005", "PostgreSQL shared support destination contains a directory link.");
+            throw new ConsumerScenarioException("SPCONS005", "Consumer shared support destination contains a directory link.");
 
         var sharedDestination = Path.GetFullPath(Path.Combine(sharedDestinationDirectory, Path.GetFileName(sharedSource)));
         EnsureContained(workspace, sharedDestination);
         if (File.Exists(sharedDestination)
             && (File.GetAttributes(sharedDestination) & FileAttributes.ReparsePoint) != 0)
         {
-            throw new ConsumerScenarioException("SPCONS005", "PostgreSQL shared support destination contains a file link.");
+            throw new ConsumerScenarioException("SPCONS005", "Consumer shared support destination contains a file link.");
         }
 
         File.Copy(sharedSource, sharedDestination);
