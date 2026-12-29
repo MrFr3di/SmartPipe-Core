@@ -82,6 +82,10 @@ public sealed class PackageContentValidatorTests
     [InlineData("""{"documents":{"/_/*":null}}""", "SPMETA013")]
     [InlineData("""{"documents":{"/_/*":"relative/path"}}""", "SPMETA013")]
     [InlineData("""{"documents":{"/home/example/*":"https://example.org/repo/*"}}""", "SPMETA014")]
+    [InlineData("""{"documents":{"C:/Users/example/*":"https://example.org/repo/*","/_/*":"https://example.org/repo/0000000000000000000000000000000000000000/*"}}""", "SPMETA014")]
+    [InlineData("""{"documents":{"C:\\Users\\example\\*":"https://example.org/repo/*"}}""", "SPMETA014")]
+    [InlineData("""{"documents":{"/home/example/*":"https://example.org/repo/*"},"documents":{"/_/*":"https://example.org/repo/0000000000000000000000000000000000000000/*"}}""", "SPMETA013")]
+    [InlineData("""{"documents":{"/_/*":"https://example.org/a/*","/_/*":"https://example.org/b/*"}}""", "SPMETA013")]
     [InlineData("""{"documents":{"/_/*":"https://raw.githubusercontent.com/MrFr3di/SmartPipe-Core/main/*"}}""", "SPMETA021")]
     [InlineData("""{"documents":{"/_/*":"https://raw.githubusercontent.com/MrFr3di/SmartPipe-Core/1111111111111111111111111111111111111111/*"}}""", "SPMETA021")]
     public async Task InvalidSourceLinkProducesStableDiagnostic(string? sourceLink, string code)
@@ -98,7 +102,26 @@ public sealed class PackageContentValidatorTests
             Node(), "2.2.0", Metadata(), symbols.Path, PackageGraphMode.Current, TestContext.Current.CancellationToken);
 
         Assert.Contains(errors, x => x.Code == code);
-        Assert.DoesNotContain(errors, x => x.Path?.Contains("/home/example", StringComparison.Ordinal) == true);
+        Assert.DoesNotContain(errors, x => x.Path?.Contains("example", StringComparison.Ordinal) == true
+            || x.Rule.Contains("example", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ReleaseSourceLinkRequiresTheOfficialRepositoryEvenWhenTheRevisionMatches()
+    {
+        var metadata = Metadata();
+        var pdb = CreatePortablePdb(new BlobContentId(Guid.NewGuid(), 1),
+            ValidSourceLink.Replace("MrFr3di/", "another-owner/", StringComparison.Ordinal));
+        using var symbols = SyntheticNuGetPackage.Create(version: "2.2.0",
+            nuspec: Nuspec("SmartPipe.Core", "2.2.0", metadata.RepositoryCommit),
+            entries: [("lib/net10.0/SmartPipe.Core.pdb", pdb)]);
+        var validator = new PackageContentValidator();
+
+        var local = await validator.ValidateAsync(Node(), "2.2.0", metadata, symbols.Path, PackageGraphMode.Current, TestContext.Current.CancellationToken);
+        var release = await validator.ValidateAsync(Node(), "2.2.0", metadata, symbols.Path, PackageGraphMode.Release, TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(local, x => x.Code == "SPMETA021");
+        Assert.Contains(release, x => x.Code == "SPMETA021");
     }
 
     [Theory]

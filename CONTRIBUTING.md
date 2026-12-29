@@ -378,11 +378,11 @@ before using `--no-build`. Keep archived CI packages intact.
 
 | Diagnostic | What to check |
 | --- | --- |
-| `SPMETA013` / `SPMETA014` | Source Link needs a valid HTTPS mapping for the `/_/*` repository root. Keep local absolute paths out of the map. |
+| `SPMETA013` / `SPMETA014` | Use unique JSON properties and an HTTPS mapping for the `/_/*` repository root. Keep local Windows and Unix paths out of the map. |
 | `SPMETA015` | The DLL needs reproducible build metadata, a single portable CodeView entry and a PDB checksum. |
 | `SPMETA019` | The PDB ID differs from the DLL's CodeView GUID or stamp. Check the matching symbol archive. |
 | `SPMETA020` | The PDB content differs from the deterministic checksum in the DLL. Verify the original build artifacts. |
-| `SPMETA021` | The root Source Link mapping points to a different revision than the package. Check the build commit and stale outputs. |
+| `SPMETA021` | The root Source Link mapping must use the package commit. Current mode accepts forks. Release mode requires `https://raw.githubusercontent.com/MrFr3di/SmartPipe-Core/<commit>/*`. |
 
 Consumer scenarios are isolated workspaces and are the executable evidence for
 source, binary, trim, NativeAOT, metadata, and integration claims.
