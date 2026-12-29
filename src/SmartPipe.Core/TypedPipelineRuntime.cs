@@ -1603,7 +1603,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         if (_sinkExecutor.HasSink)
             await _sinkExecutor.WriteAsync(outputEnvelope, ct).ConfigureAwait(false);
 
-        await _outputEmitter.WriteSuccessAsync(outputEnvelope, ct).ConfigureAwait(false);
+        await _outputEmitter.WriteSuccessAsync(outputEnvelope, ct);
 
         var elapsed = _clock.GetElapsedTime(started, _clock.GetTimestamp());
         _metrics.RecordProcessed(Math.Max(0, elapsed.TotalMilliseconds));
@@ -2158,9 +2158,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
             };
 
             if (_outputEmitter.ShouldEmit(terminalResult.Kind))
-                await _outputEmitter
-                    .WriteAsync(new PipelineOutput<TOutput>(null, terminalResult), ct)
-                    .ConfigureAwait(false);
+                await _outputEmitter.WriteAsync(new PipelineOutput<TOutput>(null, terminalResult), ct);
             return;
         }
 
@@ -2174,9 +2172,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
             );
         var result = PipelineResult<TOutput>.Failure(error, outcome.TraceId);
         if (_outputEmitter.ShouldEmit(PipelineResultKind.Failure))
-            await _outputEmitter
-                .WriteAsync(new PipelineOutput<TOutput>(null, result), ct)
-                .ConfigureAwait(false);
+            await _outputEmitter.WriteAsync(new PipelineOutput<TOutput>(null, result), ct);
     }
 
     private async ValueTask WriteDeadLetterAsync(

@@ -51,7 +51,8 @@ public sealed class ControlledComponentsTests
         await source.WriteAsync(1, limit.Token);
         var pending = source.WriteAsync(2, cancel.Token).AsTask();
         cancel.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(limit.Token));
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(limit.Token));
+        Assert.Equal(cancel.Token, error.CancellationToken);
         var blocked = source.WriteAsync(3, limit.Token).AsTask();
         Assert.False(blocked.IsCompleted);
         await source.DisposeAsync();

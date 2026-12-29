@@ -8,6 +8,7 @@
     <SmartPipePackageReadmeSource>$(MSBuildProjectDirectory)/README.md</SmartPipePackageReadmeSource>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\ChannelWrite.cs" Link="ChannelWrite.cs" />
     <ProjectReference Include="../SmartPipe.Core/SmartPipe.Core.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
   </ItemGroup>

@@ -18,6 +18,8 @@
 
 ### Fixed
 
+- Prevent a cancelled write to a full .NET 10 channel from delivering its item later when capacity returns. This covers pipeline input and output, buffered observers, channel sinks and controlled test sources. Cancellation cannot undo an accepted write.
+- Allow `ChannelMerge.Merge` and `MergeMany` to hand items directly to a `ReadAllAsync` consumer when the output capacity is zero. Each input retains its own order.
 - Prevent the legacy `SmartPipeHostedService` from hanging when shutdown overlaps factory activation. A run returned after the host stops waiting is disposed by the service.
 - CSV recovery preserves logical record numbers and column checks across skipped rows, including oversized multiline fields and CR-only boundaries. Invalid value types no longer produce default rows. Reader failures remain terminal. CSV stream sources await asynchronous disposal and stop probing the encoding on cancellation.
 - JSON recovery skips malformed value-type records without fabricating defaults, avoids duplicate warnings and reports the correct batch record index. JSON and dead-letter skip warnings omit file paths and parser exceptions. Both readers honor cancellation requested while skipping the last record even if the input ends without a newline.
@@ -26,6 +28,7 @@
 
 ### Performance
 
+- Reuse cancellation sources for blocked writes to private channels. The [blocked write benchmark](https://github.com/MrFr3di/SmartPipe-Core/blob/main/benchmarks/SmartPipe.Benchmarks/Streaming-results.md#blocked-channel-writes) measures the additional time spent guarding cancellation. Application writers receive a separate token for each blocked, cancellable send.
 - Reduce copying and transient allocations in bounded CSV and UTF-8 line framing. Reuse bounded serialization buffers within an NDJSON stream sink and deserialize typed dead-letter records directly from their frames.
 - Reduce allocation when cloning metadata and extending immutable lineage. Store a first lineage entry without a backing array. Use compact read-only batches when the item limit is one or the first item fills the size budget. Serialized writes and output defaults stay unchanged.
 

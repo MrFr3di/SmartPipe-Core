@@ -170,6 +170,31 @@ boundaries and counts. A singleton avoids allocating a backing array.
 When a second lineage entry is appended, the new view allocates a shared
 array and the first view stays immutable.
 
+## Blocked channel writes
+
+`ChannelWriteBenchmarks` starts with a full capacity-one channel. One producer
+queues 1, 4 or 16 writes before each drain. Each invocation verifies 1,024
+blocked sends, the order of every value and the final item. Both paths use
+a cancellable token. The benchmark leaves the token active so it measures
+the cost of protecting a successful handoff. Separate regression tests
+exercise cancellation.
+
+| Pending sends | Framework ns/write | SmartPipe internal ns/write | Framework B/write | SmartPipe internal B/write |
+|---:|---:|---:|---:|---:|
+| 1 | 267.26 | 357.60 | 105.11 | 105.12 |
+| 4 | 245.71 | 355.34 | 105.41 | 105.41 |
+| 16 | 250.04 | 355.88 | 106.63 | 106.63 |
+
+These are medians of [three in-process launches](results/streaming-2.4.0/channel-writes.csv)
+on .NET 10.0.16 with the processor and GC settings above. Each launch used
+three warmups and nine requested measurement iterations of 120 ms each.
+The framework path starts a direct `WriteAsync`. The internal path forwards
+cancellation after the write has registered, then releases the registration
+when the write finishes. The guard added about 90–110 ns per blocked send
+in this workload. Allocation stayed within 0.01 byte per write after warmup.
+The measurements exclude ready writes, application-provided writers and
+end-to-end processing time.
+
 ## Integrated run
 
 The packaged `postgresql-system-validation` consumer ran for five minutes
@@ -203,6 +228,8 @@ with targets of 180 ms and 260 ms respectively.
 dotnet build benchmarks/SmartPipe.Benchmarks -c Release
 bench=benchmarks/SmartPipe.Benchmarks/bin/Release/net10.0/SmartPipe.Benchmarks.dll
 export DOTNET_PROCESSOR_COUNT=2 DOTNET_TieredCompilation=0
+dotnet "$bench" --filter '*ChannelWriteBenchmarks*' --inProcess \
+  --warmupCount 3 --iterationCount 9 --iterationTime 120
 dotnet "$bench" --filter '*Streaming*Benchmarks*' '*DeadLetterReplayBenchmarks*' '*SourceBatchBenchmarks*' \
   --inProcess --job short --warmupCount 3 --iterationCount 7 --iterationTime 250 --exporters json
 dotnet "$bench" --filter '*EnvelopeAllocationBenchmarks.AppendLineage*' '*SourceBatchBenchmarks.*' \

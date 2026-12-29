@@ -47,6 +47,7 @@ public static class ChannelPipeline
     {
         ArgumentNullException.ThrowIfNull(writer);
         return PipelineComponent.RuntimeOwned<IPipelineSink<T>>(
-            (_, _) => ValueTask.FromResult(PipelineSink.FromFunc<T>(writer.WriteAsync)));
+            (_, _) => ValueTask.FromResult(PipelineSink.FromFunc<T>(
+                (item, token) => BorrowedChannelWrite.WriteAsync(writer, item, token))));
     }
 }

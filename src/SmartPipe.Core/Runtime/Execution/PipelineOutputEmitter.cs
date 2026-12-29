@@ -1,6 +1,7 @@
 #nullable enable
 
 using System.Threading.Channels;
+using SmartPipe.Shared;
 
 namespace SmartPipe.Core;
 
@@ -20,22 +21,17 @@ internal sealed class PipelineOutputEmitter<TOutput>
         _hasSink = hasSink;
     }
 
-    public ValueTask WriteSuccessAsync(ProcessingEnvelope<TOutput> envelope, CancellationToken ct)
+    public ChannelWrite WriteSuccessAsync(ProcessingEnvelope<TOutput> envelope, CancellationToken ct)
     {
         if (!ShouldEmit(PipelineResultKind.Success))
-            return ValueTask.CompletedTask;
+            return default;
 
         var result = PipelineResult<TOutput>.Success(envelope.Payload, envelope.TraceId);
-        return _writer.WriteAsync(new PipelineOutput<TOutput>(envelope, result), ct);
+        return ChannelWrite.Start(_writer, new PipelineOutput<TOutput>(envelope, result), ct);
     }
 
-    public async ValueTask WriteAsync(
-        PipelineOutput<TOutput> output,
-        CancellationToken ct)
-    {
-        if (ShouldEmit(output.Result))
-            await _writer.WriteAsync(output, ct).ConfigureAwait(false);
-    }
+    public ChannelWrite WriteAsync(PipelineOutput<TOutput> output, CancellationToken ct) =>
+        ShouldEmit(output.Result) ? ChannelWrite.Start(_writer, output, ct) : default;
 
     public bool ShouldEmit(PipelineResult<TOutput> result)
         => ShouldEmit(_options.OutputPolicy, _hasSink, result.IsSuccess, result.IsFailure);

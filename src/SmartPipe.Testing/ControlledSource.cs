@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using SmartPipe.Core;
+using SmartPipe.Shared;
 
 namespace SmartPipe.Testing;
 
@@ -26,7 +27,7 @@ public sealed class ControlledSource<T> : IPipelineSource<T>
     public ValueTask WriteEnvelopeAsync(ProcessingEnvelope<T> envelope, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(envelope);
-        return _channel.Writer.WriteAsync(envelope, cancellationToken);
+        return ChannelWrite.Start(_channel.Writer, envelope, cancellationToken).AsValueTask();
     }
 
     /// <summary>Ends the source after the queued items, optionally with an error. Only the first completion succeeds.</summary>

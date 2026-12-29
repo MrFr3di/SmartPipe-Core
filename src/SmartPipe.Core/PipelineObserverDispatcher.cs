@@ -2,6 +2,7 @@
 
 using System.Runtime.ExceptionServices;
 using System.Threading.Channels;
+using SmartPipe.Shared;
 
 namespace SmartPipe.Core;
 
@@ -232,10 +233,8 @@ internal sealed class BufferedPipelineObserverDispatcher : IPipelineObserverDisp
                     _cts.Token);
                 try
                 {
-                    await _events.Writer.WriteAsync(
-                            ObserverDispatchMessage.FromEvent(pipelineEvent),
-                            linked.Token)
-                        .ConfigureAwait(false);
+                    await ChannelWrite.Start(
+                        _events.Writer, ObserverDispatchMessage.FromEvent(pipelineEvent), linked.Token);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -267,10 +266,8 @@ internal sealed class BufferedPipelineObserverDispatcher : IPipelineObserverDisp
 
         try
         {
-            await _events.Writer.WriteAsync(
-                    ObserverDispatchMessage.FromEvent(pipelineEvent),
-                    ct)
-                .ConfigureAwait(false);
+            await ChannelWrite.Start(
+                _events.Writer, ObserverDispatchMessage.FromEvent(pipelineEvent), ct);
         }
         catch (ChannelClosedException)
         {
@@ -361,8 +358,7 @@ internal sealed class BufferedPipelineObserverDispatcher : IPipelineObserverDisp
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
-            await _events.Writer.WriteAsync(ObserverDispatchMessage.Flush(completion), ct)
-                .ConfigureAwait(false);
+            await ChannelWrite.Start(_events.Writer, ObserverDispatchMessage.Flush(completion), ct);
         }
         catch (ChannelClosedException)
         {
