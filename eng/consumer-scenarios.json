@@ -190,6 +190,7 @@
     {
       "id": "dependency-injection-direct",
       "set": "current",
+      "alsoRunOnNet11": true,
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/dependency-injection-direct/Consumer.csproj",
       "packageIds": ["SmartPipe.Core", "SmartPipe.Extensions.DependencyInjection"],
@@ -274,6 +275,7 @@
     {
       "id": "hosting-direct",
       "set": "current",
+      "alsoRunOnNet11": true,
       "category": "hosting",
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/hosting-direct/Consumer.csproj",
@@ -339,6 +341,7 @@
     {
       "id": "health-checks-direct",
       "set": "current",
+      "alsoRunOnNet11": true,
       "category": "health-checks",
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/health-checks-direct/Consumer.csproj",
@@ -391,6 +394,7 @@
     {
       "id": "opentelemetry-direct",
       "set": "current",
+      "alsoRunOnNet11": true,
       "category": "opentelemetry",
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/opentelemetry-direct/Consumer.csproj",
@@ -454,6 +458,19 @@
       "runSecondLockedRestore": true
     },
     {
+      "id": "channel-logging-composition",
+      "set": "current",
+      "alsoRunOnNet11": true,
+      "mode": "build-and-run",
+      "templatePath": "tests/Consumers/Scenarios/channel-logging-composition/Consumer.csproj",
+      "packageIds": ["SmartPipe.Extensions.Channels", "SmartPipe.Extensions.Logging", "SmartPipe.Extensions.Transforms"],
+      "expectedSmartPipeDependencies": ["SmartPipe.Core", "SmartPipe.Extensions.Channels", "SmartPipe.Extensions.Logging", "SmartPipe.Extensions.Transforms"],
+      "forbiddenDependencies": ["SmartPipe.Extensions", "SmartPipe.Extensions.Hosting", "SmartPipe.Extensions.DependencyInjection", "SmartPipe.Extensions.OpenTelemetry"],
+      "baselineVersion": null,
+      "timeout": "00:05:00",
+      "runSecondLockedRestore": true
+    },
+    {
       "id": "channels-direct",
       "set": "current",
       "category": "sp220-07",
@@ -514,6 +531,7 @@
     {
       "id": "data-annotations-runtime",
       "set": "current",
+      "alsoRunOnNet11": true,
       "category": "sp220-07",
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/data-annotations-runtime/Consumer.csproj",
@@ -527,6 +545,7 @@
     {
       "id": "dapper-direct",
       "set": "current",
+      "alsoRunOnNet11": true,
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/dapper-direct/Consumer.csproj",
       "packageIds": ["SmartPipe.Core", "SmartPipe.Extensions.Dapper"],
@@ -587,6 +606,7 @@
     {
       "id": "entity-framework-core-direct",
       "set": "current",
+      "alsoRunOnNet11": true,
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/entity-framework-core-direct/Consumer.csproj",
       "packageIds": ["SmartPipe.Core", "SmartPipe.Extensions.EntityFrameworkCore"],
@@ -647,6 +667,7 @@
     {
       "id": "mapster-direct",
       "set": "current",
+      "alsoRunOnNet11": true,
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/mapster-direct/Consumer.csproj",
       "packageIds": ["SmartPipe.Core", "SmartPipe.Extensions.Mapster"],
@@ -683,6 +704,7 @@
     {
       "id": "http-direct",
       "set": "current",
+      "alsoRunOnNet11": true,
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/http-consumers/HttpConsumer.csproj",
       "packageIds": ["SmartPipe.Core", "SmartPipe.Extensions.Http"],
@@ -756,6 +778,7 @@
     {
       "id": "polly-direct",
       "set": "current",
+      "alsoRunOnNet11": true,
       "mode": "build-and-run",
       "templatePath": "tests/Consumers/Scenarios/polly-consumer/PollyConsumer.csproj",
       "packageIds": ["SmartPipe.Core", "SmartPipe.Extensions.Polly"],

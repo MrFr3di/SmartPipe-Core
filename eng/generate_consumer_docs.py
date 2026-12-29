@@ -18,6 +18,7 @@ RECIPES = (
     ("Describe and run a pipeline with Native AOT", "core-nativeaot", "Program.cs", "definition.Describe("),
     ("Filter nulls, observe values and batch after a stage", "transforms-direct", "Program.cs", ".ReadValuesAsync()"),
     ("Read and write caller-owned channels", "channels-direct", "Program.cs", ".ToChannel("),
+    ("Filter a channel and check logging privacy", "channel-logging-composition", "Program.cs", ".WhereNotNull("),
     ("Import a picked NDJSON stream with generated metadata", "json-nativeaot", "StreamImport.cs", ".FromNdjsonStream("),
     ("Cancel, reopen and replace a file", "json-nativeaot", "Program.cs", "PipelineStream.ReplaceFileAsync("),
     ("Test a pipeline without a test framework dependency", "testing-direct", "Program.cs", "TestPipelineRunner.RunAsync("),

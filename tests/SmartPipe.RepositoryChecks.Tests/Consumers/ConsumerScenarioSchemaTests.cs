@@ -80,7 +80,12 @@ public sealed class ConsumerScenarioSchemaTests
         var options = new RunConsumersOptions(root, "net11", "packages", "2.4.0-rc.1", "eng/consumer-scenarios.json");
         var applications = ConsumerScenarioRunner.SelectScenarios(document.Scenarios, options);
         Assert.Equal(
-            ["core-direct", "csv-direct", "extensions-meta", "http-json-direct", "json-direct", "testing-direct"],
+            [
+                "channel-logging-composition", "core-direct", "csv-direct", "dapper-direct", "data-annotations-runtime",
+                "dependency-injection-direct", "entity-framework-core-direct", "extensions-meta", "health-checks-direct",
+                "hosting-direct", "http-direct", "http-json-direct", "json-direct", "mapster-direct",
+                "opentelemetry-direct", "polly-direct", "testing-direct",
+            ],
             applications.Select(s => s.Id).Order(StringComparer.Ordinal));
         Assert.All(applications, s =>
         {
@@ -364,6 +369,7 @@ public sealed class ConsumerScenarioSchemaTests
                 "opentelemetry-facade",
                 "opentelemetry-trim",
                 "opentelemetry-nativeaot",
+                "channel-logging-composition",
                 "channels-direct",
                 "transforms-direct",
                 "logging-direct",

@@ -157,7 +157,8 @@
       "packages": [
         "SmartPipe.Core",
         "SmartPipe.Extensions.DependencyInjection"
-      ]
+      ],
+      "alsoRunOnNet11": true
     },
     {
       "id": "dependency-injection-keyed",
@@ -219,6 +220,7 @@
         "SmartPipe.Extensions.DependencyInjection",
         "SmartPipe.Extensions.Hosting"
       ],
+      "alsoRunOnNet11": true,
       "category": "hosting"
     },
     {
@@ -272,6 +274,7 @@
         "SmartPipe.Extensions.DependencyInjection",
         "SmartPipe.Extensions.HealthChecks"
       ],
+      "alsoRunOnNet11": true,
       "category": "health-checks"
     },
     {
@@ -311,6 +314,7 @@
         "SmartPipe.Core",
         "SmartPipe.Extensions.OpenTelemetry"
       ],
+      "alsoRunOnNet11": true,
       "category": "opentelemetry"
     },
     {
@@ -347,6 +351,16 @@
         "SmartPipe.Extensions.OpenTelemetry"
       ],
       "category": "opentelemetry"
+    },
+    {
+      "id": "channel-logging-composition",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Extensions.Channels",
+        "SmartPipe.Extensions.Logging",
+        "SmartPipe.Extensions.Transforms"
+      ],
+      "alsoRunOnNet11": true
     },
     {
       "id": "channels-direct",
@@ -387,6 +401,7 @@
       "packages": [
         "SmartPipe.Extensions.DataAnnotations"
       ],
+      "alsoRunOnNet11": true,
       "category": "sp220-07"
     },
     {
@@ -395,7 +410,8 @@
       "packages": [
         "SmartPipe.Core",
         "SmartPipe.Extensions.Dapper"
-      ]
+      ],
+      "alsoRunOnNet11": true
     },
     {
       "id": "dapper-di-composition",
@@ -437,7 +453,8 @@
       "packages": [
         "SmartPipe.Core",
         "SmartPipe.Extensions.EntityFrameworkCore"
-      ]
+      ],
+      "alsoRunOnNet11": true
     },
     {
       "id": "entity-framework-core-di-composition",
@@ -479,7 +496,8 @@
       "packages": [
         "SmartPipe.Core",
         "SmartPipe.Extensions.Mapster"
-      ]
+      ],
+      "alsoRunOnNet11": true
     },
     {
       "id": "mapster-facade-binary-2.1.2",
@@ -504,7 +522,8 @@
       "packages": [
         "SmartPipe.Core",
         "SmartPipe.Extensions.Http"
-      ]
+      ],
+      "alsoRunOnNet11": true
     },
     {
       "id": "http-trim",
@@ -556,7 +575,8 @@
       "packages": [
         "SmartPipe.Core",
         "SmartPipe.Extensions.Polly"
-      ]
+      ],
+      "alsoRunOnNet11": true
     },
     {
       "id": "polly-trim",

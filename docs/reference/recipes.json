@@ -25,6 +25,13 @@
       "find": ".ToChannel("
     },
     {
+      "task": "Filter a channel and check logging privacy",
+      "scenario": "channel-logging-composition",
+      "project": "tests/Consumers/Scenarios/channel-logging-composition/Consumer.csproj",
+      "source": "tests/Consumers/Scenarios/channel-logging-composition/Program.cs",
+      "find": ".WhereNotNull("
+    },
+    {
       "task": "Import a picked NDJSON stream with generated metadata",
       "scenario": "json-nativeaot",
       "project": "tests/Consumers/Scenarios/json-direct/Consumer.csproj",

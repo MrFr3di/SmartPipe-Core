@@ -857,7 +857,7 @@ def assert_consumer_contract(document: dict | None = None) -> None:
         "health-checks-nativeaot",
         "opentelemetry-direct", "opentelemetry-otlp", "opentelemetry-facade",
         "opentelemetry-trim", "opentelemetry-nativeaot",
-        "channels-direct", "transforms-direct", "logging-direct", "data-annotations-direct",
+        "channel-logging-composition", "channels-direct", "transforms-direct", "logging-direct", "data-annotations-direct",
         "data-annotations-runtime",
     }
     current_ids = [scenario["id"] for scenario in current]

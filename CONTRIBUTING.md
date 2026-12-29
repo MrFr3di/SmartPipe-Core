@@ -369,7 +369,7 @@ NuGet's local package cache.
 Consumer scenarios are isolated workspaces and are the executable evidence for
 source, binary, trim, NativeAOT, metadata, and integration claims.
 
-Release validation also builds six managed applications against the same
+Release validation also builds 17 managed applications against the same
 archives with the SDK pinned by `eng/compatibility/net11/global.json`.
 Install both pinned SDKs side by side and run this from the checkout root.
 

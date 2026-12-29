@@ -129,6 +129,7 @@
       },
       "temporaryAllowances": [],
       "consumerScenarios": [
+        "channel-logging-composition",
         "channels-direct"
       ]
     },
@@ -163,6 +164,7 @@
       },
       "temporaryAllowances": [],
       "consumerScenarios": [
+        "channel-logging-composition",
         "transforms-direct",
         "postgresql-dapper-composition",
         "postgresql-system-validation"
@@ -203,6 +205,7 @@
       },
       "temporaryAllowances": [],
       "consumerScenarios": [
+        "channel-logging-composition",
         "logging-direct"
       ]
     },
