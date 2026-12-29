@@ -181,6 +181,17 @@ recorded 235 handles, zero pending thread-pool items and a final working
 set of 151,695,360 bytes. The process reported 163 generation 2 collections.
 This short run cannot establish a memory bound for a long-lived service.
 
+The five-minute repeat with `2.4.0-dev.13` on PostgreSQL 18.6 added W3-csv,
+which filters CSV rows before batching them for binary COPY. All 1,392
+rounds matched the eight expected sets of counters. The 11,136 checks
+recorded 2,881,440 inputs, 2,874,480 results, 4,176 filtered rows,
+2,784 source skips and zero drops. The 4,176 retries in W4 and the
+1,392 failures replayed in W6 are counted separately. Both pool slots
+were available after each check. The [11 process samples](results/streaming-2.4.0/soak-pg18.csv)
+show 235 handles and zero pending thread-pool items. The final working
+set was 165,302,272 bytes. The workloads differed and shared the CPU
+with other checks, so the round counts cannot establish a throughput change.
+
 ## Run the workloads
 
 From the repository root, use a Release build and the same SDK and
