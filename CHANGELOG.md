@@ -38,6 +38,7 @@
 - Locate consumer dependencies even when a checkout lives under an `artifacts` directory. Skip generated directories and package caches before scanning lock files.
 - Check required and optional properties across the full package and consumer manifests. Reject omitted baseline and activation fields even where their values may be null.
 - Verify consumer reports before upload and against the original commit during archive checks. Missing, duplicate or mismatched reports fail validation, including a .NET 10 result substituted for a .NET 11 run.
+- Check each portable PDB against the DLL's CodeView identity and deterministic checksum. Reject Source Link mappings that omit the source root or point to a different commit.
 
 ## [2.3.1] - 2026-12-20
 

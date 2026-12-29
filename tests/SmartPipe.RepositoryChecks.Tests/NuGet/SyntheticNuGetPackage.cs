@@ -162,7 +162,8 @@ internal sealed class SyntheticNuGetPackage : IDisposable
         string name,
         Version version,
         byte[]? publicKeyOrToken = null,
-        bool containsFullPublicKey = false)
+        bool containsFullPublicKey = false,
+        DebugDirectoryBuilder? debugDirectory = null)
     {
         var metadata = new MetadataBuilder();
         metadata.AddModule(
@@ -190,6 +191,7 @@ internal sealed class SyntheticNuGetPackage : IDisposable
             new PEHeaderBuilder(imageCharacteristics: Characteristics.ExecutableImage | Characteristics.Dll),
             new MetadataRootBuilder(metadata),
             new BlobBuilder(),
+            debugDirectoryBuilder: debugDirectory,
             flags: CorFlags.ILOnly);
         var image = new BlobBuilder();
         peBuilder.Serialize(image);

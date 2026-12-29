@@ -371,6 +371,19 @@ dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.c
 Use a fresh package version when an ad-hoc consumer restore could otherwise hit
 NuGet's local package cache.
 
+`verify-package-metadata` checks that each DLL and portable PDB come from
+the same build. For local testing, build and pack from the same checkout
+without changing commits between steps. If you switched revisions, rebuild
+before using `--no-build`. Keep archived CI packages intact.
+
+| Diagnostic | What to check |
+| --- | --- |
+| `SPMETA013` / `SPMETA014` | Source Link needs a valid HTTPS mapping for the `/_/*` repository root. Keep local absolute paths out of the map. |
+| `SPMETA015` | The DLL needs reproducible build metadata, a single portable CodeView entry and a PDB checksum. |
+| `SPMETA019` | The PDB ID differs from the DLL's CodeView GUID or stamp. Check the matching symbol archive. |
+| `SPMETA020` | The PDB content differs from the deterministic checksum in the DLL. Verify the original build artifacts. |
+| `SPMETA021` | The root Source Link mapping points to a different revision than the package. Check the build commit and stale outputs. |
+
 Consumer scenarios are isolated workspaces and are the executable evidence for
 source, binary, trim, NativeAOT, metadata, and integration claims.
 

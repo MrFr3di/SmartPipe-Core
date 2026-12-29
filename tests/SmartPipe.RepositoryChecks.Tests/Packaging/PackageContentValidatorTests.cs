@@ -1,5 +1,7 @@
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using System.Security.Cryptography;
 using System.Text;
 using SmartPipe.RepositoryChecks.NuGet;
 using SmartPipe.RepositoryChecks.PackageGraph;
@@ -71,10 +73,20 @@ public sealed class PackageContentValidatorTests
         Assert.Contains(errors, x => x.Code == "SPMETA011");
     }
 
-    [Fact]
-    public async Task SymbolWithoutSourceLinkProducesStableDiagnostic()
+    [Theory]
+    [InlineData(null, "SPMETA013")]
+    [InlineData("{", "SPMETA013")]
+    [InlineData("{}", "SPMETA013")]
+    [InlineData("""{"documents":[]}""", "SPMETA013")]
+    [InlineData("""{"documents":{}}""", "SPMETA013")]
+    [InlineData("""{"documents":{"/_/*":null}}""", "SPMETA013")]
+    [InlineData("""{"documents":{"/_/*":"relative/path"}}""", "SPMETA013")]
+    [InlineData("""{"documents":{"/home/example/*":"https://example.org/repo/*"}}""", "SPMETA014")]
+    [InlineData("""{"documents":{"/_/*":"https://raw.githubusercontent.com/MrFr3di/SmartPipe-Core/main/*"}}""", "SPMETA021")]
+    [InlineData("""{"documents":{"/_/*":"https://raw.githubusercontent.com/MrFr3di/SmartPipe-Core/1111111111111111111111111111111111111111/*"}}""", "SPMETA021")]
+    public async Task InvalidSourceLinkProducesStableDiagnostic(string? sourceLink, string code)
     {
-        var pdb = CreatePortablePdbWithoutSourceLink();
+        var pdb = CreatePortablePdb(new BlobContentId(Guid.NewGuid(), 1), sourceLink);
         using var symbols = SyntheticNuGetPackage.Create(
             packageId: "symbols",
             version: "1.0.0",
@@ -85,13 +97,77 @@ public sealed class PackageContentValidatorTests
         var errors = await new PackageContentValidator().ValidateAsync(
             Node(), "2.2.0", Metadata(), symbols.Path, PackageGraphMode.Current, TestContext.Current.CancellationToken);
 
-        Assert.Contains(errors, x => x.Code == "SPMETA013");
+        Assert.Contains(errors, x => x.Code == code);
+        Assert.DoesNotContain(errors, x => x.Path?.Contains("/home/example", StringComparison.Ordinal) == true);
     }
 
-    private static byte[] CreatePortablePdbWithoutSourceLink()
+    [Theory]
+    [InlineData("matching", null)]
+    [InlineData("guid", "SPMETA019")]
+    [InlineData("stamp", "SPMETA019")]
+    [InlineData("age", "SPMETA015")]
+    [InlineData("duplicate", "SPMETA015")]
+    [InlineData("nonportable", "SPMETA015")]
+    [InlineData("checksum", "SPMETA020")]
+    [InlineData("missing-checksum", "SPMETA015")]
+    [InlineData("duplicate-checksum", "SPMETA015")]
+    [InlineData("unknown-algorithm", "SPMETA015")]
+    public async Task SymbolsMustMatchTheAssemblyDebugDirectory(string mutation, string? expectedCode)
     {
+        var id = new BlobContentId(Guid.NewGuid(), 0x81234567);
+        var debug = new DebugDirectoryBuilder();
+        debug.AddReproducibleEntry();
+        debug.AddCodeViewEntry("SmartPipe.Core.pdb", id,
+            portablePdbVersion: mutation == "nonportable" ? (ushort)0 : (ushort)0x0100,
+            age: mutation == "age" ? 2 : 1);
+        if (mutation == "duplicate")
+            debug.AddCodeViewEntry("SmartPipe.Core.pdb", id, 0x0100);
+        // The compiler computes the deterministic checksum before writing the PDB ID.
+        var checksum = SHA256.HashData(CreatePortablePdb(default));
+        if (mutation == "checksum")
+            checksum[0] ^= 1;
+        if (mutation != "missing-checksum")
+            debug.AddPdbChecksumEntry(mutation == "unknown-algorithm" ? "unknown" : "SHA256", [.. checksum]);
+        if (mutation == "duplicate-checksum")
+            debug.AddPdbChecksumEntry("SHA256", [.. checksum]);
+        var assembly = SyntheticNuGetPackage.CreateManagedAssembly("SmartPipe.Core", new Version(2, 2, 0), debugDirectory: debug);
+        const string dllPath = "lib/net10.0/SmartPipe.Core.dll";
+        using var package = SyntheticNuGetPackage.Create(version: "2.2.0", entries: [(dllPath, assembly)]);
+        var metadata = WithFiles(Metadata() with { PackagePath = package.Path },
+            dllPath, "lib/net10.0/SmartPipe.Core.xml", "SmartPipe.Core.nuspec", "README.md", "icon.png", "_rels/.rels", "[Content_Types].xml");
+
+        var pdbId = mutation switch
+        {
+            "guid" => new BlobContentId(Guid.NewGuid(), id.Stamp),
+            "stamp" => new BlobContentId(id.Guid, id.Stamp + 1),
+            _ => id,
+        };
+        using var symbols = SyntheticNuGetPackage.Create(version: "2.2.0",
+            nuspec: Nuspec("SmartPipe.Core", "2.2.0", metadata.RepositoryCommit),
+            entries: [("lib/net10.0/SmartPipe.Core.pdb", CreatePortablePdb(pdbId))]);
+
+        var errors = await new PackageContentValidator().ValidateAsync(
+            Node(), "2.2.0", metadata, symbols.Path, PackageGraphMode.Release, TestContext.Current.CancellationToken);
+
+        if (expectedCode is null)
+            Assert.Empty(errors);
+        else
+            Assert.Equal(expectedCode, Assert.Single(errors).Code);
+    }
+
+    private const string ValidSourceLink = """{"documents":{"/_/*":"https://raw.githubusercontent.com/MrFr3di/SmartPipe-Core/0000000000000000000000000000000000000000/*"}}""";
+
+    private static byte[] CreatePortablePdb(BlobContentId id, string? sourceLink = ValidSourceLink)
+    {
+        var module = new MetadataBuilder();
+        var handle = module.AddModule(0, module.GetOrAddString("SmartPipe.Core.dll"), default, default, default);
         var metadata = new MetadataBuilder();
-        var pdb = new PortablePdbBuilder(metadata, metadata.GetRowCounts(), default, BlobContentId.GetTimeBasedProvider());
+        if (sourceLink is not null)
+        {
+            var kind = metadata.GetOrAddGuid(new Guid("CC110556-A091-4D38-9FEC-25AB9A351A6A"));
+            metadata.AddCustomDebugInformation(handle, kind, metadata.GetOrAddBlob(Encoding.UTF8.GetBytes(sourceLink)));
+        }
+        var pdb = new PortablePdbBuilder(metadata, module.GetRowCounts(), default, _ => id);
         var blob = new BlobBuilder();
         pdb.Serialize(blob);
         return blob.ToArray();
