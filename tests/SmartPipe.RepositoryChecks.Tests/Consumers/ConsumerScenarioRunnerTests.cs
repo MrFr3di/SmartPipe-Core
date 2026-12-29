@@ -713,7 +713,7 @@ public sealed class ConsumerScenarioRunnerTests
     {
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
         using var fixture = new RepositoryTestDirectory();
-        var workspace = Path.Combine(fixture.Path, path, scenario, "run");
+        var workspace = Path.GetFullPath(Path.Combine(path, scenario, "run"), fixture.Path);
         var source = Path.Combine(workspace, "source");
         Directory.CreateDirectory(source);
 
