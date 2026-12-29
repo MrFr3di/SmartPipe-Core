@@ -14,6 +14,24 @@ public sealed class RepositoryDependencyAlignmentTests
         "OpenTelemetry.Extensions.Hosting",
     ];
 
+    [Theory]
+    [InlineData("docs/opentelemetry.md")]
+    [InlineData("src/SmartPipe.Extensions.OpenTelemetry/README.md")]
+    public void OpenTelemetryInstallationExamples_UseTheValidatedSdkFamily(string path)
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
+        var central = XDocument.Load(Path.Combine(root, "Directory.Packages.props"));
+        var commands = File.ReadAllLines(Path.Combine(root, path));
+        foreach (var package in new[] { "OpenTelemetry.Extensions.Hosting", "OpenTelemetry.Exporter.OpenTelemetryProtocol" })
+        {
+            var version = central.Descendants("PackageVersion")
+                .Single(item => (string?)item.Attribute("Include") == package)
+                .Attribute("Version")!.Value;
+            var command = Assert.Single(commands, line => line.StartsWith($"dotnet package add {package} ", StringComparison.Ordinal));
+            Assert.Equal($"dotnet package add {package} --version {version}", command);
+        }
+    }
+
     [Fact]
     public void OpenTelemetryFamily_UsesOneCentralVersionAcrossAllCurrentLocks()
     {

@@ -19,11 +19,15 @@ signals are collected and exported.
 
 ## Usage
 
-The sample assumes the application installs its own OpenTelemetry packages:
+This example uses the OpenTelemetry 1.20.0 SDK and OTLP exporter.
+Install them in the application and keep their versions aligned with
+the adapter's `OpenTelemetry.Api.ProviderBuilderExtensions` dependency.
+Review [attribute limits in OpenTelemetry 1.20](https://github.com/open-telemetry/opentelemetry-dotnet/blob/core-1.20.0/RELEASENOTES.md#1200)
+if the application configures custom limits.
 
 ```text
-dotnet package add OpenTelemetry.Extensions.Hosting --version 1.17.0
-dotnet package add OpenTelemetry.Exporter.OpenTelemetryProtocol --version 1.17.0
+dotnet package add OpenTelemetry.Extensions.Hosting --version 1.20.0
+dotnet package add OpenTelemetry.Exporter.OpenTelemetryProtocol --version 1.20.0
 ```
 
 ```csharp
