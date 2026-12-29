@@ -4,8 +4,10 @@ import argparse
 from collections import Counter
 import json
 from pathlib import Path
+import posixpath
 import re
 import sys
+from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -139,6 +141,33 @@ Compile generated code and check the complete application on its target platform
 """
 
 
+def site_links(output, source, text):
+    """Resolve inline links from a guide's directory before collecting it at the site root."""
+    root = output.resolve()
+
+    def rewrite(match):
+        link = match["link"]
+        if link is None:  # Code fence or inline sample
+            return match[0]
+        url = urlsplit(link)
+        if url.scheme or url.netloc:
+            return match[0]
+        path = posixpath.join(posixpath.dirname(source), url.path) if url.path else source
+        path = posixpath.normpath(path)
+        if path.endswith(".md"):
+            path = path[:-3] + ".html"
+        target = (root / path).resolve()
+        require(target.is_relative_to(root) and target.is_file(), f"Missing site resource {link} in {source}.")
+        if url.fragment and path.endswith(".html"):
+            require(f'id="{url.fragment}"' in read(target), f"Missing site anchor {link} in {source}.")
+        return "](" + url._replace(path=path).geturl() + ")"
+
+    return re.sub(
+        r"^ {0,3}(?P<fence>`{3,}|~{3,}).*?^ {0,3}(?P=fence)[ \t]*$"
+        r"|(?P<ticks>`+).*?(?P=ticks)|\]\((?P<link>[^\s)]+)\)",
+        rewrite, text, flags=re.MULTILINE | re.DOTALL)
+
+
 def generate(write, site):
     catalog = json.loads(read(DOCS / "reference/packages.json"))
     all_scenarios = json.loads(read(ROOT / "eng/consumer-scenarios.json"))["scenarios"]
@@ -168,15 +197,15 @@ def generate(write, site):
         output = DOCS / "_site"
         for path in ["reference/packages.json", "reference/packages.schema.json", *(p for p in files if p != "llms.txt")]:
             require(read(output / path) == read(DOCS / path), f"Missing or stale DocFX resource {path}.")
-        index = files["llms.txt"].replace(".md)", ".html)") + """
+        index = site_links(output, "llms.txt", files["llms.txt"]) + """
 ## Offline reference
 
 - [Public signatures by package](reference/api-index.json)
 - [Collected application guides](llms-full.txt)
 """
-        for link in re.findall(r"\]\(([^)]+\.html)\)", index):
-            require((output / link).is_file(), f"Missing DocFX page {link}.")
-        full = index + "".join(f"\n---\n\nSource: docs/{path}\n\n{read(DOCS / path).strip()}\n" for path in GUIDES)
+        full = index + "".join(
+            f"\n---\n\nSource: docs/{path}\n\n{site_links(output, path, read(DOCS / path).strip())}\n"
+            for path in GUIDES)
         for path, text in [("reference/api-index.json", encode({**header, "packages": manifest})),
                            ("llms-full.txt", full), ("llms.txt", index)]:
             (output / path).write_text(text, encoding="utf-8", newline="\n")

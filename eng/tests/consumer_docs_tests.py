@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -10,6 +11,32 @@ import generate_consumer_docs as docs
 
 
 class ConsumerDocumentationTests(unittest.TestCase):
+    def test_offline_guide_rebases_pages_fragments_and_resources_from_its_original_directory(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "recipes").mkdir()
+            (root / "recipes/start.html").write_text('<h2 id="here">Start</h2>', encoding="utf-8")
+            (root / "recipes/other.html").write_text('<h2 id="test">Test</h2>', encoding="utf-8")
+            (root / "data.json").write_text('[]', encoding="utf-8")
+            source = "[See](other.md?view=1#test) [Jump](#here) [Data](../data.json)"
+            expected = "[See](recipes/other.html?view=1#test) [Jump](recipes/start.html#here) [Data](data.json)"
+            self.assertEqual(expected, docs.site_links(root, "recipes/start.md", source))
+
+    def test_offline_guide_leaves_external_links_and_code_samples_intact(self):
+        source = ("[GitHub](https://github.com/org/project/README.md) `[Example](none.md)`\n"
+                  "```md\n[Example](none.md)\n```\n~~~markdown\n[Example](none.md)\n~~~")
+        self.assertEqual(source, docs.site_links(Path("."), "recipes/start.md", source))
+
+    def test_offline_guide_rejects_missing_page_fragment_and_outside_resource(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory) / "site"
+            root.mkdir()
+            (root / "guide.html").write_text("<h1>Start</h1>", encoding="utf-8")
+            (root.parent / "private.json").write_text("[]", encoding="utf-8")
+            for link in ("missing.md", "#missing", "../private.json"):
+                with self.subTest(link=link), self.assertRaisesRegex(ValueError, "guide.md"):
+                    docs.site_links(root, "guide.md", f"[Broken]({link})")
+
     def test_removed_apis_and_directives_are_omitted(self):
         signatures = docs.active_api("#nullable enable\nOld\nKept\n", "#nullable enable\n*REMOVED*Old\nNew\n")
         self.assertEqual(["Kept", "New"], signatures)
