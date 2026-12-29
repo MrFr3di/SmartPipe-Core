@@ -25,15 +25,17 @@ public static class PipelineStream
         return ownership switch
         {
             StreamOwnership.Owned => openStream,
-            StreamOwnership.Borrowed => async token =>
-            {
-                token.ThrowIfCancellationRequested();
-                var stream = await openStream(token).ConfigureAwait(false)
-                    ?? throw new InvalidOperationException("The borrowed stream factory returned null.");
-                return new BorrowedStream(stream);
-            },
+            StreamOwnership.Borrowed => OpenBorrowedAsync,
             _ => throw new ArgumentOutOfRangeException(nameof(ownership))
         };
+
+        async ValueTask<Stream> OpenBorrowedAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            var stream = await openStream(token).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("The borrowed stream factory returned null.");
+            return new BorrowedStream(stream);
+        }
     }
 
     /// <summary>Writes a temporary file beside the destination and replaces it after successful completion.</summary>
