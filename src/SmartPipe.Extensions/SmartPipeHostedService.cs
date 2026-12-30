@@ -113,7 +113,9 @@ public class SmartPipeHostedService<TInput, TOutput> : BackgroundService
         {
             // Cancel pending activation first. A factory may need that signal to return.
             // Waiting only for base.StopAsync would deadlock a run that needs draining.
-            pendingStop = base.StopAsync(skipDrain ? CancellationToken.None : ct);
+            // An expired host token still signals shutdown, but must not wait
+            // indefinitely for a factory that has not returned its run yet.
+            pendingStop = base.StopAsync(ct);
             await Task.WhenAny(_activation.Task, execution, pendingStop).ConfigureAwait(false);
         }
 
@@ -129,8 +131,9 @@ public class SmartPipeHostedService<TInput, TOutput> : BackgroundService
             await CollectStopExceptionAsync(errors, () => DrainPipelineAsync(run, ct)).ConfigureAwait(false);
         }
 
-        await CollectStopExceptionAsync(errors, () => pendingStop ?? base.StopAsync(
-            ct.IsCancellationRequested ? CancellationToken.None : ct)).ConfigureAwait(false);
+        // The deadline can also expire during drain. Disposal below may be
+        // required for the execution task to finish.
+        await CollectStopExceptionAsync(errors, () => pendingStop ?? base.StopAsync(ct)).ConfigureAwait(false);
         CollectExecuteTaskExceptions(errors);
         if (run is not null)
             await CollectStopExceptionAsync(errors, () => run.DisposeAsync().AsTask()).ConfigureAwait(false);
