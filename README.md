@@ -4,10 +4,12 @@
 [![CI on main](https://github.com/MrFr3di/SmartPipe-Core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MrFr3di/SmartPipe-Core/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/MrFr3di/SmartPipe-Core/blob/main/LICENSE)
 
-**Typed streaming pipelines for .NET 10.** Read a CSV file, validate each row
-and write to PostgreSQL without loading the whole file into memory. SmartPipe
-runs inside your app, with bounded queues for backpressure and per-stage
-retries and timeouts.
+**Typed, in-process streaming pipelines for .NET 10.**
+
+SmartPipe lets you connect an asynchronous source to a chain of typed
+transformations. Process items as they arrive, then read the results with
+`await foreach` or send them to a sink. Control concurrency and backpressure
+across the pipeline, and configure retries and timeouts for each stage.
 
 [Quick start](#quick-start) · [Packages](#package-ecosystem) · [Documentation](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/index.md) · [Upgrading](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/README.md)
 
@@ -60,9 +62,8 @@ with fresh components for each run.
 
 ## Package ecosystem
 
-The example uses only `SmartPipe.Core`. For the CSV import above, add
-`SmartPipe.Extensions.Csv` and `SmartPipe.Extensions.PostgreSql`.
-Keep all SmartPipe packages on the same version.
+The quick start uses only `SmartPipe.Core`. Add the integrations your
+application needs and keep all SmartPipe packages on the same version.
 
 | Task | Packages and guides |
 | --- | --- |
