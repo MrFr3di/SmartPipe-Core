@@ -1,6 +1,12 @@
 using BenchmarkDotNet.Running;
 using SmartPipe.Benchmarks;
 
+if (args is ["--runtime-output-profile", var outputProfilePath])
+{
+    await RuntimeOutputProfile.WriteAsync(outputProfilePath);
+    return;
+}
+
 if (args is ["--runtime-sink-profile", var sinkProfilePath])
 {
     await RuntimeSinkProfile.WriteAsync(sinkProfilePath);

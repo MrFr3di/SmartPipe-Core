@@ -195,6 +195,67 @@ in this workload. Allocation stayed within 0.01 byte per write after warmup.
 The measurements exclude ready writes, application-provided writers and
 end-to-end processing time.
 
+## Bounded output under pressure
+
+The cancellation guard has a measurable cost when writers repeatedly block.
+With four workers, capacity one and a synchronous handler, throughput fell
+in all ten pairs. The median paired difference was −8.3%. Source-to-handler
+p99 rose in nine pairs. Increasing capacity let the producer run further ahead
+and could substantially increase queueing time. Size the queues against both
+throughput and the application's delivery deadline.
+
+[RC6](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/52483606713)
+(`544ecfc`) and [RC7](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/52596774914)
+(`b91282a`) used the same [profile](RuntimeOutputProfile.cs) compiled against
+each run's Core and Transforms packages. Each launch used the CPU, SDK,
+runtime and GC settings above with affinity to CPUs 0 and 1. Ten pairs
+alternated which build ran first. Within a process the case order rotated
+over two warmups and five measured rounds.
+
+Each round ran two passes of 16,384 integers from a sequence factory through
+a single `Select` and a sequential `ForEachAsync` handler. Both queues used
+the listed capacity and Wait mode. A single worker bypassed the input queue.
+A yield interval of 8 suspended the reader every eighth result. Zero kept
+the handler synchronous. Every pass checked for missing, failed, dropped
+and duplicate results.
+
+The first pass measured elapsed time through cleanup and process-wide
+managed allocations. The second timed each item from source yield and map
+entry to handler entry using the nearest rank for each percentile. The
+[process medians](results/streaming-2.4.0/output-pairs.csv) include source
+p50, p95, p99, p99.9 and map p99. The table shows medians across launches.
+The throughput ratio is the median of RC7 divided by RC6 **within each pair**.
+A ratio below one means RC7 processed fewer items per second.
+
+| Workers | Capacity | Yield every | RC6 items/s | RC7 items/s | Ratio | RC6 B/item | RC7 B/item | RC6 source p99 µs | RC7 source p99 µs |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 0 | 516,134 | 506,630 | 0.982 | 501.6 | 528.0 | 4.4 | 4.7 |
+| 1 | 1 | 8 | 517,866 | 491,965 | 0.955 | 515.1 | 523.4 | 4.6 | 4.8 |
+| 1 | 64 | 0 | 660,289 | 686,799 | 1.074 | 402.6 | 401.6 | 14.8 | 12.0 |
+| 1 | 1024 | 0 | 596,059 | 591,950 | 0.966 | 421.5 | 422.0 | 847.9 | 708.4 |
+| 4 | 1 | 0 | 364,836 | 335,936 | 0.917 | 862.5 | 908.5 | 15.5 | 21.1 |
+| 4 | 1 | 8 | 356,566 | 337,857 | 0.956 | 899.7 | 951.0 | 18.7 | 21.1 |
+| 4 | 64 | 0 | 896,792 | 862,937 | 0.957 | 400.5 | 405.6 | 145.5 | 149.3 |
+| 4 | 1024 | 0 | 975,739 | 963,710 | 1.003 | 373.5 | 373.8 | 1,861.5 | 1,910.1 |
+| 16 | 1 | 0 | 228,563 | 231,384 | 0.999 | 1,304.0 | 1,323.2 | 33.7 | 34.3 |
+| 16 | 1 | 8 | 240,158 | 239,262 | 0.989 | 1,270.8 | 1,323.0 | 34.2 | 37.2 |
+| 16 | 64 | 0 | 827,523 | 793,010 | 0.961 | 434.2 | 453.4 | 135.4 | 129.6 |
+| 16 | 1024 | 0 | 979,780 | 937,648 | 0.980 | 378.3 | 380.1 | 1,920.5 | 1,891.4 |
+
+For four workers and capacity one, the middle half of the synchronous
+throughput ratios ranged from 0.907 to 0.953. At capacity 1,024 that range
+was 0.983 to 1.043. These measurements cover a cheap map with a single
+reader on two CPUs. They do not predict I/O latency or the cost of
+application-supplied channel writers.
+
+A separate eight-round experiment rotated four local builds. At four workers,
+capacity one and a synchronous handler, replacing the producer's blocked write
+with a `WaitToWriteAsync` loop yielded 0.836 of control throughput. Removing
+the initial `TryWrite` from private sends yielded 0.933. Combining both yielded
+0.813. Skipping the fast path helped at 16 workers with capacity one but
+also reduced throughput at four workers with capacity 64. We kept the RC7
+guard and the existing queue defaults.
+
 ## Integrated run
 
 The packaged `postgresql-system-validation` consumer ran for five minutes
@@ -237,4 +298,5 @@ dotnet "$bench" --filter '*EnvelopeAllocationBenchmarks.AppendLineage*' '*Source
   '*RuntimePipelineBenchmarks.OutputPolicy_EmitAll_WithReader*' --inProcess --job short \
   --warmupCount 3 --iterationCount 7 --iterationTime 190 --exporters json
 dotnet "$bench" --runtime-sink-profile artifacts/sink-profile.json
+dotnet "$bench" --runtime-output-profile artifacts/output-profile.csv
 ```
