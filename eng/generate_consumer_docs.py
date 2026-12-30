@@ -35,7 +35,7 @@ GUIDES = (
     "getting-started.md", "recipes/compiled-examples.md", "reference/api-overview.md", "recipes/bounded-output.md",
     "recipes/native-streams.md", "recipes/testing-pipelines.md", "recipes/graceful-shutdown.md",
     "recipes/retry-timeout-deadletter.md", "runtime-contracts.md", "aot-compatibility.md",
-    "postgresql.md", "transforms.md", "channels.md",
+    "postgresql.md", "transforms.md", "channels.md", "recipes/troubleshooting.md",
 )
 
 
@@ -125,6 +125,8 @@ def overview(prefix, previous):
 - [Output, backpressure and preflight warnings](recipes/bounded-output.md)
 - [Import streams, cancellation and ownership](recipes/native-streams.md)
 - [Test a pipeline](recipes/testing-pipelines.md)
+- [Troubleshoot a pipeline](recipes/troubleshooting.md)
+- [Compare versions and migration paths](reference/compatibility/README.md)
 - [Native AOT and trimming by package](aot-compatibility.md)
 
 ## Machine-readable reference
@@ -168,6 +170,28 @@ def site_links(output, source, text):
         rewrite, text, flags=re.MULTILINE | re.DOTALL)
 
 
+def verify_navigation(output, required):
+    """Check the rendered DocFX menu and the pages available to public search."""
+    def topics(node):
+        if href := node.get("topicHref"):
+            url = urlsplit(href)
+            if not url.scheme and not url.netloc and url.path:
+                yield posixpath.normpath(url.path)
+        for item in node.get("items", []):
+            yield from topics(item)
+
+    pages = Counter(topics(json.loads(read(output / "toc.json"))))
+    for path, count in pages.items():
+        require(count == 1, f"DocFX menu has duplicate topic {path}.")
+        require((output / path).is_file(), f"Broken DocFX menu target {path}.")
+    for source in required:
+        page = Path(source).with_suffix(".html").as_posix()
+        require(page in pages, f"DocFX menu is missing {page}.")
+    for folder in ("maintainers", "superpowers"):
+        internal = next((output / folder).rglob("*.html"), None)
+        require(internal is None, f"Internal page in public site: {internal}.")
+
+
 def generate(write, site):
     catalog = json.loads(read(DOCS / "reference/packages.json"))
     all_scenarios = json.loads(read(ROOT / "eng/consumer-scenarios.json"))["scenarios"]
@@ -195,6 +219,7 @@ def generate(write, site):
                     f"Stale {path}. Run python3 eng/generate_consumer_docs.py --write.")
     if site:
         output = DOCS / "_site"
+        verify_navigation(output, ("index.md", "reference/compatibility/README.md", *GUIDES))
         for path in ["reference/packages.json", "reference/packages.schema.json", *(p for p in files if p != "llms.txt")]:
             require(read(output / path) == read(DOCS / path), f"Missing or stale DocFX resource {path}.")
         index = site_links(output, "llms.txt", files["llms.txt"]) + """

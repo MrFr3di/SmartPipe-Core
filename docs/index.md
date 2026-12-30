@@ -1,88 +1,54 @@
 # SmartPipe documentation
 
-SmartPipe documentation is organized by task and audience. Start with the
-smallest layer that answers the question; implementation plans and release
-evidence are maintainer material, not product guidance.
+Build typed streaming pipelines in a .NET 10 application. Start with the guide
+that matches the packages installed in your project.
+
+| Version | Start here | Upgrading |
+| --- | --- | --- |
+| **2.3.1 · stable** | [Run a Core pipeline](getting-started.md#delegate-pipeline) · [Release notes](releases/2.3.1.md) | [From 2.3.0](migration/2.3.1-integration-packages.md) |
+| **2.4.0 · development** | [Run the compiled examples](recipes/compiled-examples.md) · [What's new](releases/2.4.0.md) | [From 2.3.1](migration/2.4.0-integration-packages.md) |
 
 ## New to SmartPipe
 
-- [Getting started](getting-started.md) — install Core, build a pipeline, and
-  choose integration packages.
-- [Runtime contracts](runtime-contracts.md) — lifecycle, ownership,
-  backpressure, failure precedence, observers, and output semantics.
-- [Architecture](architecture.md) — stable runtime and package architecture.
-- [Package reference](reference/packages.md) — graph-backed catalog of all
-  active packages, lifecycle, publish order, AOT contract, and direct SmartPipe
-  dependencies.
+1. [Install Core and run a console application](getting-started.md). The example doubles three numbers and reads the results as they arrive.
+2. [Choose a package](getting-started.md#choose-the-integration-package) for your data source, transformation or destination.
+3. [Decide who reads the output](recipes/bounded-output.md). A full queue can hold up completion even when a sink has already written an item.
 
 ## How-to guides
 
-- [Native app streams and cancellation](recipes/native-streams.md)
-- [Bounded output](recipes/bounded-output.md)
-- [Graceful shutdown](recipes/graceful-shutdown.md)
-- [Retry, timeout, and dead-letter handling](recipes/retry-timeout-deadletter.md)
-- [Testing pipelines](recipes/testing-pipelines.md)
+| Task | Guide | Related contract |
+| --- | --- | --- |
+| Filter values and group them into batches | [Transforms](transforms.md) | [Batch example](recipes/compiled-examples.md#try-a-bounded-transformation) |
+| Read a picker stream or replace a local file | [Native applications](recipes/native-streams.md) | [AOT and trimming](aot-compatibility.md) |
+| Retry a stage or retain failed records | [Retry and dead letters](recipes/retry-timeout-deadletter.md) | [Resilience](resilience.md) |
+| Finish work when the host stops | [Graceful shutdown](recipes/graceful-shutdown.md) | [Run lifecycle](runtime-contracts.md) |
+| Reproduce a fault or a blocked write | [Testing pipelines](recipes/testing-pipelines.md) | [Troubleshooting](recipes/troubleshooting.md) |
 
 ## Integrations
 
-- [Dependency injection](dependency-injection.md)
-- [Hosting](hosting.md)
-- [Health checks](health-checks.md)
-- [OpenTelemetry](opentelemetry.md)
-- [PostgreSQL](postgresql.md)
-- [Channels](channels.md)
-- [Transforms](transforms.md)
-- [Data annotations](data-annotations.md)
-- [Logging](logging.md)
-
-Package-specific READMEs under `src/` remain the NuGet-facing entry point for
-each package.
+- **Data** · [Channels](channels.md), [PostgreSQL](postgresql.md), [CSV, JSON, HTTP, Dapper and EF Core](getting-started.md#data-sources-and-destinations)
+- **Application services** · [Dependency injection](dependency-injection.md), [Hosting](hosting.md), [Health checks](health-checks.md), [Data annotations](data-annotations.md)
+- **Diagnostics** · [Logging](logging.md), [Observers](observers.md), [Metrics and traces](observability.md), [OpenTelemetry](opentelemetry.md)
 
 ## Reference
 
-- [Configuration](configuration.md)
-- [API overview](reference/api-overview.md)
-- [AOT and trimming](aot-compatibility.md)
-- [Observability](observability.md)
-- [Observers](observers.md)
-- [Resilience](resilience.md)
-- [Package ownership](package-ownership.md)
-- [Package reference](reference/packages.md)
+- [Configuration](configuration.md) covers runtime settings. [Runtime contracts](runtime-contracts.md) explains ownership, backpressure and failure precedence.
+- [Architecture](architecture.md) and [pipeline definitions](architecture/pipeline-definition-model.md) explain how a definition becomes a running pipeline.
+- [Package reference](reference/packages.md) lists dependencies and AOT contracts. Use [package ownership](package-ownership.md) to trace a forwarded type.
+- [API lookup](reference/api-overview.md) explains how to verify signatures for an installed version. For coding agents, use the [package catalog](reference/packages.json), [examples](reference/recipes.json) and [warning codes](reference/diagnostics.json).
 
 ## Upgrading
 
-- [SmartPipe 2.4.0 development notes](releases/2.4.0.md)
-- [2.3.1 → 2.4.0 migration](migration/2.4.0-integration-packages.md)
-- [2.3.1 → 2.4.0 compatibility](reference/compatibility/2.3.1-to-2.4.0.md)
-- [SmartPipe 2.3.1 release notes](releases/2.3.1.md)
-- [2.3.0 → 2.3.1 migration](migration/2.3.1-integration-packages.md)
-- [2.3.0 → 2.3.1 compatibility](reference/compatibility/2.3.0-to-2.3.1.md)
-- [SmartPipe 2.3.0 release notes](releases/2.3.0.md)
-- [2.2.1 → 2.3.0 migration](migration/2.3.0-integration-packages.md)
-- [2.2.1 → 2.3.0 compatibility](reference/compatibility/2.2.1-to-2.3.0.md)
-- [SmartPipe 2.2.1 servicing notes](releases/2.2.1.md)
-- [2.2.0 → 2.2.1 servicing migration](migration/2.2.1-integration-packages.md)
-- [2.2.0 → 2.2.1 compatibility](reference/compatibility/2.2.0-to-2.2.1.md)
-- [SmartPipe 2.2.0 release notes](releases/2.2.0.md)
-- [2.1.2 → 2.2.0 integration migration](migration/2.2.0-integration-packages.md)
-- [2.1.2 → 2.2.0 compatibility matrix](reference/compatibility/2.1.2-to-2.2.0.md)
-- [Core definition model migration](migration/2.2.0-core-definition-model.md)
+The [version table](reference/compatibility/README.md) pairs each release with
+its migration steps and compatibility matrix. For applications still using the
+original facade, start with the [2.1.2 → 2.2.0 package split](reference/compatibility/2.1.2-to-2.2.0.md).
 
 ## Contributing
 
-- [Contribution policy](../CONTRIBUTING.md)
-- [Technical validation reference](contributing.md)
-- [Package authoring](contributing/package-authoring.md)
-- [Security reporting](../SECURITY.md)
-- [Support policy](../SUPPORT.md)
-- [Versioning and compatibility](../VERSIONING.md)
+- [Contribution policy](../CONTRIBUTING.md) · [Local validation](contributing.md) · [Package authoring](contributing/package-authoring.md)
+- [Support](../SUPPORT.md) · [Report a vulnerability](../SECURITY.md) · [Version policy](../VERSIONING.md)
 
 ## Maintainer and release material
 
-- [Maintainer documentation](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/README.md)
-- [SmartPipe 2.2 maintainer index](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.2.0/README.md)
-- [Architecture decision records](adr/README.md)
-
-Plans, exact-head evidence, readiness records, and release governance live under
-`maintainers/` so they remain available without competing with product/reference
-documentation.
+See the [architecture decisions](adr/README.md) and [maintainer index](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/README.md)
+for release evidence and historical records, including the [2.2 archive](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.2.0/README.md).

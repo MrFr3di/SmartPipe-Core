@@ -11,6 +11,36 @@ import generate_consumer_docs as docs
 
 
 class ConsumerDocumentationTests(unittest.TestCase):
+    def test_navigation_includes_each_guide_once_across_nested_sections(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "start.html").touch()
+            guide = {"topicHref": "start.html"}
+            items = [{"items": [guide]}, {"topicHref": "https://example.org/help"}]
+            toc = root / "toc.json"
+            toc.write_text(json.dumps({"items": items}), encoding="utf-8")
+            docs.verify_navigation(root, ["start.md"])
+            with self.assertRaisesRegex(ValueError, "missing.*other.html"):
+                docs.verify_navigation(root, ["other.md"])
+            toc.write_text(json.dumps({"items": [guide, *items]}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate.*start.html"):
+                docs.verify_navigation(root, ["start.md"])
+
+    def test_navigation_rejects_broken_topics_and_internal_pages_outside_the_menu(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "toc.json").write_text('{"items":[{"topicHref":"start.html"}]}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "start.html"):
+                docs.verify_navigation(root, [])
+            (root / "start.html").touch()
+            for name in ("maintainers", "superpowers"):
+                page = root / name / "archive" / "notes.html"
+                page.parent.mkdir(parents=True)
+                page.touch()
+                with self.assertRaisesRegex(ValueError, name):
+                    docs.verify_navigation(root, [])
+                page.unlink()
+
     def test_offline_guide_rebases_pages_fragments_and_resources_from_its_original_directory(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

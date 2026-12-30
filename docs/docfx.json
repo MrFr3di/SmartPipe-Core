@@ -47,7 +47,9 @@
         "exclude": [
           "api/**",
           "_site/**",
-          "maintainers/**"
+          "README.md",
+          "maintainers/**",
+          "superpowers/**"
         ]
       },
       {

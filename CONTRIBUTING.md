@@ -515,6 +515,13 @@ root policy documents, `docs/**/*.md`, and `src/**/README.md` for links, while
 `verify-docs` checks package/document identity against the canonical package
 graph.
 
+Add application guides to `docs/toc.yml` and link them from the relevant
+task on the [documentation home](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/index.md).
+Keep release evidence under `docs/maintainers/`, outside the public search
+index. To include a guide in the offline reference, add its path to
+`GUIDES` in `eng/generate_consumer_docs.py`. Regenerate tracked indexes
+with `python3 eng/generate_consumer_docs.py --write`.
+
 Run the semantic documentation gate after documentation/package changes:
 
 ```bash
@@ -528,7 +535,10 @@ Build the generated documentation site after public API or documentation changes
 dotnet restore SmartPipe.Core.slnx --locked-mode -p:DisableImplicitLibraryPacksFolder=true
 dotnet build SmartPipe.Core.slnx -c Release --no-restore --warnaserror
 dotnet tool restore
+python3 eng/tests/consumer_docs_tests.py
+python3 eng/generate_consumer_docs.py --check
 dotnet tool run docfx -- docs/docfx.json --warningsAsErrors
+python3 eng/generate_consumer_docs.py --site
 ```
 
 The DocFX tool is repository-local and version-pinned in

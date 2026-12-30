@@ -19,6 +19,11 @@ exactly-once delivery system. The runtime stays in-process and leaves durable
 storage, replay after process loss, distributed coordination, and application
 idempotency to the caller.
 
+**[Run the stable example](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/getting-started.md#delegate-pipeline)** ·
+[Choose a package](#package-ecosystem) · [Common tasks](#common-tasks) ·
+[Troubleshooting](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/troubleshooting.md) ·
+[Upgrade guides](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/README.md) · [Documentation](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/index.md)
+
 ## Highlights
 
 - **Typed runtime model.** Sources produce `ProcessingEnvelope<T>`, transforms
@@ -49,7 +54,11 @@ idempotency to the caller.
 
 ## Install
 
-For the runtime only:
+The commands below install the latest stable versions. The [first pipeline](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/getting-started.md)
+runs on 2.3.1. Examples marked **2.4.0 development** need matching builds of all
+referenced SmartPipe packages.
+
+Install the runtime with the .NET 10 SDK.
 
 ```bash
 dotnet package add SmartPipe.Core
@@ -197,29 +206,16 @@ deterministic order and stopped in reverse order.
 
 ## Common tasks
 
-| Goal | Package / API |
+| I want to… | Start here |
 | --- | --- |
-| Run an in-process typed pipeline | `SmartPipe.Core`, `PipelineBuilder`, `PipelineDefinitionBuilder` |
-| Check reader, channel and observer policies before opening a source | `PipelineDefinition.GetFlowWarnings` |
-| Bound a batch by count, size or duration | `SmartPipe.Extensions.Transforms`, `BatchAsync`, `BatchBySizeAsync` |
-| Import or export a forward-only stream | `FromCsvStream`, `FromJsonStream`, `ToCsvStream`, `ToNdjsonStream` |
-| Replay persisted NDJSON with generated metadata | `SmartPipe.Extensions.Json`, `FromJsonDeadLetterStream` |
-| Reuse a definition across runs | Per-run `PipelineComponent.RuntimeOwned` / `ScopeOwned` descriptors |
-| Register typed pipelines in DI | `SmartPipe.Extensions.DependencyInjection` |
-| Run pipelines under Generic Host | `SmartPipe.Extensions.Hosting` |
-| Add liveness/readiness | `SmartPipe.Extensions.HealthChecks` |
-| Export Core metrics/traces | `SmartPipe.Extensions.OpenTelemetry` + application-owned exporter |
-| Read/write JSON | `SmartPipe.Extensions.Json` |
-| Read/write strict bounded CSV | `SmartPipe.Extensions.Csv` |
-| Execute explicit SQL with Dapper | `SmartPipe.Extensions.Dapper` |
-| Stream EF Core queries | `SmartPipe.Extensions.EntityFrameworkCore` |
-| Map objects with Mapster | `SmartPipe.Extensions.Mapster` |
-| Use streaming HTTP transport | `SmartPipe.Extensions.Http` |
-| Add source-generated HTTP JSON codecs | `SmartPipe.Extensions.Http.Json` |
-| Decorate transforms with Polly | `SmartPipe.Extensions.Polly` |
-| Use PostgreSQL binary COPY or LISTEN/NOTIFY | `SmartPipe.Extensions.PostgreSql` |
-| Test pipeline components without a test framework dependency | `SmartPipe.Testing` |
-| Keep the broad 2.x compatibility surface | `SmartPipe.Extensions` |
+| Compose stages and reuse a pipeline | [Definitions and activation](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/architecture/pipeline-definition-model.md) |
+| Filter values and group them into batches | [Transforms](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/transforms.md) · [Compiled example](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/compiled-examples.md) |
+| Read a stream or safely replace a local file | [Native app streams](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/native-streams.md) |
+| Consume results without blocking completion | [Bounded output](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/bounded-output.md) |
+| Recover from a failed stage | [Retry, timeout and dead letters](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/retry-timeout-deadletter.md) |
+| Start and stop a background pipeline | [Hosting](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/hosting.md) · [Graceful shutdown](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/graceful-shutdown.md) |
+| Investigate missing items or slow writes | [Troubleshooting](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/troubleshooting.md) · [Metrics](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/observability.md) |
+| Reproduce cancellation or failure in a test | [Testing pipelines](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/testing-pipelines.md) |
 
 ## How it works
 
@@ -263,6 +259,9 @@ See [Runtime contracts](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs
 ownership, failure-precedence, observer, and channel semantics.
 
 ## Package ecosystem
+
+[Choose by task](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/getting-started.md#choose-the-integration-package) for provider-specific guides,
+or check [direct dependencies](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/packages.md) and [AOT requirements](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/aot-compatibility.md).
 
 | Package | Responsibility | AOT / trimming contract |
 | --- | --- | --- |
@@ -435,24 +434,10 @@ packed-package consumer validation. See [CONTRIBUTING.md](https://github.com/MrF
 
 ## Documentation
 
-Start with the [documentation index](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/index.md).
-
-- [Getting started](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/getting-started.md)
-- [Runtime contracts](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/runtime-contracts.md)
-- [Architecture](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/architecture.md)
-- [Package reference](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/packages.md)
-- [AOT and trimming](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/aot-compatibility.md)
-- [2.4.0 development notes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.4.0.md)
-- [2.3.1 → 2.4.0 migration](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.4.0-integration-packages.md)
-- [2.3.1 release notes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.3.1.md)
-- [2.3.0 → 2.3.1 migration](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.1-integration-packages.md)
-- [2.3.0 release notes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.3.0.md)
-- [2.2.1 → 2.3.0 migration](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.0-integration-packages.md)
-- [Versioning and compatibility](https://github.com/MrFr3di/SmartPipe-Core/blob/main/VERSIONING.md)
-- [Support](https://github.com/MrFr3di/SmartPipe-Core/blob/main/SUPPORT.md)
-- [Contributing](https://github.com/MrFr3di/SmartPipe-Core/blob/main/CONTRIBUTING.md)
-- [Security](https://github.com/MrFr3di/SmartPipe-Core/blob/main/SECURITY.md)
-- [Changelog](https://github.com/MrFr3di/SmartPipe-Core/blob/main/CHANGELOG.md)
+- [Documentation home](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/index.md) · [Getting started](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/getting-started.md) · [API lookup](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/api-overview.md)
+- [Runtime contracts](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/runtime-contracts.md) · [Configuration](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/configuration.md) · [Architecture](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/architecture.md)
+- [Release notes, migrations and compatibility by version](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/README.md) · [Changelog](https://github.com/MrFr3di/SmartPipe-Core/blob/main/CHANGELOG.md)
+- [Versioning](https://github.com/MrFr3di/SmartPipe-Core/blob/main/VERSIONING.md) · [Support](https://github.com/MrFr3di/SmartPipe-Core/blob/main/SUPPORT.md) · [Security](https://github.com/MrFr3di/SmartPipe-Core/blob/main/SECURITY.md)
 
 ## Contributing
 

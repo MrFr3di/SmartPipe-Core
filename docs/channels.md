@@ -21,6 +21,9 @@ a bounded output reader without cancelling remains caller responsibility.
 
 ## Connect an existing reader or writer
 
+The `ChannelPipeline` examples below require
+[2.4.0](releases/2.4.0.md#reusable-transforms-and-batches).
+
 Use `ChannelPipeline` in the `SmartPipe.Extensions` namespace from the
 Channels package. The application owns the endpoints. Close the input
 when production ends, drain the destination while the pipeline runs, then

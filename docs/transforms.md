@@ -13,6 +13,9 @@ observes cancellation before work.
 
 ## Composing a reusable pipeline
 
+The typed delegates and source batching examples below require the
+[2.4.0 development packages](releases/2.4.0.md#reusable-transforms-and-batches).
+
 ```csharp
 using SmartPipe.Core;
 using SmartPipe.Extensions.Transforms;

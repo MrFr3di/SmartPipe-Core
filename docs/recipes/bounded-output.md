@@ -18,6 +18,11 @@ with no output reader, use [the sink-only policy](#sink-only-pipeline).
 
 Use `EmitAll` only when the caller actively consumes `PipelineRun<T>.Outputs`.
 
+For **2.3.1**, start with [reading outputs during a run](#consume-outputs-while-the-run-is-active)
+or [running with a sink only](#sink-only-pipeline). The definition inspection,
+flow warnings and convenience terminal methods in this guide target
+[2.4.0](../releases/2.4.0.md).
+
 ## Inspect a definition before starting
 
 `definition.EffectiveOutputCapacity` includes the automatic channel capacity.
