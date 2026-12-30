@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import sys
+import textwrap
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -2401,11 +2402,17 @@ def verify_archived_release(version: str) -> None:
 
 def verify_quick_start() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    guide = (ROOT / "docs/architecture/pipeline-definition-model.md").read_text(encoding="utf-8")
     consumer = (ROOT / "tests/Consumers/Scenarios/core-direct/Program.cs").read_text(encoding="utf-8")
-    # Keep the consumer's assertions and harness marker out of the public example.
-    expected, marker, _ = consumer.partition("\n// Consumer assertions\n")
-    if not marker or f"```csharp\n{expected}```" not in readme:
-        raise AssertionError("README reusable definition must match the core-direct consumer.")
+    reusable, marker, checks = consumer.partition("\n// Consumer assertions\n")
+    if not marker or f"```csharp\n{reusable}```" not in guide:
+        raise AssertionError("The reusable definition guide must match the core-direct consumer.")
+
+    # Both examples use the same imports. Omit the local function around the README example.
+    imports, _, _ = reusable.partition("\n\n")
+    example = re.search(r"^static async Task RunQuickStartAsync\(\)\n\{\n(.*?)^\}$", checks, re.M | re.S)
+    if not example or f"```csharp\n{imports}\n\n{textwrap.dedent(example[1])}```" not in readme:
+        raise AssertionError("README quick start must match the core-direct consumer.")
 
 
 def main() -> int:

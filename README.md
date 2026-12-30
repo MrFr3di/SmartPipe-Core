@@ -55,6 +55,9 @@ One worker preserves input order.
 > **Read results before awaiting completion.** A full output queue can block the
 > pipeline until the reader makes room.
 
+For repeated runs, [build a reusable definition](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/architecture/pipeline-definition-model.md#typed-definitions)
+with fresh components for each run.
+
 ## Package ecosystem
 
 The example uses only `SmartPipe.Core`. For the CSV import above, add

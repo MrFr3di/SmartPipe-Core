@@ -84,6 +84,63 @@ present. A `StageDeadLetterOptions<T>` retains a caller-owned stream, serializer
 and redactor, so its presence forces single-use. Core never disposes those
 dead-letter resources.
 
+### Build a reusable definition
+
+The [quick start](../../README.md#quick-start) creates one run. Here each
+`StartAsync` call creates a new source and transformer. The definition
+retains their factories, so another run can read the original sequence
+again. With room for one pending result, the reader must keep up or the
+writer will wait.
+
+```csharp
+using SmartPipe.Core;
+
+var key = new PipelineKey("consumer-core-direct");
+var definition = PipelineDefinitionBuilder
+    .From(key, PipelineComponent.RuntimeOwned<IPipelineSource<int>>(CreateSource))
+    .Transform(
+        new PipelineStageKey("double"),
+        PipelineComponent.RuntimeOwned<IPipelineTransformer<int, int>>(CreateTransformer))
+    .WithRuntimeOptions(new PipelineRuntimeOptions { OutputCapacity = 1 })
+    .Build();
+
+using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+await using var run = await definition.StartAsync(deadline.Token);
+var values = new List<int>();
+await foreach (var result in run.ReadResultsAsync())
+{
+    if (!result.IsSuccess)
+        throw new InvalidOperationException($"Unexpected result {result.Kind}");
+
+    values.Add(result.Value);
+}
+
+await run.Completion;
+
+static ValueTask<IPipelineSource<int>> CreateSource(
+    PipelineActivationContext context,
+    CancellationToken cancellationToken) =>
+    ValueTask.FromResult<IPipelineSource<int>>(PipelineSource.FromAsyncEnumerable(Values()));
+
+static ValueTask<IPipelineTransformer<int, int>> CreateTransformer(
+    PipelineActivationContext context,
+    CancellationToken cancellationToken) =>
+    ValueTask.FromResult<IPipelineTransformer<int, int>>(
+        PipelineTransformer.FromFunc<int, int>(
+            static (value, _) => ValueTask.FromResult(value * 2)));
+
+static async IAsyncEnumerable<int> Values()
+{
+    yield return 1;
+    yield return 2;
+    yield return 3;
+    await Task.CompletedTask;
+}
+```
+
+The list contains `2`, `4` and `6`. To process a long stream, handle each
+value in the loop instead of retaining the entire list.
+
 ## Resource-Free Compilation
 
 Compilation repeats the structural validator as an internal trust boundary and
