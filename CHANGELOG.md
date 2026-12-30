@@ -2,6 +2,8 @@
 
 ## [2.4.0] — Development
 
+This .NET 10 update adds streaming, batching and result handling across the existing 20 packages. Keep SmartPipe references aligned, refresh application lock files and check [recovery and cancellation behavior](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.4.0-integration-packages.md) before upgrading. Existing persisted formats are unchanged.
+
 ### Added
 
 - Build reusable definitions from one value, a synchronous sequence or a token-aware async sequence factory. Compose `Where`, `WhereNotNull`, `Select`, `Tap` and their available async variants with keyed stages. Use `ToDelegate` for serialized sink writes.
@@ -20,7 +22,7 @@
 
 - Prevent a cancelled write to a full .NET 10 channel from delivering its item later when capacity returns. This covers pipeline input and output, buffered observers, channel sinks and controlled test sources. Cancellation cannot undo an accepted write.
 - Allow `ChannelMerge.Merge` and `MergeMany` to hand items directly to a `ReadAllAsync` consumer when the output capacity is zero. Each input retains its own order.
-- Prevent the legacy `SmartPipeHostedService` from hanging when shutdown overlaps factory activation. A run returned after the host stops waiting is disposed by the service.
+- Prevent the legacy `SmartPipeHostedService` in the compatibility facade from waiting indefinitely when the host deadline has already expired or expires during drain. The service signals pending activation, disposes late runs without draining them and still awaits disposal of active runs.
 - CSV recovery preserves logical record numbers and column checks across skipped rows, including oversized multiline fields and CR-only boundaries. Invalid value types no longer produce default rows. Reader failures remain terminal. CSV stream sources await asynchronous disposal and stop probing the encoding on cancellation.
 - JSON recovery skips malformed value-type records without fabricating defaults, avoids duplicate warnings and reports the correct batch record index. JSON and dead-letter skip warnings omit file paths and parser exceptions. Both readers honor cancellation requested while skipping the last record even if the input ends without a newline.
 - HTTP JSON readers apply the null policy to raw JSON nulls even for non-nullable value types and custom converters. Cancellation after a read prevents delivery of a buffered item.
@@ -28,12 +30,13 @@
 
 ### Performance
 
-- Reuse cancellation sources for blocked writes to private channels. The [blocked write benchmark](https://github.com/MrFr3di/SmartPipe-Core/blob/main/benchmarks/SmartPipe.Benchmarks/Streaming-results.md#blocked-channel-writes) measures the additional time spent guarding cancellation. Application writers receive a separate token for each blocked, cancellable send.
+- Reuse cancellation sources for blocked writes to private channels. Application writers receive a separate token for each blocked, cancellable send. The cancellation guard adds measurable overhead under [sustained backpressure](https://github.com/MrFr3di/SmartPipe-Core/blob/main/benchmarks/SmartPipe.Benchmarks/Streaming-results.md#bounded-output-under-pressure), especially with a one-item queue. Channel defaults are unchanged.
 - Reduce copying and transient allocations in bounded CSV and UTF-8 line framing. Reuse bounded serialization buffers within an NDJSON stream sink and deserialize typed dead-letter records directly from their frames.
 - Reduce allocation when cloning metadata and extending immutable lineage. Store a first lineage entry without a backing array. Use compact read-only batches when the item limit is one or the first item fills the size budget. Serialized writes and output defaults stay unchanged.
 
 ### Dependencies and validation
 
+- Include package-specific upgrade notes in NuGet metadata with a link to the [2.4.0 changes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.4.0.md).
 - Update Dapper to 2.1.100, Mapster to 10.0.16, Polly.Core to 8.9.1 and OpenTelemetry provider builder extensions to 1.20.0. Refresh application lock files and check SDK attribute limits. The [migration guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.4.0-integration-packages.md) covers CsvHelper compatibility.
 - Update DocFX to 2.82.0 and test tooling to Microsoft.NET.Test.Sdk 18.13.0, xUnit v3 4.0.4, the Visual Studio runner 4.0.2, FluentAssertions 8.12.1 and Microsoft.Extensions.TimeProvider.Testing 10.11.1.
 - Pin SDK 10.0.405 and use all 20 published 2.3.1 package baselines. Extend packaged consumer checks for cancellation and reopening, generated JSON metadata, channel logging privacy and CSV-to-PostgreSQL COPY with a final partial batch.

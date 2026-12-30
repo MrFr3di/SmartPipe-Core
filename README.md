@@ -300,6 +300,9 @@ The 2.4.0 development packages target .NET 10. For an application on
 and [compatibility matrix](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/2.3.1-to-2.4.0.md).
 Check skipped-record counts when importing CSV or JSON. Applications using
 the CSV mapper or the facade should keep CsvHelper on 33.1.0.
+If writers frequently block, measure [throughput and delivery latency](https://github.com/MrFr3di/SmartPipe-Core/blob/main/benchmarks/SmartPipe.Benchmarks/Streaming-results.md#bounded-output-under-pressure)
+with your own queue sizes. See the [shutdown guidance](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.4.0-integration-packages.md#legacy-host-shutdown)
+if you use the legacy hosted service.
 
 The [2.3.1 matrix](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/2.3.0-to-2.3.1.md)
 covers the latest stable patch, including retry accounting and error handling.

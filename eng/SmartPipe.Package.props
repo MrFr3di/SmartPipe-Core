@@ -21,6 +21,32 @@
     <PackageValidationBaselineVersion Condition="'$(PackageValidationBaselineVersion)' == '' and '$(SmartPipePackageBaselinePolicy)' == 'previous-stable'">$(SmartPipePreviousStableVersion)</PackageValidationBaselineVersion>
     <PackageIcon>icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <!-- Scope summaries to the release so the next version cannot inherit stale notes. -->
+  <PropertyGroup Condition="'$(SmartPipeVersionPrefix)' == '2.4.0' and '$(PackageReleaseNotes)' == ''">
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Core'">Inspect pipeline flow before activation, consume results with bounded terminals and stage file replacements. Pending channel writes respect cancellation.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.Channels'">Connect borrowed channel endpoints, cancel blocked sends and merge inputs through a zero-capacity output.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.Transforms'">Build pipelines from sequence factories, filter nulls, tap values and batch source items by count, size or time.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.Logging'">The .NET 11 consumer now checks channel filtering and logging privacy together. Automatic diagnostics still omit payloads.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.Json'">Read and write forward-only streams, bound skipped records and replay dead letters using generated JSON metadata. The persisted format is unchanged.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.Csv'">Read and write streams with bounded recovery and correct logical record counts. Keep CsvHelper at 33.1.0.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.Dapper'">Updates Dapper to 2.1.100. The explicit SQL and connection ownership contracts are unchanged.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.EntityFrameworkCore'">Adds managed .NET 11 consumer coverage for the .NET 10 query source. Context lifetime and tracking defaults are unchanged.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.Mapster'">Updates Mapster to 10.0.16 and checks a managed .NET 11 application using the .NET 10 package.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.Polly'">Updates Polly.Core to 8.9.1. Check both stage and Polly retry settings when calculating total attempts.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.Http'">Adds managed .NET 11 consumer coverage for the .NET 10 transport. Use the separate HTTP JSON package for streaming JSON codecs.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Testing'">Coordinate backpressure and faults with controlled, blocking, failing and recording helpers. Collect bounded results and final metrics.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.Http.Json'">Applies the null policy before conversion and honors cancellation before delivering buffered JSON values.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.DependencyInjection'">Checks keyed registration in a managed .NET 11 application. Existing per-run scope ownership is unchanged.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.OpenTelemetry'">Updates OpenTelemetry.Api.ProviderBuilderExtensions to 1.20.0. Review SDK attribute limits when upgrading your application.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.Hosting'">Checks the Generic Host integration on .NET 11. The legacy shutdown fix belongs to the SmartPipe.Extensions compatibility bundle.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.HealthChecks'">Checks pipeline health in a managed .NET 11 application. Liveness and readiness contracts are unchanged.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.DataAnnotations'">Adds managed .NET 11 consumer coverage. Keep the required validation metadata when trimming an application.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions'">Honors host deadlines during legacy activation and drain. Includes the updated streaming integrations. Keep CsvHelper at 33.1.0.</_ReleaseSummary>
+    <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.PostgreSql'">Tests CSV filtering and source batching with binary COPY, including the final partial batch. Supply preformed batches to the sink.</_ReleaseSummary>
+    <PackageReleaseNotes Condition="'$(_ReleaseSummary)' != ''">$(MSBuildProjectName) $(SmartPipeVersionPrefix) — $(_ReleaseSummary) $(RepositoryUrl)/blob/main/docs/releases/$(SmartPipeVersionPrefix).md</PackageReleaseNotes>
+  </PropertyGroup>
+  <PropertyGroup>
     <PackageReleaseNotes Condition="'$(PackageReleaseNotes)' == ''">SmartPipe $(SmartPipeVersionPrefix) release notes: https://github.com/MrFr3di/SmartPipe-Core/blob/main/CHANGELOG.md</PackageReleaseNotes>
   </PropertyGroup>
   <ItemGroup Condition="'$(PackageValidationBaselineVersion)' == '2.2.1' and Exists('$(MSBuildProjectDirectory)/CompatibilitySuppressions.2.2.1-to-2.3.0.xml')">
