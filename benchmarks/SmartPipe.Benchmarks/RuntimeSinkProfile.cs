@@ -106,7 +106,7 @@ internal static class RuntimeSinkProfile
             _written = 0;
             Array.Clear(_seen);
             await using var run = await _definition.StartAsync().ConfigureAwait(false);
-            await foreach (var _ in run.Outputs.ReadAllAsync().ConfigureAwait(false))
+            if (await run.Outputs.WaitToReadAsync().ConfigureAwait(false))
                 throw new InvalidOperationException("Unexpected result from sink-backed workload.");
             await run.Completion.ConfigureAwait(false);
             if (_written != Count || _writing != 0 || run.State != PipelineRunState.Completed

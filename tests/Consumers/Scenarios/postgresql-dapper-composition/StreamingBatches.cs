@@ -10,11 +10,11 @@ namespace SmartPipe.Consumer.PostgreSql;
 
 internal static class StreamingBatches
 {
-    public static async Task VerifyAsync(NpgsqlDataSource dataSource, NpgsqlConnection application, string schema)
+    public static async Task VerifyAsync(NpgsqlDataSource dataSource, NpgsqlConnection application)
     {
         await ConsumerSql.ExecuteAsync(application, $"""
-            CREATE TABLE {schema}.batched (id integer PRIMARY KEY, name text NOT NULL);
-            CREATE TABLE {schema}.copied (LIKE {schema}.batched INCLUDING ALL);
+            CREATE TABLE {ConsumerSql.Schema}.batched (id integer PRIMARY KEY, name text NOT NULL);
+            CREATE TABLE {ConsumerSql.Schema}.copied (LIKE {ConsumerSql.Schema}.batched INCLUDING ALL);
             """);
 
         var rows = Enumerable.Range(1, 5).Select(id => new Row(id, $"row-{id}")).ToArray();
@@ -29,7 +29,7 @@ internal static class StreamingBatches
             .WithRuntimeOptions(options)
             .ToBatchCommand(
                 dataSource,
-                $"INSERT INTO {schema}.batched (id, name) VALUES (@Id, @Name)",
+                $"INSERT INTO {ConsumerSql.Schema}.batched (id, name) VALUES (@Id, @Name)",
                 new DapperBatchSinkOptions
                 {
                     OperationName = "batch-insert",
@@ -47,18 +47,18 @@ internal static class StreamingBatches
             .WithRuntimeOptions(options)
             .ToPostgreSqlBinaryCopy(
                 dataSource,
-                $"COPY {schema}.copied (id, name) FROM STDIN (FORMAT BINARY)",
+                $"COPY {ConsumerSql.Schema}.copied (id, name) FROM STDIN (FORMAT BINARY)",
                 CopyCallbacks.WriteRowAsync,
                 new PostgreSqlBinaryCopySinkOptions { OperationName = "batch-copy", MaxRowsPerBatch = 2 });
 
         VerifyBatches(await PipelineDrain.ReadAllAsync(copy), rows, "COPY");
-        var persisted = await ConsumerSql.ReadRowsAsync(application, $"SELECT id, name FROM {schema}.copied ORDER BY id");
+        var persisted = await ConsumerSql.ReadRowsAsync(application, $"SELECT id, name FROM {ConsumerSql.Schema}.copied ORDER BY id");
         Require(persisted.SequenceEqual(rows), "COPY changed, lost or duplicated committed rows.");
 
         // Force the last row of the second COPY to collide with an existing key.
         await ConsumerSql.ExecuteAsync(application, $"""
-            TRUNCATE {schema}.copied;
-            INSERT INTO {schema}.copied VALUES (4, 'existing');
+            TRUNCATE {ConsumerSql.Schema}.copied;
+            INSERT INTO {ConsumerSql.Schema}.copied VALUES (4, 'existing');
             """);
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await using (var run = await copy.StartAsync(limit.Token))
@@ -82,14 +82,14 @@ internal static class StreamingBatches
                 && !run.Outputs.TryRead(out _), "Failed COPY was retried or acknowledged.");
         }
 
-        var remaining = await ConsumerSql.ReadRowsAsync(application, $"SELECT id, name FROM {schema}.copied ORDER BY id");
+        var remaining = await ConsumerSql.ReadRowsAsync(application, $"SELECT id, name FROM {ConsumerSql.Schema}.copied ORDER BY id");
         Require(remaining.SequenceEqual([rows[0], rows[1], new Row(4, "existing")]),
             "COPY changed an earlier commit, persisted part of a failed batch or flushed the tail.");
 
         async IAsyncEnumerable<Row> ReadRowsAsync([EnumeratorCancellation] CancellationToken token = default)
         {
             await using var command = application.CreateCommand();
-            command.CommandText = $"SELECT id, name FROM {schema}.batched ORDER BY id";
+            command.CommandText = $"SELECT id, name FROM {ConsumerSql.Schema}.batched ORDER BY id";
             await using var reader = await command.ExecuteReaderAsync(token);
             while (await reader.ReadAsync(token))
                 yield return new Row(reader.GetInt32(0), reader.GetString(1));

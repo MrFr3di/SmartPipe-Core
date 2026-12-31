@@ -62,8 +62,9 @@ public class StreamingIntegrationBenchmarks
     private static async Task RunAsync(PipelineDefinition<JsonBenchmarkItem, JsonBenchmarkItem> definition)
     {
         await using var run = await definition.StartAsync();
-        await foreach (var result in run.ReadResultsAsync())
-            throw new InvalidOperationException($"Unexpected sink result {result.Kind}.");
+        await using var results = run.ReadResultsAsync().GetAsyncEnumerator();
+        if (await results.MoveNextAsync())
+            throw new InvalidOperationException($"Unexpected sink result {results.Current.Kind}.");
 
         await run.Completion;
         if (run.Metrics.ItemsProcessed != Rows)
