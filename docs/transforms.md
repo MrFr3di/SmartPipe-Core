@@ -108,7 +108,7 @@ Each batch is one input, with one trace identity and one logical outcome.
 Keep row identifiers in your data for reconciliation. The `maxItems` limit
 counts items. Use `BatchBySizeAsync` for an additional cumulative size limit.
 
-The [PostgreSQL example](https://github.com/MrFr3di/SmartPipe-Core/blob/main/tests/Consumers/Scenarios/postgresql-dapper-composition/StreamingBatches.cs)
+The [PostgreSQL example](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/tests/Consumers/Scenarios/postgresql-dapper-composition/StreamingBatches.cs)
 writes batches through Dapper and streams the committed rows into binary COPY.
 Each sink has its own commit boundary. For native applications, check the
 [provider-specific AOT requirements](aot-compatibility.md) before choosing a sink.

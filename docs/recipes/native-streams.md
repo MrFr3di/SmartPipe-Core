@@ -47,7 +47,7 @@ internal static class StreamImport
 }
 ```
 
-The [compiled consumer](https://github.com/MrFr3di/SmartPipe-Core/blob/main/tests/Consumers/Scenarios/json-direct/StreamImport.cs)
+The [compiled consumer](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/tests/Consumers/Scenarios/json-direct/StreamImport.cs)
 runs with reflection-based JSON serialization disabled. For NDJSON, only the item
 metadata is required. Use `FromJsonStream` with both metadata types for arrays
 or batch records.

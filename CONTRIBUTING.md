@@ -525,9 +525,10 @@ with `python3 eng/generate_consumer_docs.py --write`.
 Keep the [runnable examples](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/recipes/compiled-examples.md)
 in sync with their Markdown snippets. The documentation workflow runs both
 apps and checks their output. When promoting a preview, update the version
-labels and replace integration branch URLs in the root README (including
-the diagram) and this guide before packaging the release. Check both the
-GitHub page and the README inside the Core package.
+labels and check `git grep -nF "/integration/2.4.0/" -- "*.md"`. Switch
+preview links in the README, diagram, changelog and current guides to
+their permanent destinations before packaging. Verify both the GitHub
+page and the README inside the Core package.
 
 Run the semantic documentation gate after documentation/package changes:
 

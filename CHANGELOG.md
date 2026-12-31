@@ -2,7 +2,7 @@
 
 ## [2.4.0] — Development
 
-This .NET 10 update adds streaming, batching and result handling across the existing 20 packages. Keep SmartPipe references aligned, refresh application lock files and check [recovery and cancellation behavior](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.4.0-integration-packages.md) before upgrading. Existing persisted formats are unchanged.
+This .NET 10 update adds streaming, batching and result handling across the existing 20 packages. Keep SmartPipe references aligned, refresh application lock files and check [recovery and cancellation behavior](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/migration/2.4.0-integration-packages.md) before upgrading. Existing persisted formats are unchanged.
 
 ### Added
 
@@ -16,7 +16,7 @@ This .NET 10 update adds streaming, batching and result handling across the exis
 - Set optional `MaxInvalidRecords` and `MaxInvalidRatio` limits for skip-mode CSV, JSON and dead-letter input. `OnInvalidRecord` reports a logical record's index, counters and rejection category without its payload.
 - Export prepared dead letters through `DeadLetterStreamSink`, configure stage serialization with `StageDeadLetterOptions<T>.FromSerializer` and replay non-seekable NDJSON with `FromJsonDeadLetterStream`. Generated envelope metadata preserves the existing persisted format.
 - Exercise bounded runs with `TestPipelineRunner` and use controlled, failing, blocking and recording components in `SmartPipe.Testing`.
-- Find package entry points, AOT contracts, flow warnings and [compiled examples](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/compiled-examples.md) through [the application indexes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/llms.txt). The documentation preview includes full signature and guide indexes. Follow the [native application example](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/native-streams.md) for cancellation and resource ownership.
+- Find package entry points, AOT contracts, flow warnings and [compiled examples](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/recipes/compiled-examples.md) through [the application indexes](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/llms.txt). The documentation preview includes full signature and guide indexes. Follow the [native application example](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/recipes/native-streams.md) for cancellation and resource ownership.
 
 ### Fixed
 
@@ -30,14 +30,14 @@ This .NET 10 update adds streaming, batching and result handling across the exis
 
 ### Performance
 
-- Reuse cancellation sources for blocked writes to private channels. Application writers receive a separate token for each blocked, cancellable send. The cancellation guard adds measurable overhead under [sustained backpressure](https://github.com/MrFr3di/SmartPipe-Core/blob/main/benchmarks/SmartPipe.Benchmarks/Streaming-results.md#bounded-output-under-pressure), especially with a one-item queue. Channel defaults are unchanged.
+- Reuse cancellation sources for blocked writes to private channels. Application writers receive a separate token for each blocked, cancellable send. The cancellation guard adds measurable overhead under [sustained backpressure](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/benchmarks/SmartPipe.Benchmarks/Streaming-results.md#bounded-output-under-pressure), especially with a one-item queue. Channel defaults are unchanged.
 - Reduce copying and transient allocations in bounded CSV and UTF-8 line framing. Reuse bounded serialization buffers within an NDJSON stream sink and deserialize typed dead-letter records directly from their frames.
 - Reduce allocation when cloning metadata and extending immutable lineage. Store a first lineage entry without a backing array. Use compact read-only batches when the item limit is one or the first item fills the size budget. Serialized writes and output defaults stay unchanged.
 
 ### Dependencies and validation
 
-- Include package-specific upgrade notes in NuGet metadata with a link to the [2.4.0 changes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.4.0.md).
-- Update Dapper to 2.1.100, Mapster to 10.0.16, Polly.Core to 8.9.1 and OpenTelemetry provider builder extensions to 1.20.0. Refresh application lock files and check SDK attribute limits. The [migration guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.4.0-integration-packages.md) covers CsvHelper compatibility.
+- Include package-specific upgrade notes in NuGet metadata with a link to the [2.4.0 changes](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/releases/2.4.0.md).
+- Update Dapper to 2.1.100, Mapster to 10.0.16, Polly.Core to 8.9.1 and OpenTelemetry provider builder extensions to 1.20.0. Refresh application lock files and check SDK attribute limits. The [migration guide](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/migration/2.4.0-integration-packages.md) covers CsvHelper compatibility.
 - Update DocFX to 2.82.0 and test tooling to Microsoft.NET.Test.Sdk 18.13.0, xUnit v3 4.0.4, the Visual Studio runner 4.0.2, FluentAssertions 8.12.1 and Microsoft.Extensions.TimeProvider.Testing 10.11.1.
 - Pin SDK 10.0.405 and use all 20 published 2.3.1 package baselines. Extend packaged consumer checks for cancellation and reopening, generated JSON metadata, channel logging privacy and CSV-to-PostgreSQL COPY with a final partial batch.
 - Validate 17 managed .NET 11 applications against the same .NET 10 packages. Isolate their restore and build processes from shared build servers. Include the shared OpenTelemetry example in each consumer workspace. Update checkout to 7.0.1 and setup-dotnet to 6.1.0.
