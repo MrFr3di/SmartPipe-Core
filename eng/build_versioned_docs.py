@@ -62,6 +62,17 @@ def compiler_references(destination):
                 shutil.copyfile(source, target)
 
 
+def snapshot_text(path, text, version, previous):
+    text = re.sub(r"(https://github\.com/MrFr3di/SmartPipe-Core/(?:tree|blob)/)main/",
+                  rf"\g<1>v{version}/", text)
+    if path == "docs/toc.yml":
+        text = text.replace("  - name: Integration package catalog\n    href: reference/packages.md\n", "")
+    if path == "docs/getting-started.md" and previous:
+        text = text.replace(f"To use the {previous}\nrelease specifically, add `--version {previous}`",
+                            f"To install this snapshot, add `--version {version}`")
+    return text
+
+
 def stable_sources(root, sha, version):
     # Read only text inputs. Never execute build files, generators or templates from a historical revision.
     files = ["README.md", "CONTRIBUTING.md", "SECURITY.md", "SUPPORT.md", "VERSIONING.md", "CHANGELOG.md"]
@@ -85,13 +96,7 @@ def stable_sources(root, sha, version):
                     and not path.startswith(("docs/maintainers/", "docs/superpowers/"))):
                 continue
             text = source.read(path).decode("utf-8-sig")
-            text = re.sub(r"(https://github\.com/MrFr3di/SmartPipe-Core/(?:tree|blob)/)main/",
-                          rf"\g<1>v{version}/", text)
-            if path == "docs/toc.yml":
-                text = text.replace("  - name: Integration package catalog\n    href: reference/packages.md\n", "")
-            if path == "docs/getting-started.md":
-                text = text.replace("To use the 2.3.0\nrelease specifically, add `--version 2.3.0`",
-                                    f"To install this snapshot, add `--version {version}`")
+            text = snapshot_text(path, text, version, props.findtext(".//SmartPipePreviousStableVersion"))
             target = root / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding="utf-8")

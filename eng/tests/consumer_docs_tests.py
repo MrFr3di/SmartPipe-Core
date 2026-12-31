@@ -12,6 +12,17 @@ import build_versioned_docs as versions
 
 
 class VersionedDocumentationTests(unittest.TestCase):
+    def test_archive_pins_github_links_and_install_instructions_to_the_snapshot(self):
+        repo = "https://github.com/MrFr3di/SmartPipe-Core/"
+        text = (f"[one]({repo}tree/main/examples) [two]({repo}blob/main/README.md) "
+                f"[old]({repo}blob/v1.0.0/README.md)\n"
+                "To use the 2.4.0\nrelease specifically, add `--version 2.4.0` to each command.")
+        archived = versions.snapshot_text("docs/getting-started.md", text, "2.4.1", "2.4.0")
+        self.assertIn(f"{repo}tree/v2.4.1/examples", archived)
+        self.assertIn(f"{repo}blob/v2.4.1/README.md", archived)
+        self.assertIn(f"{repo}blob/v1.0.0/README.md", archived)
+        self.assertIn("add `--version 2.4.1` to each command", archived)
+
     def test_links_keep_nested_pages_and_fall_back_to_the_other_home(self):
         with TemporaryDirectory() as directory:
             current = Path(directory)
@@ -181,6 +192,17 @@ class ConsumerDocumentationTests(unittest.TestCase):
             source = "[See](other.md?view=1#test) [Jump](#here) [Data](../data.json)"
             expected = "[See](recipes/other.html?view=1#test) [Jump](recipes/start.html#here) [Data](data.json)"
             self.assertEqual(expected, docs.site_links(root, "recipes/start.md", source))
+
+    def test_offline_guide_preserves_titles_and_validates_their_targets(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "page.html").write_text('<h2 id="test">Example</h2>', encoding="utf-8")
+            for title in ('"See also (example)"', "'Other page'", "(An example)"):
+                with self.subTest(title=title):
+                    self.assertEqual(f"[See](page.html#test {title})", docs.site_links(
+                        root, "recipes/start.md", f"[See](../page.md#test {title})"))
+                    with self.assertRaisesRegex(ValueError, "missing"):
+                        docs.site_links(root, "recipes/start.md", f"[Missing](../page.md#missing {title})")
 
     def test_offline_guide_leaves_external_links_and_code_samples_intact(self):
         source = ("[GitHub](https://github.com/org/project/README.md) `[Example](none.md)`\n"

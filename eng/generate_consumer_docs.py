@@ -295,11 +295,12 @@ def site_links(output, source, text):
         require(target.is_relative_to(root) and target.is_file(), f"Missing site resource {link} in {source}.")
         if url.fragment and path.endswith(".html"):
             require(f'id="{url.fragment}"' in read(target), f"Missing site anchor {link} in {source}.")
-        return "](" + url._replace(path=path).geturl() + ")"
+        return "](" + url._replace(path=path).geturl() + match["title"] + ")"
 
     return re.sub(
         r"^ {0,3}(?P<fence>`{3,}|~{3,}).*?^ {0,3}(?P=fence)[ \t]*$"
-        r"|(?P<ticks>`+).*?(?P=ticks)|\]\((?P<link>[^\s)]+)\)",
+        r"|(?P<ticks>`+).*?(?P=ticks)|\]\((?P<link>[^\s)]+)"
+        r"""(?P<title>(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?)\)""",
         rewrite, text, flags=re.MULTILINE | re.DOTALL)
 
 
