@@ -91,6 +91,12 @@ internal sealed class PackageContentValidator
             {
                 add("SPMETA006", $"release notes must be non-empty and name the current release core {releaseCore}", null);
             }
+            else if (releaseCore == "2.4.0")
+            {
+                var link = $"{metadata.RepositoryUrl}/blob/{metadata.RepositoryCommit}/docs/releases/{releaseCore}.md";
+                if (!metadata.ReleaseNotes.EndsWith(" " + link, StringComparison.Ordinal))
+                    add("SPMETA006", $"release notes must end with the packaged revision's guide {link}", null);
+            }
         }
     }
 

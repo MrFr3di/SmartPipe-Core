@@ -36,7 +36,7 @@ This .NET 10 update adds streaming, batching and result handling across the exis
 
 ### Dependencies and validation
 
-- Include package-specific upgrade notes in NuGet metadata with a link to the [2.4.0 changes](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/releases/2.4.0.md).
+- Include package-specific upgrade notes in NuGet metadata. Each package links to the [2.4.0 changes](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/releases/2.4.0.md) at the exact commit used to build it.
 - Update Dapper to 2.1.100, Mapster to 10.0.16, Polly.Core to 8.9.1 and OpenTelemetry provider builder extensions to 1.20.0. Refresh application lock files and check SDK attribute limits. The [migration guide](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/migration/2.4.0-integration-packages.md) covers CsvHelper compatibility.
 - Update DocFX to 2.82.0 and test tooling to Microsoft.NET.Test.Sdk 18.13.0, xUnit v3 4.0.4, the Visual Studio runner 4.0.2, FluentAssertions 8.12.1 and Microsoft.Extensions.TimeProvider.Testing 10.11.1.
 - Pin SDK 10.0.405 and use all 20 published 2.3.1 package baselines. Extend packaged consumer checks for cancellation and reopening, generated JSON metadata, channel logging privacy and CSV-to-PostgreSQL COPY with a final partial batch.

@@ -10,6 +10,17 @@
           Visible="false" />
   </ItemGroup>
 
+  <!-- NuGet resolves RepositoryCommit in the dependencies of GenerateNuspec. -->
+  <Target Name="SmartPipePackageReleaseNotes" BeforeTargets="GenerateNuspec"
+          Condition="'$(_ReleaseSummary)' != '' and '$(PackageReleaseNotes)' == ''">
+    <Error Condition="!Exists('$(SmartPipeRepositoryRoot)docs/releases/$(SmartPipeVersionPrefix).md')"
+           Text="Missing SmartPipe release notes for $(SmartPipeVersionPrefix)." />
+    <PropertyGroup>
+      <PackageReleaseNotes>$(MSBuildProjectName) $(SmartPipeVersionPrefix) — $(_ReleaseSummary)</PackageReleaseNotes>
+      <PackageReleaseNotes Condition="'$(RepositoryCommit)' != ''">$(PackageReleaseNotes) $(RepositoryUrl)/blob/$(RepositoryCommit)/docs/releases/$(SmartPipeVersionPrefix).md</PackageReleaseNotes>
+    </PropertyGroup>
+  </Target>
+
   <Target Name="SmartPipePackageValidate" BeforeTargets="Pack">
     <PropertyGroup>
       <_SmartPipePackageVersionCore>$([System.Text.RegularExpressions.Regex]::Replace('$(PackageVersion)', '-.*$', ''))</_SmartPipePackageVersionCore>

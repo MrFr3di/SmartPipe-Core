@@ -63,6 +63,28 @@ public sealed class PackageContentValidatorTests
         Assert.DoesNotContain(violations, violation => violation.Code == "SPMETA006");
     }
 
+    [Theory]
+    [InlineData("2.4.0-rc.1", "main", "2.4.0", false)]
+    [InlineData("2.4.0", "ffffffffffffffffffffffffffffffffffffffff", "2.4.0", false)]
+    [InlineData("2.4.0-rc.1", null, "2.3.1", false)]
+    [InlineData("2.4.0-rc.1", null, "2.4.0", true)]
+    [InlineData("2.4.0", null, "2.4.0", true)]
+    public async Task ReleaseNotes_240LinksToPackagedRevision(string version, string? revision, string page, bool valid)
+    {
+        var metadata = Metadata();
+        var link = $"{metadata.RepositoryUrl}/blob/{revision ?? metadata.RepositoryCommit}/docs/releases/{page}.md";
+        metadata = metadata with
+        {
+            Snapshot = metadata.Snapshot with { Version = version },
+            ReleaseNotes = $"SmartPipe.Core 2.4.0 — Streaming updates. {link}"
+        };
+        var symbolsPath = Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.snupkg");
+        var violations = await new PackageContentValidator().ValidateAsync(
+            Node(), version, metadata, symbolsPath, PackageGraphMode.Release, TestContext.Current.CancellationToken);
+
+        Assert.Equal(valid, violations.All(violation => violation.Code != "SPMETA006"));
+    }
+
     [Fact]
     public async Task SymbolNuspecIdentityIsParsedStructurally()
     {

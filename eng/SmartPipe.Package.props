@@ -44,10 +44,9 @@
     <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.DataAnnotations'">Adds managed .NET 11 consumer coverage. Keep the required validation metadata when trimming an application.</_ReleaseSummary>
     <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions'">Honors host deadlines during legacy activation and drain. Includes the updated streaming integrations. Keep CsvHelper at 33.1.0.</_ReleaseSummary>
     <_ReleaseSummary Condition="'$(MSBuildProjectName)' == 'SmartPipe.Extensions.PostgreSql'">Tests CSV filtering and source batching with binary COPY, including the final partial batch. Supply preformed batches to the sink.</_ReleaseSummary>
-    <PackageReleaseNotes Condition="'$(_ReleaseSummary)' != ''">$(MSBuildProjectName) $(SmartPipeVersionPrefix) — $(_ReleaseSummary) $(RepositoryUrl)/blob/main/docs/releases/$(SmartPipeVersionPrefix).md</PackageReleaseNotes>
   </PropertyGroup>
   <PropertyGroup>
-    <PackageReleaseNotes Condition="'$(PackageReleaseNotes)' == ''">SmartPipe $(SmartPipeVersionPrefix) release notes: https://github.com/MrFr3di/SmartPipe-Core/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes Condition="'$(PackageReleaseNotes)' == '' and '$(_ReleaseSummary)' == ''">SmartPipe $(SmartPipeVersionPrefix) release notes: https://github.com/MrFr3di/SmartPipe-Core/blob/main/CHANGELOG.md</PackageReleaseNotes>
   </PropertyGroup>
   <ItemGroup Condition="'$(PackageValidationBaselineVersion)' == '2.2.1' and Exists('$(MSBuildProjectDirectory)/CompatibilitySuppressions.2.2.1-to-2.3.0.xml')">
     <ApiCompatSuppressionFile Include="$(MSBuildProjectDirectory)/CompatibilitySuppressions.2.2.1-to-2.3.0.xml" />
