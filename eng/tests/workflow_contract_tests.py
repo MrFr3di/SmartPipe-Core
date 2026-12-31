@@ -514,6 +514,9 @@ def assert_documentation_site_contract(document: dict) -> None:
         "eng/generate_consumer_docs.py",
         "eng/tests/consumer_docs_tests.py",
         "eng/tests/run_doc_examples.py",
+        "eng/build_versioned_docs.py",
+        "evidence/*/index.json",
+        "evidence/*/*.zip",
         "examples/**",
         "tests/Consumers/Scenarios/**/*.csproj",
         "src/**/PublicAPI.*.txt",
@@ -543,6 +546,9 @@ def assert_documentation_site_contract(document: dict) -> None:
     require_same_repository_pr_guard(job, "Documentation build")
 
     job_steps = steps(job, "documentation build")
+    checkout = next(step for step in job_steps if str(step.get("uses", "")).startswith("actions/checkout@"))
+    require(checkout["with"].get("fetch-depth") == 0 and checkout["with"].get("persist-credentials") is False,
+            "The documentation build needs local release tags without persisted credentials.")
     restore = named_step(job_steps, "Restore locked")
     require(str(restore.get("run", "")).strip() ==
             "dotnet restore SmartPipe.Core.slnx --locked-mode -p:DisableImplicitLibraryPacksFolder=true",
@@ -567,11 +573,13 @@ def assert_documentation_site_contract(document: dict) -> None:
     upload = named_step(job_steps, "Upload documentation preview")
     indexes = named_step(job_steps, "Check application indexes")
     offline = named_step(job_steps, "Assemble offline reference")
+    versions = named_step(job_steps, "Build stable reference and version links")
     require(str(indexes.get("run", "")).strip().splitlines() ==
             ["python3 eng/tests/consumer_docs_tests.py", "python3 eng/generate_consumer_docs.py --check"]
             and offline.get("run") == "python3 eng/generate_consumer_docs.py --site"
+            and versions.get("run") == "python3 eng/build_versioned_docs.py"
             and job_steps.index(verify_docs) < job_steps.index(indexes) < job_steps.index(docfx)
-            < job_steps.index(offline) < job_steps.index(upload),
+            < job_steps.index(offline) < job_steps.index(versions) < job_steps.index(upload),
             "Check consumer indexes before DocFX and assemble offline documentation before upload.")
     require(upload.get("uses") ==
             "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",

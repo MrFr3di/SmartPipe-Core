@@ -550,7 +550,22 @@ python3 eng/tests/consumer_docs_tests.py
 python3 eng/generate_consumer_docs.py --check
 dotnet tool run docfx -- docs/docfx.json --warningsAsErrors
 python3 eng/generate_consumer_docs.py --site
+python3 eng/build_versioned_docs.py
 ```
+
+Start with a clean generated output directory. The last command needs the
+local Git tag for `SmartPipePreviousStableVersion`. It checks the tag against
+the release SHA in `evidence/<version>/index.json` and verifies the retained
+producer ZIP and package hashes. Guides and public API manifests come from
+that commit. DocFX reads the released DLLs and XML comments. External type
+references come from the locked solution restore.
+
+Open `index.html` at the preview root for development or
+`versions/2.3.1/index.html` for stable. For search and navigation, serve
+the extracted directory over local HTTP, for example with
+`python3 -m http.server 8000 --bind 127.0.0.1 --directory docs/_site`.
+Check a shared API page in both directions and the home link on a new guide.
+The read-only documentation workflow uploads a preview artifact only.
 
 The DocFX tool is repository-local and version-pinned in
 `.config/dotnet-tools.json`. Generated API YAML and site output stay under

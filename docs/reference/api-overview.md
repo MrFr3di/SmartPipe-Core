@@ -63,6 +63,13 @@ contains `llms-full.txt` with selected application guides and
 Removed signatures are excluded. Check nullability and generic constraints
 against the installed reference assembly before generating code.
 
+The combined documentation preview includes `versions.json` at its root.
+Read the selected version's `root` relative to that file, then open
+`reference/api-index.json` under that directory. Check `versionPrefix`
+before using any signature. Each version also has its own search index
+and `xrefmap.yml`. The development guides, configuration schema and
+`llms-full.txt` apply to 2.4.0 only.
+
 To refresh the indexes, run `python3 eng/generate_consumer_docs.py --write`.
 Run `python3 eng/generate_consumer_docs.py --check` to verify them. After a
 DocFX build, `python3 eng/generate_consumer_docs.py --site` assembles the

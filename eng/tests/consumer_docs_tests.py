@@ -8,6 +8,58 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import generate_consumer_docs as docs
+import build_versioned_docs as versions
+
+
+class VersionedDocumentationTests(unittest.TestCase):
+    def test_links_keep_nested_pages_and_fall_back_to_the_other_home(self):
+        with TemporaryDirectory() as directory:
+            current = Path(directory)
+            stable = current / "versions/2.3.1"
+            for root in (current, stable):
+                (root / "reference").mkdir(parents=True)
+                for path in ("index.html", "reference/shared.html"):
+                    (root / path).write_text('<article data-uid="">Example</article>', encoding="utf-8")
+            new = current / "reference/new.html"
+            new.write_text("<article>New</article>", encoding="utf-8")
+            self.assertEqual(2, versions.add_switches(stable, current, "stable", "development"))
+            self.assertEqual(3, versions.add_switches(current, stable, "development", "stable"))
+            self.assertIn('href="../../../reference/shared.html"', docs.read(stable / "reference/shared.html"))
+            self.assertIn('href="../versions/2.3.1/reference/shared.html"', docs.read(current / "reference/shared.html"))
+            self.assertIn('<article>\n<nav aria-label="Documentation version"', docs.read(new))
+            self.assertIn('href="../versions/2.3.1/index.html">stable home</a>', docs.read(new))
+            with self.assertRaisesRegex(ValueError, "fresh DocFX"):
+                versions.add_switches(current, stable, "development", "stable")
+
+    def test_missing_home_cannot_create_a_broken_version_link(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaisesRegex(ValueError, "Missing version home"):
+                versions.version_link(root / "guide.html", root, root / "stable", "dev", "stable")
+
+    def test_only_duplicate_empty_overload_group_anchors_are_collapsed(self):
+        anchor = '<a id="Group_" data-uid="Group*" data-overload></a>'
+        first = '<h3 id="Group_int">Method(int)</h3>'
+        second = '<h3 id="Group_bool">Method(bool)</h3>'
+        self.assertEqual(anchor + first + second, versions.unique_overloads(anchor + first + anchor + second))
+
+    def test_release_archive_and_package_digests_are_both_required(self):
+        from hashlib import sha256
+        from zipfile import ZipFile
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = root / "123.zip"
+            package = "SmartPipe.Core.2.3.1.nupkg"
+            with ZipFile(archive, "w") as producer:
+                producer.writestr("artifacts/packages/" + package, b"wrong bytes")
+            artifact = {"name": "nuget-packages-2.3.1", "id": 123, "digest": "wrong"}
+            evidence = {"artifacts": [artifact], "releaseAssets": {package: "wrong"}}
+            with self.assertRaisesRegex(ValueError, "Digest mismatch for 123.zip"):
+                versions.release_assemblies(root, evidence, ["SmartPipe.Core"], "2.3.1", root / "first")
+            artifact["digest"] = "sha256:" + sha256(archive.read_bytes()).hexdigest()
+            with self.assertRaisesRegex(ValueError, "Digest mismatch for SmartPipe.Core"):
+                versions.release_assemblies(root, evidence, ["SmartPipe.Core"], "2.3.1", root / "second")
 
 
 class ConsumerDocumentationTests(unittest.TestCase):

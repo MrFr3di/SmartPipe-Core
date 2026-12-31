@@ -3,6 +3,11 @@
 Build typed streaming pipelines in a .NET 10 application. Start with the guide
 that matches the packages installed in your project.
 
+In the downloadable preview, use the version link above any article to open
+the corresponding page in the other version. A link marked **home** opens
+that version's index when a matching page is unavailable. Search stays
+within the selected version.
+
 | Version | Start here | Upgrading |
 | --- | --- | --- |
 | **2.3.1 · stable** | [Run a Core pipeline](getting-started.md#delegate-pipeline) · [Release notes](releases/2.3.1.md) | [From 2.3.0](migration/2.3.1-integration-packages.md) |
