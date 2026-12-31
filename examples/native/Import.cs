@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SmartPipe.Core;
+using SmartPipe.Examples.Native;
 using SmartPipe.Extensions;
 using SmartPipe.Extensions.Json;
 
@@ -56,36 +57,39 @@ finally
     directory.Delete(recursive: true);
 }
 
-internal static class ReadingImport
+namespace SmartPipe.Examples.Native
 {
-    internal static Task RunAsync(
-        Func<CancellationToken, ValueTask<Stream>> openRead,
-        string destination,
-        Action<long> recordStagedCount,
-        CancellationToken cancellationToken)
+    internal static class ReadingImport
     {
-        var metadata = ReadingContext.Default.Reading;
-        var pipeline = JsonPipelineDefinitionBuilder.FromNdjsonStream(
-                new PipelineKey("readings"), openRead, metadata,
-                new JsonFileSourceOptions { MaxRecordSizeBytes = 64 * 1024 })
-            .WithRuntimeOptions(new PipelineRuntimeOptions { OutputCapacity = 8 })
-            .Build();
-
-        return PipelineStream.ReplaceFileAsync(destination, async (target, token) =>
+        internal static Task RunAsync(
+            Func<CancellationToken, ValueTask<Stream>> openRead,
+            string destination,
+            Action<long> recordStagedCount,
+            CancellationToken cancellationToken)
         {
-            long staged = 0;
-            byte[] newline = [(byte)'\n'];
-            await foreach (var row in pipeline.ReadValuesAsync(token).ConfigureAwait(false))
+            var metadata = ReadingContext.Default.Reading;
+            var pipeline = JsonPipelineDefinitionBuilder.FromNdjsonStream(
+                    new PipelineKey("readings"), openRead, metadata,
+                    new JsonFileSourceOptions { MaxRecordSizeBytes = 64 * 1024 })
+                .WithRuntimeOptions(new PipelineRuntimeOptions { OutputCapacity = 8 })
+                .Build();
+
+            return PipelineStream.ReplaceFileAsync(destination, async (target, token) =>
             {
-                await JsonSerializer.SerializeAsync(target, row, metadata, token).ConfigureAwait(false);
-                await target.WriteAsync(newline, token).ConfigureAwait(false);
-                recordStagedCount(++staged);
-            }
-        }, cancellationToken);
+                long staged = 0;
+                byte[] newline = [(byte)'\n'];
+                await foreach (var row in pipeline.ReadValuesAsync(token).ConfigureAwait(false))
+                {
+                    await JsonSerializer.SerializeAsync(target, row, metadata, token).ConfigureAwait(false);
+                    await target.WriteAsync(newline, token).ConfigureAwait(false);
+                    recordStagedCount(++staged);
+                }
+            }, cancellationToken);
+        }
     }
+
+    internal sealed record Reading(int Value);
+
+    [JsonSerializable(typeof(Reading))]
+    internal sealed partial class ReadingContext : JsonSerializerContext;
 }
-
-internal sealed record Reading(int Value);
-
-[JsonSerializable(typeof(Reading))]
-internal sealed partial class ReadingContext : JsonSerializerContext;
