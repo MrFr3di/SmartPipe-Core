@@ -513,6 +513,8 @@ def assert_documentation_site_contract(document: dict) -> None:
         "eng/SmartPipe.Versions.props",
         "eng/generate_consumer_docs.py",
         "eng/tests/consumer_docs_tests.py",
+        "eng/tests/run_doc_examples.py",
+        "examples/**",
         "tests/Consumers/Scenarios/**/*.csproj",
         "src/**/PublicAPI.*.txt",
         "tests/Consumers/Scenarios/**/*.cs",

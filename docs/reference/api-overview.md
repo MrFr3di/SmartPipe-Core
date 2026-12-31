@@ -5,6 +5,10 @@ Exact public signatures come from the source/XML documentation and the
 `PublicAPI.Shipped.txt` / `PublicAPI.Unshipped.txt` baselines validated by
 the repository.
 
+When writing code with an assistant, [choose an API for the installed version](api-selection.md)
+and [review the generated patch](anti-patterns.md). The [example catalog](examples.json)
+distinguishes local file apps from packaged consumers.
+
 ## Find the package and API for an application
 
 Use [packages.json](packages.json) from the same commit or tag as the

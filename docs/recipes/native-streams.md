@@ -57,6 +57,9 @@ state retained by `accept`.
 
 ## Connect it to a screen
 
+See [WPF, WinUI, Avalonia and .NET MAUI integration](native-ui.md) for a
+runnable cancellation example, dispatcher choices and a device checklist.
+
 1. Ask the user to select a file on the UI thread. Handle picker cancellation
    before starting the pipeline.
 2. Keep any platform permission or security-scoped access alive until

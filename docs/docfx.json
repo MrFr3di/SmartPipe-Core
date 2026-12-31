@@ -60,7 +60,8 @@
     ],
     "resource": [
       { "files": ["images/pipeline.svg"] },
-      { "files": ["reference/packages.json", "reference/packages.schema.json", "reference/diagnostics.json", "reference/recipes.json", "reference/compatibility.json"] }
+      { "files": ["reference/packages.json", "reference/packages.schema.json", "reference/diagnostics.json", "reference/recipes.json", "reference/compatibility.json",
+                  "reference/configuration.schema.json", "reference/examples.json", "reference/migration-map.json"] }
     ],
     "globalMetadata": {
       "_appName": "SmartPipe.Core",

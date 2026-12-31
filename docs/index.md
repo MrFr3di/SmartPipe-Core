@@ -25,7 +25,7 @@ and TPL Dataflow, select an API and find a working example. For a service,
 | Task | Guide | Related contract |
 | --- | --- | --- |
 | Filter values and group them into batches | [Transforms](transforms.md) | [Batch example](recipes/compiled-examples.md#try-a-bounded-transformation) |
-| Read a picker stream or replace a local file | [Native applications](recipes/native-streams.md) | [AOT and trimming](aot-compatibility.md) |
+| Read a picker stream or replace a local file | [UI integration](recipes/native-ui.md) · [Stream handling](recipes/native-streams.md) | [AOT and trimming](aot-compatibility.md) |
 | Retry a stage or retain failed records | [Retry and dead letters](recipes/retry-timeout-deadletter.md) | [Resilience](resilience.md) |
 | Finish work when the host stops | [Graceful shutdown](recipes/graceful-shutdown.md) | [Run lifecycle](runtime-contracts.md) |
 | Reproduce a fault or a blocked write | [Testing pipelines](recipes/testing-pipelines.md) | [Troubleshooting](recipes/troubleshooting.md) |
@@ -41,7 +41,8 @@ and TPL Dataflow, select an API and find a working example. For a service,
 - [Configuration](configuration.md) covers runtime settings. [Runtime contracts](runtime-contracts.md) explain ownership, backpressure and failure precedence.
 - [Architecture](architecture.md) and [pipeline definitions](architecture/pipeline-definition-model.md) explain how a definition becomes a running pipeline.
 - [Package reference](reference/packages.md) lists dependencies and AOT contracts. Use [package ownership](package-ownership.md) to trace a forwarded type.
-- [API lookup](reference/api-overview.md) explains how to verify signatures for an installed version. For coding agents, use the [package catalog](reference/packages.json), [examples](reference/recipes.json) and [warning codes](reference/diagnostics.json).
+- [API lookup](reference/api-overview.md) explains how to verify signatures for an installed version. For coding agents, use [API selection](reference/api-selection.md) and [review common mistakes](reference/anti-patterns.md).
+- [Package catalog](reference/packages.json) · [Runnable examples](reference/examples.json) · [Warning codes](reference/diagnostics.json) · [Migration map](reference/migration-map.json)
 
 ## Upgrading
 

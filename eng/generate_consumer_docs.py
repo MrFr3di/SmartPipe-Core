@@ -36,7 +36,8 @@ GUIDES = (
     "recipes/native-streams.md", "recipes/testing-pipelines.md", "recipes/graceful-shutdown.md",
     "recipes/retry-timeout-deadletter.md", "runtime-contracts.md", "aot-compatibility.md",
     "postgresql.md", "transforms.md", "channels.md", "recipes/troubleshooting.md",
-    "recipes/cookbook.md", "recipes/production.md",
+    "recipes/cookbook.md", "recipes/production.md", "recipes/native-ui.md",
+    "reference/api-selection.md", "reference/anti-patterns.md",
 )
 
 
@@ -95,6 +96,126 @@ def recipes(scenarios):
     return result
 
 
+def examples(scenarios, registered, packages):
+    apps = []
+    for path, task, output in (
+        ("EvenSquares.cs", "Filter, transform and stream values", ["4", "16", "36"]),
+        ("BatchTotals.cs", "Group values including the final partial batch", ["3, 3"]),
+        ("native/Import.cs", "Cancel a staged NDJSON import and reopen the picked stream",
+         ["Cancelled after 1 row. Previous export preserved.", "Published 2 rows."]),
+    ):
+        source = ROOT / "examples" / path
+        projects = re.findall(r"^#:project (.+)$", read(source), re.M)
+        require(projects, f"No project reference in {path}.")
+        ids = []
+        for project in projects:
+            name = Path(project).stem
+            require(name in packages and (source.parent / project).resolve() ==
+                    ROOT / "src" / name / (name + ".csproj"), f"Unexpected example reference in {path}.")
+            ids.append(name)
+        apps.append({"task": task, "source": "examples/" + path, "packages": ids,
+                     "command": f"dotnet run --file examples/{path} -c Release", "stdout": output})
+    consumers = []
+    for item in registered:
+        scenario = scenarios[item["scenario"]]
+        consumers.append({**item, "mode": scenario["mode"], "packages": scenario["packageIds"]})
+    return {"fileApps": apps, "packageConsumers": consumers}
+
+
+def verify_configuration(schema, signatures, prefix):
+    """Match the JSON profile to active public options. Clock is injected in code."""
+    require(schema.get("x-smartpipe-versionPrefix") == prefix and schema.get("x-smartpipe-schemaVersion") == 1,
+            "Check the configuration schema version.")
+    sections = schema["$defs"]
+    for name in ("PipelineRuntimeOptions", "AdaptiveParallelismOptions", "ObserverDispatchOptions",
+                 "TimedAttemptAdmissionOptions", "RetryBudgetOptions"):
+        section = schema if name == "PipelineRuntimeOptions" else sections[name]
+        properties = {match[1] for line in signatures
+                      if (match := re.match(rf"SmartPipe\.Core\.{name}\.(\w+)\.get ->", line))}
+        if name == "PipelineRuntimeOptions":
+            properties.discard("Clock")
+        require(properties and properties == set(section["properties"]) and not section["additionalProperties"],
+                f"Configuration schema does not match {name}.")
+    observers = sections["ObserverDispatchOptions"]["properties"]
+    enums = {}
+    for name, field in (
+        ("PipelineOutputPolicy", schema["properties"]["OutputPolicy"]),
+        ("ObserverDispatchMode", observers["Mode"]),
+        ("ObserverFailureMode", observers["FailureMode"]),
+        ("TimedAttemptAdmissionMode", sections["TimedAttemptAdmissionOptions"]["properties"]["Mode"]),
+    ):
+        values = {match[1]: int(match[2]) for line in signatures
+                  if (match := re.match(rf"SmartPipe\.Core\.{name}\.(\w+) = (\d+) ->", line))}
+        require(values and set(values) == set(field["enum"]), f"Configuration schema does not match {name}.")
+        enums[name] = values
+    return enums["PipelineOutputPolicy"]
+
+
+def migration_map(prefix, previous, policies, apis):
+    index = read(DOCS / "reference/compatibility/README.md")
+    transitions = []
+    for start, end in re.findall(r"^\| (\d+\.\d+\.\d+) \| (\d+\.\d+\.\d+)\b", index, re.M):
+        step = {"from": start, "to": end,
+                "guide": f"docs/migration/{end}-integration-packages.md",
+                "matrix": f"docs/reference/compatibility/{start}-to-{end}.md",
+                "notes": f"docs/releases/{end}.md"}
+        for path in (step["guide"], step["matrix"], step["notes"]):
+            require((ROOT / path).is_file(), f"Missing migration resource {path}.")
+        transitions.append(step)
+    require(transitions and (transitions[0]["from"], transitions[0]["to"]) == (previous, prefix)
+            and all(a["from"] == b["to"] for a, b in zip(transitions, transitions[1:])),
+            "Check the ordered compatibility table against the current version and baseline.")
+
+    steps = {step["to"]: step for step in transitions}
+    require({"2.2.0", "2.3.0"} <= steps.keys(), "Missing API migration guides.")
+    for version, package, former, replacements, review in (
+        ("2.2.0", "SmartPipe.Extensions.Http", ["HttpSelector<T>", "HttpClientFactorySelector<T>"],
+         ["HttpPipelineComponents.Source"], "Select a response reader and check client ownership."),
+        ("2.2.0", "SmartPipe.Extensions.Http", ["HttpSink<T>", "HttpClientFactorySink<T>"],
+         ["HttpPipelineComponents.Sink"], "Create a fresh request and content for each attempt."),
+        ("2.2.0", "SmartPipe.Extensions.Http.Json", ["HttpSelectorStreamingMode"],
+         ["HttpJsonResponseReaders.JsonArray", "HttpJsonResponseReaders.Ndjson"], "Choose the wire format."),
+        ("2.2.0", "SmartPipe.Extensions.Polly", ["PollyResilienceTransform<T>"],
+         ["PollyPipelineComponents.Decorate"], "Review inner transform ownership and layered retries."),
+        ("2.3.0", "SmartPipe.Core", ["breaker.AllowRequest()", "TryAcquireHalfOpenProbe",
+                                    "breaker.RecordSuccess()", "breaker.RecordFailure()"],
+         ["CircuitBreaker.AcquirePermit", "CircuitBreakerPermit.RecordSuccess", "CircuitBreakerPermit.RecordFailure"],
+         "Check IsAllowed, report the outcome once on the same permit and dispose it. Closed calls can enter too."),
+    ):
+        step = steps[version]
+        guide = read(ROOT / step["guide"])
+        require(all(name in guide for name in former), f"Check former API names in {step['guide']}.")
+        for method in replacements:
+            target = re.escape(f"{package}.{method}")
+            require(any(re.match(rf"^(?:static )?{target}[(<]", line) for line in apis.get(package, [])),
+                    f"Missing migration target {package}.{method}.")
+        step.setdefault("apiChanges", []).append({"former": former, "package": package,
+                                                  "entryPoints": replacements, "reviewRequired": True,
+                                                  "review": review})
+
+    config = read(DOCS / "configuration.md")
+    rows = re.findall(r"^\| `(\w+)` \((\d+)\) \| `(\w+)` \((\d+)\) \|$", config, re.M)
+    require(len(rows) == 4 and {int(row[1]) for row in rows} == set(range(4))
+            and all(policies.get(new) == int(number) for _, _, new, number in rows),
+            "Check historical OutputMode mappings against PipelineOutputPolicy.")
+    section = config.partition("### Runtime option migration")[2].partition("## Stage Failure Options")[0]
+    renames = dict(re.findall(r"^\| `([\w.]+)` \| `([\w.]+)` \|$", section, re.M))
+    require(set(renames) == {"MaxDegreeOfParallelism", "AdaptiveParallelism.SampleInterval",
+                             "AdaptiveParallelism.Cooldown"}, "Check runtime option renames.")
+    steps["2.3.0"]["runtimeOptions"] = {
+        "source": "docs/configuration.md#runtime-option-migration",
+        "reviewRequired": True,
+        "renames": renames,
+        "orderingMode": {"Unordered": "Remove OrderingMode.",
+                         "PreserveInputOrder": "Remove OrderingMode and set MaxConcurrency to 1."},
+        "outputModeToOutputPolicy": [
+            {"oldName": old, "oldValue": int(value), "newName": new, "newValue": int(number)}
+            for old, value, new, number in rows],
+        "conflicts": "Keep explicit OutputPolicy. Resolve mixed worker limits before deleting legacy keys."
+    }
+    return {"transitions": list(reversed(transitions))}
+
+
 def compatibility(catalog, scenarios):
     result = []
     for scenario in scenarios.values():
@@ -122,6 +243,9 @@ def overview(prefix, previous):
 ## Application development
 
 - [Start here](getting-started.md)
+- [Select an API for generated code](reference/api-selection.md)
+- [Review generated code for common mistakes](reference/anti-patterns.md)
+- [Connect a native view to a cancellable import](recipes/native-ui.md)
 - [Choose an API and find a recipe](recipes/cookbook.md)
 - [Configure a workload and check deployment readiness](recipes/production.md)
 - [Choose the owning package and inspect signatures](reference/api-overview.md)
@@ -136,7 +260,10 @@ def overview(prefix, previous):
 
 - [Packages and API entry points](reference/packages.json)
 - [Package catalog schema](reference/packages.schema.json)
-- [Executable examples](reference/recipes.json)
+- [File apps, expected output and required packages](reference/examples.json)
+- [Runtime configuration schema](reference/configuration.schema.json)
+- [Version transitions and option migrations](reference/migration-map.json)
+- [Consumer recipe lookup](reference/recipes.json)
 - [Warning codes and actions](reference/diagnostics.json)
 - [Configured consumer checks, not test results](reference/compatibility.json)
 
@@ -210,10 +337,17 @@ def generate(write, site):
     codes = diagnostics(read(ROOT / "src/SmartPipe.Core/PipelineFlowWarning.cs"),
                         read(DOCS / "recipes/bounded-output.md"))
     manifest = [package_api(package) for package in catalog["packages"]]
+    apis = {entry["id"]: entry["signatures"] for entry in manifest}
+    policies = verify_configuration(json.loads(read(DOCS / "reference/configuration.schema.json")),
+                                    apis["SmartPipe.Core"], prefix)
+    registered = recipes(scenarios)
     files = {
         "llms.txt": overview(prefix, previous),
         "reference/diagnostics.json": encode({**header, "diagnostics": codes}),
-        "reference/recipes.json": encode({**header, "recipes": recipes(scenarios)}),
+        "reference/recipes.json": encode({**header, "recipes": registered}),
+        "reference/examples.json": encode({**header, "targetFramework": catalog["targetFramework"],
+                                            **examples(scenarios, registered, apis)}),
+        "reference/migration-map.json": encode({**header, **migration_map(prefix, previous, policies, apis)}),
         "reference/compatibility.json": encode({**header, **compatibility(catalog, scenarios)}),
     }
     for path, content in files.items():
@@ -226,7 +360,8 @@ def generate(write, site):
     if site:
         output = DOCS / "_site"
         verify_navigation(output, ("index.md", "reference/compatibility/README.md", *GUIDES))
-        for path in ["reference/packages.json", "reference/packages.schema.json", *(p for p in files if p != "llms.txt")]:
+        for path in ["reference/packages.json", "reference/packages.schema.json", "reference/configuration.schema.json",
+                     *(p for p in files if p != "llms.txt")]:
             require(read(output / path) == read(DOCS / path), f"Missing or stale DocFX resource {path}.")
         index = site_links(output, "llms.txt", files["llms.txt"]) + """
 ## Offline reference

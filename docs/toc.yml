@@ -25,6 +25,8 @@ items:
     href: recipes/testing-pipelines.md
 - name: Integrations
   items:
+  - name: Native UI and screen lifetime
+    href: recipes/native-ui.md
   - name: Native app streams and cancellation
     href: recipes/native-streams.md
   - name: PostgreSQL
@@ -55,6 +57,10 @@ items:
     href: opentelemetry.md
 - name: Reference
   items:
+  - name: Choose an API for generated code
+    href: reference/api-selection.md
+  - name: Review generated code
+    href: reference/anti-patterns.md
   - name: API lookup and coding agents
     href: reference/api-overview.md
   - name: Generated API

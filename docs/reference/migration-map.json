@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 1,
+  "versionPrefix": "2.4.0",
+  "previousStableVersion": "2.3.1",
+  "transitions": [
+    {
+      "from": "2.1.2",
+      "to": "2.2.0",
+      "guide": "docs/migration/2.2.0-integration-packages.md",
+      "matrix": "docs/reference/compatibility/2.1.2-to-2.2.0.md",
+      "notes": "docs/releases/2.2.0.md",
+      "apiChanges": [
+        {
+          "former": [
+            "HttpSelector<T>",
+            "HttpClientFactorySelector<T>"
+          ],
+          "package": "SmartPipe.Extensions.Http",
+          "entryPoints": [
+            "HttpPipelineComponents.Source"
+          ],
+          "reviewRequired": true,
+          "review": "Select a response reader and check client ownership."
+        },
+        {
+          "former": [
+            "HttpSink<T>",
+            "HttpClientFactorySink<T>"
+          ],
+          "package": "SmartPipe.Extensions.Http",
+          "entryPoints": [
+            "HttpPipelineComponents.Sink"
+          ],
+          "reviewRequired": true,
+          "review": "Create a fresh request and content for each attempt."
+        },
+        {
+          "former": [
+            "HttpSelectorStreamingMode"
+          ],
+          "package": "SmartPipe.Extensions.Http.Json",
+          "entryPoints": [
+            "HttpJsonResponseReaders.JsonArray",
+            "HttpJsonResponseReaders.Ndjson"
+          ],
+          "reviewRequired": true,
+          "review": "Choose the wire format."
+        },
+        {
+          "former": [
+            "PollyResilienceTransform<T>"
+          ],
+          "package": "SmartPipe.Extensions.Polly",
+          "entryPoints": [
+            "PollyPipelineComponents.Decorate"
+          ],
+          "reviewRequired": true,
+          "review": "Review inner transform ownership and layered retries."
+        }
+      ]
+    },
+    {
+      "from": "2.2.0",
+      "to": "2.2.1",
+      "guide": "docs/migration/2.2.1-integration-packages.md",
+      "matrix": "docs/reference/compatibility/2.2.0-to-2.2.1.md",
+      "notes": "docs/releases/2.2.1.md"
+    },
+    {
+      "from": "2.2.1",
+      "to": "2.3.0",
+      "guide": "docs/migration/2.3.0-integration-packages.md",
+      "matrix": "docs/reference/compatibility/2.2.1-to-2.3.0.md",
+      "notes": "docs/releases/2.3.0.md",
+      "apiChanges": [
+        {
+          "former": [
+            "breaker.AllowRequest()",
+            "TryAcquireHalfOpenProbe",
+            "breaker.RecordSuccess()",
+            "breaker.RecordFailure()"
+          ],
+          "package": "SmartPipe.Core",
+          "entryPoints": [
+            "CircuitBreaker.AcquirePermit",
+            "CircuitBreakerPermit.RecordSuccess",
+            "CircuitBreakerPermit.RecordFailure"
+          ],
+          "reviewRequired": true,
+          "review": "Check IsAllowed, report the outcome once on the same permit and dispose it. Closed calls can enter too."
+        }
+      ],
+      "runtimeOptions": {
+        "source": "docs/configuration.md#runtime-option-migration",
+        "reviewRequired": true,
+        "renames": {
+          "MaxDegreeOfParallelism": "MaxConcurrency",
+          "AdaptiveParallelism.SampleInterval": "AdaptiveParallelism.EvaluationInterval",
+          "AdaptiveParallelism.Cooldown": "AdaptiveParallelism.AdjustmentCooldown"
+        },
+        "orderingMode": {
+          "Unordered": "Remove OrderingMode.",
+          "PreserveInputOrder": "Remove OrderingMode and set MaxConcurrency to 1."
+        },
+        "outputModeToOutputPolicy": [
+          {
+            "oldName": "EmitAll",
+            "oldValue": 0,
+            "newName": "EmitAll",
+            "newValue": 0
+          },
+          {
+            "oldName": "FailuresOnlyWhenSinkAttached",
+            "oldValue": 1,
+            "newName": "EmitFailuresOnlyWhenSinkAttached",
+            "newValue": 4
+          },
+          {
+            "oldName": "SuppressWhenSinkAttached",
+            "oldValue": 2,
+            "newName": "SuppressAllWhenSinkAttached",
+            "newValue": 3
+          },
+          {
+            "oldName": "SuppressAll",
+            "oldValue": 3,
+            "newName": "SuppressAll",
+            "newValue": 5
+          }
+        ],
+        "conflicts": "Keep explicit OutputPolicy. Resolve mixed worker limits before deleting legacy keys."
+      }
+    },
+    {
+      "from": "2.3.0",
+      "to": "2.3.1",
+      "guide": "docs/migration/2.3.1-integration-packages.md",
+      "matrix": "docs/reference/compatibility/2.3.0-to-2.3.1.md",
+      "notes": "docs/releases/2.3.1.md"
+    },
+    {
+      "from": "2.3.1",
+      "to": "2.4.0",
+      "guide": "docs/migration/2.4.0-integration-packages.md",
+      "matrix": "docs/reference/compatibility/2.3.1-to-2.4.0.md",
+      "notes": "docs/releases/2.4.0.md"
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-smartpipe-versionPrefix": "2.4.0",
+  "x-smartpipe-schemaVersion": 1,
+  "title": "SmartPipe.Core 2.4.0 runtime options, portable JSON profile v1",
+  "description": "Validate the SmartPipe section only. Use exact property and enum names. Supply Clock in code. The runtime validates effective concurrency, time ranges and limits that depend on the machine.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "MaxConcurrency": { "$ref": "#/$defs/positiveInt", "default": 1 },
+    "InputCapacity": { "$ref": "#/$defs/positiveInt", "default": 1024 },
+    "InputFullMode": { "$ref": "#/$defs/fullMode" },
+    "OutputCapacity": { "anyOf": [{ "$ref": "#/$defs/positiveInt" }, { "type": "null" }], "default": null },
+    "OutputFullMode": { "$ref": "#/$defs/fullMode" },
+    "OutputPolicy": {
+      "enum": ["EmitAll", "EmitFailuresOnly", "SuppressSuccessWhenSinkAttached", "SuppressAllWhenSinkAttached", "EmitFailuresOnlyWhenSinkAttached", "SuppressAll"],
+      "default": "SuppressSuccessWhenSinkAttached"
+    },
+    "ObserverDispatch": { "$ref": "#/$defs/ObserverDispatchOptions" },
+    "AdaptiveParallelism": { "$ref": "#/$defs/AdaptiveParallelismOptions" },
+    "RetryBudget": { "$ref": "#/$defs/RetryBudgetOptions" },
+    "TimedAttemptAdmission": { "$ref": "#/$defs/TimedAttemptAdmissionOptions" }
+  },
+  "if": {
+    "required": ["AdaptiveParallelism"],
+    "properties": {
+      "AdaptiveParallelism": { "type": "object", "required": ["Enabled"], "properties": { "Enabled": { "const": true } } }
+    }
+  },
+  "then": { "properties": { "InputFullMode": { "const": "Wait" } } },
+  "$defs": {
+    "positiveInt": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "fraction": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+    "fullMode": { "enum": ["Wait", "DropNewest", "DropOldest", "DropWrite"], "default": "Wait" },
+    "duration": {
+      "description": "Nonnegative TimeSpan in hh:mm:ss or hh:mm:ss.fffffff form, less than one day.",
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,7})?$"
+    },
+    "positiveDuration": {
+      "$ref": "#/$defs/duration",
+      "not": { "pattern": "^00:00:00([.]0+)?$" }
+    },
+    "ObserverDispatchOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Mode": { "enum": ["Inline", "BufferedBestEffort", "BufferedReliable"] },
+        "Capacity": { "$ref": "#/$defs/positiveInt" },
+        "FullMode": { "$ref": "#/$defs/fullMode" },
+        "FailureMode": { "enum": ["UseRegistrationPolicy", "Ignore", "FaultPipeline"] },
+        "FlushOnCompletion": { "type": "boolean", "default": true },
+        "BestEffortWriteTimeout": { "$ref": "#/$defs/duration" },
+        "EmitDroppedObserverEvents": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["Mode"], "properties": { "Mode": { "const": "BufferedReliable" } } },
+          "then": { "properties": { "FullMode": { "const": "Wait" }, "FlushOnCompletion": { "const": true } } }
+        },
+        {
+          "if": {
+            "required": ["Mode", "FullMode"],
+            "properties": { "Mode": { "const": "BufferedBestEffort" }, "FullMode": { "not": { "const": "Wait" } } }
+          },
+          "then": { "required": ["FlushOnCompletion"], "properties": { "FlushOnCompletion": { "const": false } } }
+        }
+      ]
+    },
+    "AdaptiveParallelismOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Enabled": { "type": "boolean" },
+        "MinConcurrency": { "$ref": "#/$defs/positiveInt" },
+        "MaxConcurrency": { "$ref": "#/$defs/positiveInt" },
+        "InitialConcurrency": { "$ref": "#/$defs/positiveInt" },
+        "MaxAdjustmentStep": { "$ref": "#/$defs/positiveInt" },
+        "MinimumFailureSamples": { "$ref": "#/$defs/positiveInt" },
+        "MinSmoothingFactor": { "$ref": "#/$defs/fraction" },
+        "FailurePressureThreshold": { "$ref": "#/$defs/fraction" },
+        "TargetLatency": { "$ref": "#/$defs/positiveDuration" },
+        "DeadZone": { "$ref": "#/$defs/positiveDuration" },
+        "EvaluationInterval": { "$ref": "#/$defs/positiveDuration" },
+        "AdjustmentCooldown": { "$ref": "#/$defs/positiveDuration" }
+      }
+    },
+    "RetryBudgetOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Capacity", "RefillTokensPerSecond"],
+      "properties": {
+        "Capacity": { "$ref": "#/$defs/positiveInt" },
+        "RefillTokensPerSecond": { "type": "number", "minimum": 0, "maximum": 1.7976931348623157e308 }
+      }
+    },
+    "TimedAttemptAdmissionOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["MaxOutstandingAttempts", "Mode"],
+      "properties": {
+        "MaxOutstandingAttempts": { "$ref": "#/$defs/positiveInt" },
+        "Mode": { "enum": ["Wait", "Reject"] }
+      }
+    }
+  }
+}

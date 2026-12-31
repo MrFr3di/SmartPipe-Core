@@ -2,13 +2,14 @@
 
 ## Run from the 2.4.0 checkout
 
-Use the SDK in `global.json`. From the repository root, run either file-based
-app. Both reference the local Transforms project, so you can try them before
+Use the SDK in `global.json`. From the repository root, run any file-based
+app. They reference local projects, so you can try them before
 2.4.0 is published. The first run may need to restore dependencies.
 
 ```bash
 dotnet run --file examples/EvenSquares.cs -c Release
 dotnet run --file examples/BatchTotals.cs -c Release
+dotnet run --file examples/native/Import.cs -c Release
 ```
 
 - **EvenSquares** keeps even numbers, squares them and streams `4`, `16`, `36`
@@ -16,6 +17,8 @@ dotnet run --file examples/BatchTotals.cs -c Release
   shows the same code for a project that already references Transforms.
 - **BatchTotals** skips nulls, groups the remaining three numbers in pairs
   and prints `3, 3`. See [the full program](#try-a-bounded-transformation).
+- **Import** [cancels a staged export and reopens the input](native-ui.md#run-the-cancellation-example)
+  with generated JSON metadata. The previous file survives cancellation.
 
 For a published Core-only example, use the [stable installation guide](../getting-started.md#delegate-pipeline).
 To compare terminal operations, see the [cookbook](cookbook.md#pick-an-api).

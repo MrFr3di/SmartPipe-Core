@@ -85,7 +85,7 @@ await foreach (var square in pipeline.ReadValuesAsync(limit.Token))
     Console.WriteLine(square);
 ```
 
-[Run both 2.4.0 examples from source](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/recipes/compiled-examples.md) · [Build a reusable definition](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/architecture/pipeline-definition-model.md#build-a-reusable-definition)
+[Run the 2.4.0 examples from source](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/recipes/compiled-examples.md) · [Build a reusable definition](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/architecture/pipeline-definition-model.md#build-a-reusable-definition)
 
 ## Package ecosystem
 
@@ -102,11 +102,11 @@ SmartPipe packages on the same version. The guides below follow `main`.
 
 ## Documentation
 
-**2.4.0 preview** · [Cookbook and API selection](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/recipes/cookbook.md) · [Production checklist](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/recipes/production.md) · [Upgrade from 2.3.1](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/migration/2.4.0-integration-packages.md)
+**2.4.0 preview** · [Native UI](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/recipes/native-ui.md) · [Cookbook and API selection](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/recipes/cookbook.md) · [Production checklist](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/recipes/production.md) · [Upgrade from 2.3.1](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/migration/2.4.0-integration-packages.md)
 
 - [Package reference](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/packages.md) lists dependencies and [Native AOT and trimming support](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/aot-compatibility.md) for each integration.
 - [Runtime contracts](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/runtime-contracts.md) cover ownership, shutdown and failure handling. Your application owns durable storage, replay and idempotency.
 - [Changelog](https://github.com/MrFr3di/SmartPipe-Core/blob/main/CHANGELOG.md) and [upgrade guides](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/README.md) cover published releases.
-- [API lookup](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/api-overview.md) explains how to check signatures against your installed version. For coding agents, start with [llms.txt](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/llms.txt) in the 2.4.0 checkout.
+- [API lookup](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/api-overview.md) explains how to check signatures against your installed version. For coding agents, see [API selection](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/reference/api-selection.md) and [llms.txt](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/llms.txt) in the 2.4.0 checkout.
 
 [Contributing](https://github.com/MrFr3di/SmartPipe-Core/blob/main/CONTRIBUTING.md) · [Support](https://github.com/MrFr3di/SmartPipe-Core/blob/main/SUPPORT.md) · [Versioning](https://github.com/MrFr3di/SmartPipe-Core/blob/main/VERSIONING.md) · [Report a vulnerability privately](https://github.com/MrFr3di/SmartPipe-Core/blob/main/SECURITY.md)

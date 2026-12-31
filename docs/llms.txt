@@ -6,6 +6,9 @@
 ## Application development
 
 - [Start here](getting-started.md)
+- [Select an API for generated code](reference/api-selection.md)
+- [Review generated code for common mistakes](reference/anti-patterns.md)
+- [Connect a native view to a cancellable import](recipes/native-ui.md)
 - [Choose an API and find a recipe](recipes/cookbook.md)
 - [Configure a workload and check deployment readiness](recipes/production.md)
 - [Choose the owning package and inspect signatures](reference/api-overview.md)
@@ -20,7 +23,10 @@
 
 - [Packages and API entry points](reference/packages.json)
 - [Package catalog schema](reference/packages.schema.json)
-- [Executable examples](reference/recipes.json)
+- [File apps, expected output and required packages](reference/examples.json)
+- [Runtime configuration schema](reference/configuration.schema.json)
+- [Version transitions and option migrations](reference/migration-map.json)
+- [Consumer recipe lookup](reference/recipes.json)
 - [Warning codes and actions](reference/diagnostics.json)
 - [Configured consumer checks, not test results](reference/compatibility.json)
 

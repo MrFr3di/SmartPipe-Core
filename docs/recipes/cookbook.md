@@ -1,7 +1,7 @@
 # SmartPipe cookbook
 
 Start with the [Core console example](../getting-started.md#delegate-pipeline)
-for **2.3.1** or [run the two source examples](compiled-examples.md) for
+for **2.3.1** or [run the source examples](compiled-examples.md) for
 **2.4.0 development**. Keep the packages in an application on one version.
 The named delegate stages, source batching and terminal helpers below are
 2.4.0 features.
@@ -46,7 +46,7 @@ the [package selector](../getting-started.md#choose-the-integration-package).
 
 | Task | Package | Recipe |
 | --- | --- | --- |
-| Stream a picked file in a native app | `SmartPipe.Extensions.Json` | [Open one stream per run, use generated metadata and handle cancellation](native-streams.md) |
+| Stream a picked file in a native app | `SmartPipe.Extensions.Json` | [Open one stream per run](native-streams.md) and [handle cancellation on window close](native-ui.md) |
 | Validate CSV and export NDJSON | `SmartPipe.Extensions.Csv` + `SmartPipe.Extensions.Json` | [Run the streaming workload](compiled-examples.md#verify-the-package-consumer) and reconcile rejected rows before replacing the output. |
 | Map and group a sequence | `SmartPipe.Extensions.Transforms` | [Filter nulls and total each batch](compiled-examples.md#try-a-bounded-transformation). The final partial batch is observable on natural completion. |
 | Load PostgreSQL | `SmartPipe.Extensions.PostgreSql` | [Write COPY batches](../postgresql.md). Reconcile earlier commits before replay. |

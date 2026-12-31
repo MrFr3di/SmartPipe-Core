@@ -20,6 +20,7 @@ on:
       - 'eng/SmartPipe.Versions.props'
       - 'eng/generate_consumer_docs.py'
       - 'eng/tests/consumer_docs_tests.py'
+      - 'eng/tests/run_doc_examples.py'
       - 'tests/Consumers/Scenarios/**/*.csproj'
       - 'eng/SmartPipe.RepositoryChecks/Documentation/**'
       - 'src/**/PublicAPI.*.txt'
@@ -45,6 +46,7 @@ on:
       - 'eng/SmartPipe.Versions.props'
       - 'eng/generate_consumer_docs.py'
       - 'eng/tests/consumer_docs_tests.py'
+      - 'eng/tests/run_doc_examples.py'
       - 'tests/Consumers/Scenarios/**/*.csproj'
       - 'eng/SmartPipe.RepositoryChecks/Documentation/**'
       - 'src/**/PublicAPI.*.txt'
@@ -94,11 +96,7 @@ jobs:
       - name: Run documented file-based apps
         env:
           RestoreLockedMode: 'true'
-        run: |
-          dotnet run --file examples/EvenSquares.cs -c Release > "$RUNNER_TEMP/squares.txt"
-          diff -u <(printf '4\n16\n36\n') "$RUNNER_TEMP/squares.txt"
-          dotnet run --file examples/BatchTotals.cs -c Release > "$RUNNER_TEMP/batches.txt"
-          diff -u <(printf '3, 3\n') "$RUNNER_TEMP/batches.txt"
+        run: python3 eng/tests/run_doc_examples.py
 
       - name: Restore documentation tool
         run: dotnet tool restore

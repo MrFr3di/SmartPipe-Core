@@ -11,6 +11,66 @@ import generate_consumer_docs as docs
 
 
 class ConsumerDocumentationTests(unittest.TestCase):
+    def test_schema_rejects_stale_options_enum_names_and_versions(self):
+        reference = docs.DOCS / "reference"
+        catalog = json.loads(docs.read(reference / "packages.json"))
+        core = next(p for p in catalog["packages"] if p["id"] == "SmartPipe.Core")
+        signatures = docs.package_api(core)["signatures"]
+        schema = json.loads(docs.read(reference / "configuration.schema.json"))
+        version = schema["x-smartpipe-versionPrefix"]
+        with self.assertRaisesRegex(ValueError, "schema version"):
+            docs.verify_configuration(schema, signatures, "0.0.0")
+        for field in ("Clock", "OutputMode"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "PipelineRuntimeOptions"):
+                docs.verify_configuration({**schema, "properties": {**schema["properties"], field: {}}},
+                                          signatures, version)
+        schema["$defs"]["ObserverDispatchOptions"]["properties"]["Mode"]["enum"].pop()
+        with self.assertRaisesRegex(ValueError, "ObserverDispatchMode"):
+            docs.verify_configuration(schema, signatures, version)
+
+    def test_migrations_keep_historical_delivery_semantics(self):
+        data = json.loads(docs.read(docs.DOCS / "reference/migration-map.json"))
+        steps = {step["to"]: step for step in data["transitions"]}
+        self.assertEqual(data["previousStableVersion"], steps[data["versionPrefix"]]["from"])
+        options = steps["2.3.0"]["runtimeOptions"]
+        self.assertEqual({0: 0, 1: 4, 2: 3, 3: 5},
+                         {row["oldValue"]: row["newValue"] for row in options["outputModeToOutputPolicy"]})
+        self.assertEqual({"MaxDegreeOfParallelism": "MaxConcurrency",
+                          "AdaptiveParallelism.Cooldown": "AdaptiveParallelism.AdjustmentCooldown",
+                          "AdaptiveParallelism.SampleInterval": "AdaptiveParallelism.EvaluationInterval"},
+                         options["renames"])
+        self.assertTrue(options["reviewRequired"])
+        for version in ("2.2.0", "2.3.0"):
+            self.assertTrue(steps[version]["apiChanges"])
+            for change in steps[version]["apiChanges"]:
+                self.assertTrue(change["reviewRequired"])
+
+    def test_removed_migration_target_is_rejected(self):
+        original = docs.package_api
+
+        def without_permit(package):
+            entry = original(package)
+            entry["signatures"] = [s for s in entry["signatures"] if ".AcquirePermit(" not in s]
+            return entry
+
+        with patch.object(docs, "package_api", without_permit), self.assertRaisesRegex(
+                ValueError, "Missing migration target .*AcquirePermit"):
+            docs.generate(False, False)
+
+    def test_example_reference_must_resolve_to_the_indexed_project(self):
+        project = "#:project ../unrelated/SmartPipe.Core.csproj"
+        with patch.object(docs, "read", return_value=project), self.assertRaisesRegex(
+                ValueError, "Unexpected example reference"):
+            docs.examples({}, [], {"SmartPipe.Core"})
+
+    def test_cli_examples_match_the_documented_commands(self):
+        data = json.loads(docs.read(docs.DOCS / "reference/examples.json"))
+        guide = docs.read(docs.DOCS / "recipes/compiled-examples.md")
+        for app in data["fileApps"]:
+            self.assertIn(app["command"], guide.splitlines())
+        native = next(app for app in data["fileApps"] if app["source"] == "examples/native/Import.cs")
+        self.assertIn("\n".join(native["stdout"]), docs.read(docs.DOCS / "recipes/native-ui.md"))
+
     def test_examples_are_the_programs_shown_to_readers(self):
         for sample, page in (("EvenSquares", docs.ROOT / "README.md"),
                              ("BatchTotals", docs.DOCS / "recipes/compiled-examples.md")):
