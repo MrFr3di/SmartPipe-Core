@@ -5,6 +5,8 @@ items:
     href: index.md
   - name: First pipeline and package selection
     href: getting-started.md
+  - name: Cookbook and API selection
+    href: recipes/cookbook.md
   - name: Run the compiled examples
     href: recipes/compiled-examples.md
 - name: Build pipelines
@@ -35,6 +37,8 @@ items:
     href: hosting.md
 - name: Run and diagnose
   items:
+  - name: Tuning and production checklist
+    href: recipes/production.md
   - name: Troubleshooting
     href: recipes/troubleshooting.md
   - name: Graceful shutdown

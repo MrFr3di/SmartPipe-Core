@@ -59,6 +59,7 @@
       }
     ],
     "resource": [
+      { "files": ["images/pipeline.svg"] },
       { "files": ["reference/packages.json", "reference/packages.schema.json", "reference/diagnostics.json", "reference/recipes.json", "reference/compatibility.json"] }
     ],
     "globalMetadata": {

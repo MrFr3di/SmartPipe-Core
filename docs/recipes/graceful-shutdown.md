@@ -9,22 +9,34 @@ runtime should finish before stopping.
 next source boundary, waits for already accepted work, and throws
 `TimeoutException` if the supplied timeout elapses.
 
+This example deliberately discards per-item results. Use it when the sink
+and your failure policy account for every outcome. If the application needs
+item failures, [drain the results concurrently](bounded-output.md#sink-only-pipeline)
+from startup through shutdown. The default policy can still emit failures.
+
 ```csharp
-var run = PipelineBuilder
+await using var run = PipelineBuilder
     .From(source)
     .Transform(stage)
+    .WithRuntimeOptions(new PipelineRuntimeOptions
+    {
+        OutputPolicy = PipelineOutputPolicy.SuppressAllWhenSinkAttached
+    })
     .To(sink);
 
-try
-{
-    await run.DrainAsync(TimeSpan.FromSeconds(30), shutdownToken);
-    await run.Completion;
-}
-catch (TimeoutException)
-{
+// When the application requests shutdown:
+var drain = await run.TryDrainAsync(TimeSpan.FromSeconds(30), shutdownToken);
+if (drain.Status is PipelineDrainStatus.TimedOutStillRunning
+    or PipelineDrainStatus.CancelledByCaller)
     await run.CancelAsync();
-}
+
+await run.Completion;
 ```
+
+`TryDrainAsync` reports a status instead of throwing on a drain timeout.
+The example escalates a cancelled wait or a timeout to cooperative cancellation.
+`Completion` still reports cancellation or a run fault. The drain timeout
+does not bound the time a non-cooperative component can take to stop.
 
 Drain cancels the source-read token. Cooperative sources blocked inside
 `MoveNextAsync` can stop promptly; non-cooperative awaits may still need to

@@ -4,11 +4,16 @@ This document lists the typed runtime configuration surface.
 
 Default `OutputPolicy` is `SuppressSuccessWhenSinkAttached`.
 
-This is the safe default for sink-backed pipelines because successful outputs are not written to `PipelineRun<T>.Outputs` unless the caller explicitly opts into `EmitAll`.
+The sink still writes successful items. With the default policy, failures,
+filtered items and skipped items can fill the output channel. Read results
+while the run is active or explicitly choose a [sink-only policy](recipes/bounded-output.md#sink-only-pipeline).
 
 Use `EmitAll` only when the caller actively consumes `PipelineRun<T>.Outputs`.
 
 ## Runtime Options
+
+See [starting configurations and measurement](recipes/production.md#choose-a-starting-configuration)
+for ordered, parallel and sink-only workloads.
 
 `PipelineRuntimeOptions` controls runtime behavior:
 

@@ -51,6 +51,9 @@ Read results while the pipeline is active, then await completion to observe
 run failures. `await using` releases the run when the scope ends.
 See [bounded output](recipes/bounded-output.md) for sink-backed pipelines.
 
+Before choosing packages, see the [cookbook](recipes/cookbook.md) for
+when to use a pipeline, a channel or an async loop.
+
 ## Choose the integration package
 
 Use `SmartPipe.Core` for the runtime. Add the package that owns each

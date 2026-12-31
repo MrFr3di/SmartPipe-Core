@@ -36,6 +36,7 @@ GUIDES = (
     "recipes/native-streams.md", "recipes/testing-pipelines.md", "recipes/graceful-shutdown.md",
     "recipes/retry-timeout-deadletter.md", "runtime-contracts.md", "aot-compatibility.md",
     "postgresql.md", "transforms.md", "channels.md", "recipes/troubleshooting.md",
+    "recipes/cookbook.md", "recipes/production.md",
 )
 
 
@@ -121,6 +122,8 @@ def overview(prefix, previous):
 ## Application development
 
 - [Start here](getting-started.md)
+- [Choose an API and find a recipe](recipes/cookbook.md)
+- [Configure a workload and check deployment readiness](recipes/production.md)
 - [Choose the owning package and inspect signatures](reference/api-overview.md)
 - [Output, backpressure and preflight warnings](recipes/bounded-output.md)
 - [Import streams, cancellation and ownership](recipes/native-streams.md)
@@ -156,6 +159,9 @@ def site_links(output, source, text):
             return match[0]
         path = posixpath.join(posixpath.dirname(source), url.path) if url.path else source
         path = posixpath.normpath(path)
+        # DocFX publishes the repository README at the site root, alongside docs/index.md.
+        if path == "../README.md":
+            path = "README.md"
         if path.endswith(".md"):
             path = path[:-3] + ".html"
         target = (root / path).resolve()

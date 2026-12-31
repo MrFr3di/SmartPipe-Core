@@ -14,6 +14,7 @@ on:
       - 'VERSIONING.md'
       - 'CHANGELOG.md'
       - 'docs/**'
+      - 'examples/**'
       - 'eng/package-graph.json'
       - 'eng/consumer-scenarios.json'
       - 'eng/SmartPipe.Versions.props'
@@ -38,6 +39,7 @@ on:
       - 'VERSIONING.md'
       - 'CHANGELOG.md'
       - 'docs/**'
+      - 'examples/**'
       - 'eng/package-graph.json'
       - 'eng/consumer-scenarios.json'
       - 'eng/SmartPipe.Versions.props'
@@ -88,6 +90,15 @@ jobs:
         run: |
           python3 eng/tests/consumer_docs_tests.py
           python3 eng/generate_consumer_docs.py --check
+
+      - name: Run documented file-based apps
+        env:
+          RestoreLockedMode: 'true'
+        run: |
+          dotnet run --file examples/EvenSquares.cs -c Release > "$RUNNER_TEMP/squares.txt"
+          diff -u <(printf '4\n16\n36\n') "$RUNNER_TEMP/squares.txt"
+          dotnet run --file examples/BatchTotals.cs -c Release > "$RUNNER_TEMP/batches.txt"
+          diff -u <(printf '3, 3\n') "$RUNNER_TEMP/batches.txt"
 
       - name: Restore documentation tool
         run: dotnet tool restore

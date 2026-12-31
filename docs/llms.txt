@@ -6,6 +6,8 @@
 ## Application development
 
 - [Start here](getting-started.md)
+- [Choose an API and find a recipe](recipes/cookbook.md)
+- [Configure a workload and check deployment readiness](recipes/production.md)
 - [Choose the owning package and inspect signatures](reference/api-overview.md)
 - [Output, backpressure and preflight warnings](recipes/bounded-output.md)
 - [Import streams, cancellation and ownership](recipes/native-streams.md)

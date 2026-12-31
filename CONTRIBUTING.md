@@ -522,6 +522,13 @@ index. To include a guide in the offline reference, add its path to
 `GUIDES` in `eng/generate_consumer_docs.py`. Regenerate tracked indexes
 with `python3 eng/generate_consumer_docs.py --write`.
 
+Keep the [runnable examples](https://github.com/MrFr3di/SmartPipe-Core/blob/integration/2.4.0/docs/recipes/compiled-examples.md)
+in sync with their Markdown snippets. The documentation workflow runs both
+apps and checks their output. When promoting a preview, update the version
+labels and replace integration branch URLs in the root README (including
+the diagram) and this guide before packaging the release. Check both the
+GitHub page and the README inside the Core package.
+
 Run the semantic documentation gate after documentation/package changes:
 
 ```bash
@@ -535,6 +542,8 @@ Build the generated documentation site after public API or documentation changes
 dotnet restore SmartPipe.Core.slnx --locked-mode -p:DisableImplicitLibraryPacksFolder=true
 dotnet build SmartPipe.Core.slnx -c Release --no-restore --warnaserror
 dotnet tool restore
+dotnet run --file examples/EvenSquares.cs -c Release
+dotnet run --file examples/BatchTotals.cs -c Release
 python3 eng/tests/consumer_docs_tests.py
 python3 eng/generate_consumer_docs.py --check
 dotnet tool run docfx -- docs/docfx.json --warningsAsErrors

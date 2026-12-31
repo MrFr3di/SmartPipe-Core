@@ -8,6 +8,8 @@ that matches the packages installed in your project.
 | **2.3.1 · stable** | [Run a Core pipeline](getting-started.md#delegate-pipeline) · [Release notes](releases/2.3.1.md) | [From 2.3.0](migration/2.3.1-integration-packages.md) |
 | **2.4.0 · development** | [Run the compiled examples](recipes/compiled-examples.md) · [What's new](releases/2.4.0.md) | [From 2.3.1](migration/2.4.0-integration-packages.md) |
 
+![An asynchronous source feeds typed stages, an optional sink and a result reader.](images/pipeline.svg)
+
 ## New to SmartPipe
 
 1. [Install Core and run a console application](getting-started.md). The example doubles three numbers and reads the results as they arrive.
@@ -15,6 +17,10 @@ that matches the packages installed in your project.
 3. [Decide who reads the output](recipes/bounded-output.md). A full queue can hold up completion even when a sink has already written an item.
 
 ## How-to guides
+
+Use the [cookbook](recipes/cookbook.md) to compare SmartPipe with Channels
+and TPL Dataflow, select an API and find a working example. For a service,
+[choose a starting configuration and review the deployment checklist](recipes/production.md).
 
 | Task | Guide | Related contract |
 | --- | --- | --- |
@@ -32,7 +38,7 @@ that matches the packages installed in your project.
 
 ## Reference
 
-- [Configuration](configuration.md) covers runtime settings. [Runtime contracts](runtime-contracts.md) explains ownership, backpressure and failure precedence.
+- [Configuration](configuration.md) covers runtime settings. [Runtime contracts](runtime-contracts.md) explain ownership, backpressure and failure precedence.
 - [Architecture](architecture.md) and [pipeline definitions](architecture/pipeline-definition-model.md) explain how a definition becomes a running pipeline.
 - [Package reference](reference/packages.md) lists dependencies and AOT contracts. Use [package ownership](package-ownership.md) to trace a forwarded type.
 - [API lookup](reference/api-overview.md) explains how to verify signatures for an installed version. For coding agents, use the [package catalog](reference/packages.json), [examples](reference/recipes.json) and [warning codes](reference/diagnostics.json).

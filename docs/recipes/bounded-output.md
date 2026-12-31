@@ -12,8 +12,9 @@ through their own dispatcher).
 
 Default `OutputPolicy` is `SuppressSuccessWhenSinkAttached`.
 
-With a sink, this default suppresses successful writes. Failures, filtered
-items and skipped items can still block a run without a reader. For a sink
+The sink still receives successful items. The default policy omits their
+success results from the output channel. Failures, filtered items and
+skipped items can still block a run without a reader. For a sink
 with no output reader, use [the sink-only policy](#sink-only-pipeline).
 
 Use `EmitAll` only when the caller actively consumes `PipelineRun<T>.Outputs`.
@@ -78,7 +79,7 @@ var metrics = await definition.ForEachAsync(async (result, token) =>
 ```
 
 This owns one run and calls the handler sequentially in channel order.
-Parallel stages may finish out of input order. The handler receives the
+Parallel workers may finish items out of input order. The handler receives the
 caller token. It must cooperate with cancellation. A slow handler can
 stall a Wait channel or cause drops with a drop mode. An exception in
 the handler aborts pending work and is reported first if shutdown also

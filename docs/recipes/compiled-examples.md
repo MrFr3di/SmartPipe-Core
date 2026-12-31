@@ -1,5 +1,27 @@
 # Run the examples against packages
 
+## Run from the 2.4.0 checkout
+
+Use the SDK in `global.json`. From the repository root, run either file-based
+app. Both reference the local Transforms project, so you can try them before
+2.4.0 is published. The first run may need to restore dependencies.
+
+```bash
+dotnet run --file examples/EvenSquares.cs -c Release
+dotnet run --file examples/BatchTotals.cs -c Release
+```
+
+- **EvenSquares** keeps even numbers, squares them and streams `4`, `16`, `36`
+  on separate lines. The [README example](../../README.md#filter-and-map-in-240)
+  shows the same code for a project that already references Transforms.
+- **BatchTotals** skips nulls, groups the remaining three numbers in pairs
+  and prints `3, 3`. See [the full program](#try-a-bounded-transformation).
+
+For a published Core-only example, use the [stable installation guide](../getting-started.md#delegate-pipeline).
+To compare terminal operations, see the [cookbook](cookbook.md#pick-an-api).
+
+## Find a package example
+
 Choose a task in [recipes.json](../reference/recipes.json). Each example
 belongs to an executable application in the repository. Open its `source`
 file and search for the `find` text. Use the `scenario` ID to look up

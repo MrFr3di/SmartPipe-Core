@@ -11,6 +11,24 @@ import generate_consumer_docs as docs
 
 
 class ConsumerDocumentationTests(unittest.TestCase):
+    def test_examples_are_the_programs_shown_to_readers(self):
+        for sample, page in (("EvenSquares", docs.ROOT / "README.md"),
+                             ("BatchTotals", docs.DOCS / "recipes/compiled-examples.md")):
+            with self.subTest(sample=sample):
+                app = docs.read(docs.ROOT / "examples" / (sample + ".cs"))
+                reference, _, code = app.partition("\n\n")
+                self.assertTrue(reference.startswith("#:project "))
+                self.assertIn(f"```csharp\n{code}```", docs.read(page))
+
+    def test_offline_recipe_can_link_to_the_packaged_readme(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "README.html").write_text('<h2 id="example">Example</h2>', encoding="utf-8")
+            self.assertEqual("[See](README.html#example)", docs.site_links(
+                root, "recipes/examples.md", "[See](../../README.md#example)"))
+            with self.assertRaisesRegex(ValueError, "Missing site resource"):
+                docs.site_links(root, "recipes/examples.md", "[See](../../../README.md)")
+
     def test_navigation_includes_each_guide_once_across_nested_sections(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
