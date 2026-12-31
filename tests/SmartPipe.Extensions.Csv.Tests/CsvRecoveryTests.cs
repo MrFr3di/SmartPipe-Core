@@ -10,6 +10,8 @@ public sealed class CsvRecoveryTests
     [InlineData("bad,not-a-number")]
     [InlineData("bad,123,extra")]
     [InlineData("bad")]
+    [InlineData("ba\"d,2")]
+    [InlineData("\"bad\"x,2")]
     public async Task SkipAndLog_RejectsBadStructWithoutFabricatingDefault(string rejected)
     {
         var log = new RecordingLogger();
@@ -29,6 +31,43 @@ public sealed class CsvRecoveryTests
     }
 
     [Fact]
+    public async Task SkipAndLog_ReportsBadFieldsOnceAndResumesAtNextLogicalRow()
+    {
+        var reports = new List<InvalidRecordInfo>();
+        var input = new StringReader("Name,Age\nba\"d,3\n\"ok\nrow\",1\n\"bad\"x,2\nlast,4");
+        await using var source = Create(input, new RecordingLogger(), new CsvSourceOptions
+        {
+            InvalidRecordBehavior = CsvInvalidRecordBehavior.SkipAndLog,
+            OnInvalidRecord = reports.Add,
+            BufferSize = 2,
+        });
+        var names = new List<string?>();
+        await foreach (var item in source.ReadEnvelopesAsync(TestContext.Current.CancellationToken))
+            names.Add(item.Payload.Name);
+
+        Assert.Equal(["ok\nrow", "last"], names);
+        Assert.Equal([
+            new InvalidRecordInfo(2, 1, 1, InvalidRecordReason.InvalidFormat),
+            new InvalidRecordInfo(4, 3, 2, InvalidRecordReason.InvalidFormat)
+        ], reports);
+    }
+
+    [Theory]
+    [InlineData("Na\"me,Age\nok,1\n", CsvInvalidRecordBehavior.SkipAndLog)]
+    [InlineData("Name,Age\nba\"d,1\nok,2\n", CsvInvalidRecordBehavior.Throw)]
+    public async Task BadData_IsTerminalForHeadersAndThrowMode(string text, CsvInvalidRecordBehavior behavior)
+    {
+        var log = new RecordingLogger();
+        await using var source = Create(new StringReader(text), log, new CsvSourceOptions
+        {
+            InvalidRecordBehavior = behavior,
+        });
+        await using var reader = source.ReadEnvelopesAsync(TestContext.Current.CancellationToken).GetAsyncEnumerator();
+        await Assert.ThrowsAsync<InvalidDataException>(() => reader.MoveNextAsync().AsTask());
+        Assert.Empty(log.Warnings);
+    }
+
+    [Fact]
     public async Task Throw_PreservesConversionErrorForValueTypes()
     {
         var log = new RecordingLogger();
@@ -38,6 +77,21 @@ public sealed class CsvRecoveryTests
         var failure = await Assert.ThrowsAsync<InvalidDataException>(() => reader.MoveNextAsync().AsTask());
         Assert.IsAssignableFrom<CsvHelper.CsvHelperException>(failure.InnerException);
         Assert.Empty(log.Warnings);
+    }
+
+    [Fact]
+    public async Task Throw_RejectsOversizedOpenQuoteBeforeRequestingMoreData()
+    {
+        var input = new DamagedReader("Name,Age\n\"oversized");
+        await using var source = Create(input, new RecordingLogger(), new CsvSourceOptions
+        {
+            MaxFieldSizeCharacters = 5,
+            InvalidRecordBehavior = CsvInvalidRecordBehavior.Throw,
+        });
+        await using var reader = source.ReadEnvelopesAsync(TestContext.Current.CancellationToken).GetAsyncEnumerator();
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => reader.MoveNextAsync().AsTask());
+        Assert.Equal(1, input.ReadCalls);
+        Assert.Contains("record 2 failed during limit", error.Message);
     }
 
     [Fact]
@@ -200,7 +254,7 @@ public sealed class CsvRecoveryTests
         public int Age { get; set; }
     }
 
-    private sealed class DamagedReader() : StringReader("Name,Age\nfirst,1\npartial")
+    private sealed class DamagedReader(string input = "Name,Age\nfirst,1\npartial") : StringReader(input)
     {
         public InvalidDataException Failure { get; } = new("Damaged input stream");
         public int ReadCalls { get; private set; }

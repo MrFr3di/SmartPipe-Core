@@ -29,6 +29,8 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
     private CsvBoundedRecordTextReader? _bridge;
     private CsvReader? _csv;
     private long _recordIndex;
+    // Null while reading the header or when recovery is disabled.
+    private bool? _badData;
     private bool _initialized;
     private bool _disposed;
     private Task? _disposeTask;
@@ -156,11 +158,18 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
                 ProcessingEnvelope<T>? envelope;
                 try
                 {
+                    if (recovery is not null)
+                        _badData = false;
                     if (!await CsvRecordReader.ReadAsync(csv, cancellationToken).ConfigureAwait(false))
                         break;
 
                     _recordIndex++;
                     envelope = MapRecord(csv, _recordIndex);
+                    if (_badData is true)
+                    {
+                        Reject(_recordIndex, "reading", InvalidRecordReason.InvalidFormat);
+                        continue;
+                    }
                     if (envelope is null)
                         Reject(_recordIndex, MappingCategory, InvalidRecordReason.Mapping);
                     cancellationToken.ThrowIfCancellationRequested();
@@ -311,7 +320,13 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
             MaxFieldSize = _options.MaxFieldSizeCharacters,
             BufferSize = _options.BufferSize,
             ExceptionMessagesContainRawData = false,
-            BadDataFound = _ => throw new InvalidDataException("CSV bad data."),
+            BadDataFound = _ =>
+            {
+                if (_badData is null)
+                    throw new InvalidDataException("CSV bad data.");
+                // Let CsvHelper finish the field so its parser is ready for the next row.
+                _badData = true;
+            },
         };
 
         if (_options.MissingFieldBehavior == CsvMissingFieldBehavior.UseDefault)

@@ -77,7 +77,7 @@ internal sealed class CsvLogicalRecordFramer
     public ValueTask<CsvLogicalRecord?> ReadAsync() => ReadAsync(_defaultCancellationToken);
 
     /// <summary>Reads one complete logical record using the supplied cancellation token for every read.</summary>
-    public async ValueTask<CsvLogicalRecord?> ReadAsync(CancellationToken cancellationToken)
+    public async ValueTask<CsvLogicalRecord?> ReadAsync(CancellationToken cancellationToken, bool recoverLimits = true)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (_unrecoverable)
@@ -118,6 +118,13 @@ internal sealed class CsvLogicalRecordFramer
                 var segment = _readBuffer.AsSpan(start, consumed);
                 if (complete)
                     return Complete(state, segment);
+
+                // A terminal reader must not wait for another chunk once the limit is known.
+                if (!recoverLimits && state.Failure != CsvLimitFailure.None)
+                {
+                    _unrecoverable = true;
+                    throw CreateLimitException(state.Failure);
+                }
 
                 // Only a record crossing a read boundary needs temporary storage.
                 // Keep scanning rejected input for its true boundary, including quoted newlines.

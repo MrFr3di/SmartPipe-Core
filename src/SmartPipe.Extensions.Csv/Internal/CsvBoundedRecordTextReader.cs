@@ -94,7 +94,8 @@ internal class CsvBoundedRecordTextReader : TextReader
             CsvLogicalRecord? record;
             try
             {
-                record = await _framer.ReadAsync(effectiveCancellationToken).ConfigureAwait(false);
+                record = await _framer.ReadAsync(effectiveCancellationToken, recoverLimits: OnSkippedLimit is not null)
+                    .ConfigureAwait(false);
             }
             catch (InvalidDataException failure) when (OnSkippedLimit is not null &&
                 failure.Data[CsvLogicalRecordFramer.FailureKindDataKey] is CsvLogicalRecordFramer.LimitFailureKind)
