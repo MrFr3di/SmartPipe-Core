@@ -2429,6 +2429,7 @@ def main() -> int:
     verify_quick_start()
     verify_archived_release("2.3.0")
     verify_archived_release("2.3.1")
+    verify_archived_release("2.4.0")
     documents = load_workflows()
     validate(documents)
     def artifact_consumer(docs):

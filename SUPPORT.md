@@ -6,9 +6,9 @@ package or compatibility baseline exists.
 
 ## Current release state
 
-- The 2.3.0 release targets .NET 10. See the [release notes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.3.0.md)
+- The 2.4.0 release targets .NET 10. See the [release notes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.4.0.md)
   for package selection and migration guidance.
-- Package Validation for 2.3.0 uses all 20 published 2.2.1 packages.
+- Package Validation for 2.4.0 uses all 20 published 2.3.1 packages.
   The immutable 2.1.2 assets cover the historical facade migration.
   Neither baseline establishes a maintenance window.
 

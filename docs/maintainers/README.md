@@ -18,6 +18,7 @@ Historical records describe the revision that was checked.
 
 | Version | Review | Evidence |
 | --- | --- | --- |
+| 2.4.0 | [Release status](2.4.0/CURRENT_STATE.md) · [Compatibility](../reference/compatibility/2.3.1-to-2.4.0.md) | [Publication receipt](../../evidence/2.4.0/index.json) · [Publishing run](https://github.com/MrFr3di/SmartPipe-Core/actions/runs/53052868295) |
 | 2.3.1 | [Release status](2.3.1/CURRENT_STATE.md) · [Contract audit](2.3.1/contract-audit.md) | [Publication receipt](../../evidence/2.3.1/index.json) · [System validation](2.3.1/system-validation.md) |
 | 2.3.0 | [Integration history](2.3.0/CURRENT_STATE.md) · [Candidate validation](2.3.0/release-acceptance.md) | [Preserved release evidence](2.3.1/evidence.md#230-receipt) |
 | 2.2.1 | [Runtime review](2.2.1/runtime-review-2026-10-08.md) | [Release readiness](2.2.1/release-readiness-2026-10-12.md) |
