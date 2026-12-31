@@ -204,6 +204,15 @@ class ConsumerDocumentationTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "missing"):
                         docs.site_links(root, "recipes/start.md", f"[Missing](../page.md#missing {title})")
 
+    def test_inline_code_cannot_hide_links_in_another_paragraph(self):
+        for separator in ("\n\n", "\n \t\n", "\r\n\r\n"):
+            with self.subTest(separator=separator), self.assertRaisesRegex(ValueError, "missing.md"):
+                docs.site_links(Path("."), "guide.md", f"Unpaired `{separator}[Broken](missing.md) `ok`")
+
+    def test_inline_code_can_wrap_within_a_paragraph_and_include_shorter_runs(self):
+        source = "``Example `\n[Sample](missing.md) ``"
+        self.assertEqual(source, docs.site_links(Path("."), "guide.md", source))
+
     def test_offline_guide_leaves_external_links_and_code_samples_intact(self):
         source = ("[GitHub](https://github.com/org/project/README.md) `[Example](none.md)`\n"
                   "```md\n[Example](none.md)\n```\n~~~markdown\n[Example](none.md)\n~~~")

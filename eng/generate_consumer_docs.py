@@ -299,7 +299,9 @@ def site_links(output, source, text):
 
     return re.sub(
         r"^ {0,3}(?P<fence>`{3,}|~{3,}).*?^ {0,3}(?P=fence)[ \t]*$"
-        r"|(?P<ticks>`+).*?(?P=ticks)|\]\((?P<link>[^\s)]+)"
+        # Code spans can wrap lines, but cannot cross a blank line or close on a shorter run.
+        r"|(?<![\\`])(?P<ticks>`+)(?!`)(?:(?!\n[ \t]*\r?\n).)*?(?<!`)(?P=ticks)(?!`)"
+        r"|\]\((?P<link>[^\s)]+)"
         r"""(?P<title>(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?)\)""",
         rewrite, text, flags=re.MULTILINE | re.DOTALL)
 
