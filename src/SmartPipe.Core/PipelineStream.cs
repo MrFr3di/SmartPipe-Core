@@ -82,7 +82,7 @@ public static class PipelineStream
         }
 
         try { await stream.DisposeAsync().ConfigureAwait(false); }
-        catch (Exception error) { (cleanup ??= []).Add(error); }
+        catch (Exception error) { cleanup = [error]; }
 
         if (failure is null && cleanup is null)
         {

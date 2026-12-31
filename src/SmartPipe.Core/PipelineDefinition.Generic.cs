@@ -77,7 +77,7 @@ public sealed partial class PipelineDefinition<TInput, TOutput>
     {
         List<PipelineFlowWarning>? warnings = null;
         if (!willReadOutputs && CanBlockOnOutput)
-            (warnings ??= []).Add(PipelineFlowWarning.UnreadOutput);
+            warnings = [PipelineFlowWarning.UnreadOutput];
         if (UsesInputChannel && _state.RuntimeOptions.InputFullMode != BoundedChannelFullMode.Wait)
             (warnings ??= []).Add(PipelineFlowWarning.LossyInput);
         if (_state.RuntimeOptions.OutputFullMode != BoundedChannelFullMode.Wait && CanEmitOutput)
@@ -168,7 +168,7 @@ public sealed partial class PipelineDefinition<TInput, TOutput>
         {
             // A full Wait channel cannot finish once its only reader leaves.
             try { await run.AbortAsync(CancellationToken.None).ConfigureAwait(false); }
-            catch (Exception abortError) { (secondary ??= []).Add(abortError); }
+            catch (Exception abortError) { secondary = [abortError]; }
         }
 
         try { await run.Completion.ConfigureAwait(false); }

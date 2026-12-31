@@ -289,7 +289,7 @@ public static class BatchExtensions
             }
             catch (Exception failure)
             {
-                (failures ??= []).Add(failure);
+                failures = [failure];
             }
 
             try
