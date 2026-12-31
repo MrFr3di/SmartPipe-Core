@@ -11,7 +11,7 @@ internal static class BorrowedChannelWrite
     internal static ValueTask WriteAsync<T>(ChannelWriter<T> writer, T item, CancellationToken token)
     {
         if (!token.CanBeCanceled)
-            return writer.WriteAsync(item);
+            return writer.WriteAsync(item, token);
         if (token.IsCancellationRequested)
             return ValueTask.FromCanceled(token);
         if (writer.TryWrite(item))

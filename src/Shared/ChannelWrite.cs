@@ -22,7 +22,7 @@ internal readonly struct ChannelWrite : ICriticalNotifyCompletion
     internal static ChannelWrite Start<T>(ChannelWriter<T> writer, T item, CancellationToken token)
     {
         if (!token.CanBeCanceled)
-            return new(writer.WriteAsync(item));
+            return new(writer.WriteAsync(item, token));
         if (token.IsCancellationRequested)
             return new(ValueTask.FromCanceled(token));
         if (writer.TryWrite(item))

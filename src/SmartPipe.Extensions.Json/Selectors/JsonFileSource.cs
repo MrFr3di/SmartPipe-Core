@@ -210,7 +210,8 @@ public class JsonFileSource<T> : IPipelineSource<T>
                 throw new InvalidOperationException("Batch JSON requires collection metadata.");
             if (!autoDetectedArray)
             {
-                await foreach (var (index, batch) in ReadFramedRecordsAsync(_deserializeBatchRecord, stream, recovery, ct).ConfigureAwait(false))
+                await foreach (var (index, batch) in ReadFramedRecordsAsync(_deserializeBatchRecord, stream, recovery)
+                    .WithCancellation(ct).ConfigureAwait(false))
                 {
                     foreach (var item in batch)
                     {
@@ -257,7 +258,8 @@ public class JsonFileSource<T> : IPipelineSource<T>
         var topLevelValues = format == JsonFileFormat.Ndjson;
         if (format == JsonFileFormat.Ndjson && !autoDetected)
         {
-            await foreach (var (_, item) in ReadFramedRecordsAsync(_deserializeItemRecord, stream, recovery, ct).ConfigureAwait(false))
+            await foreach (var (_, item) in ReadFramedRecordsAsync(_deserializeItemRecord, stream, recovery)
+                .WithCancellation(ct).ConfigureAwait(false))
             {
                 ct.ThrowIfCancellationRequested();
                 yield return ProcessingEnvelope<T>.Create(item);
@@ -287,7 +289,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
         Func<byte[], TRecord?> deserialize,
         Stream stream,
         InvalidRecordTracker? recovery,
-        [EnumeratorCancellation] CancellationToken ct)
+        [EnumeratorCancellation] CancellationToken ct = default)
     {
         var recordIndex = 0L;
         await foreach (var record in Utf8LineRecordReader.ReadAsync(
