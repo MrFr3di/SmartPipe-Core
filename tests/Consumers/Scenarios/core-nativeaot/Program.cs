@@ -9,6 +9,14 @@ var definition = PipelineDefinitionBuilder
         PipelineComponent.RuntimeOwned<IPipelineTransformer<int, int>>(CreateTransformer))
     .Build();
 
+if (definition.GetFlowWarnings(willReadOutputs: false) is not [{ Code: "SPF001", Message.Length: > 0 }]
+    || definition.GetFlowWarnings(willReadOutputs: true).Count != 0)
+    return 1;
+
+var description = definition.Describe(willReadOutputs: true);
+if (description.Stages is not [{ Key: "increment", MaxRetries: 0 }] || description.Warnings.Count != 0)
+    return 1;
+
 await using var run = await definition.StartAsync();
 var value = 0;
 await foreach (var output in run.Outputs.ReadAllAsync())

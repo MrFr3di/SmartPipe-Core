@@ -3,11 +3,12 @@
   <Import Project="$(SmartPipeRepositoryRoot)eng/SmartPipe.Package.props" />
   <PropertyGroup>
     <PackageId>SmartPipe.Testing</PackageId>
-    <Description>Framework-neutral helpers for testing SmartPipe.Core sources and activations.</Description>
+    <Description>Framework-neutral test sources, sinks, observers and bounded pipeline runs for SmartPipe.Core.</Description>
     <PackageTags>smartpipe;pipeline;testing</PackageTags>
     <SmartPipePackageReadmeSource>$(MSBuildProjectDirectory)/README.md</SmartPipePackageReadmeSource>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\ChannelWrite.cs" Link="ChannelWrite.cs" />
     <ProjectReference Include="../SmartPipe.Core/SmartPipe.Core.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
   </ItemGroup>

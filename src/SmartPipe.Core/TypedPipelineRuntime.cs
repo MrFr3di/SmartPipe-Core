@@ -1587,9 +1587,11 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
     {
         var started = _clock.GetTimestamp();
         object current = NormalizeEnvelope(sourceEnvelope);
-        foreach (var stage in _spec.Stages)
+        // The activated stage list is fixed for this run. Indexing avoids allocating
+        // an interface enumerator for each envelope and retaining it across awaits.
+        for (var index = 0; index < _spec.Stages.Count; index++)
         {
-            var stageResult = await _stageExecutor.ExecuteAsync(stage, current, ct)
+            var stageResult = await _stageExecutor.ExecuteAsync(_spec.Stages[index], current, ct)
                 .ConfigureAwait(false);
             if (stageResult.StopProcessing)
                 return new EnvelopeProcessingOutcome(stageResult.FailureAction, stageResult.Failed);
@@ -1598,17 +1600,10 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         }
 
         var outputEnvelope = (ProcessingEnvelope<TOutput>)current;
-        var result = PipelineResult<TOutput>.Success(
-            outputEnvelope.Payload,
-            outputEnvelope.TraceId
-        );
+        if (_sinkExecutor.HasSink)
+            await _sinkExecutor.WriteAsync(outputEnvelope, ct).ConfigureAwait(false);
 
-        await _sinkExecutor.WriteAsync(outputEnvelope, ct).ConfigureAwait(false);
-
-        if (_outputEmitter.ShouldEmit(PipelineResultKind.Success))
-            await _outputEmitter
-                .WriteAsync(new PipelineOutput<TOutput>(outputEnvelope, result), ct)
-                .ConfigureAwait(false);
+        await _outputEmitter.WriteSuccessAsync(outputEnvelope, ct);
 
         var elapsed = _clock.GetElapsedTime(started, _clock.GetTimestamp());
         _metrics.RecordProcessed(Math.Max(0, elapsed.TotalMilliseconds));
@@ -2130,23 +2125,18 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
         if (remaining is null)
             return new RetryDecision(RetryDecisionKind.Retry, nextAttempt, delay);
 
-        // Remaining budget must allow a meaningful next attempt after delay.
-        // 'Meaningful' means the effective attempt timeout for the retry attempt
-        // would be strictly greater than zero, accounting for the delay.
-        var budgetAfterDelay = remaining.Value - delay;
-        if (budgetAfterDelay <= TimeSpan.Zero)
-            return new RetryDecision(RetryDecisionKind.Exhausted, 0, TimeSpan.Zero);
+        return RetryFitsBudget(remaining.Value, delay, stage.FailureOptions.Timeout?.AttemptTimeout)
+            ? new RetryDecision(RetryDecisionKind.Retry, nextAttempt, delay)
+            : new RetryDecision(RetryDecisionKind.Exhausted, 0, TimeSpan.Zero);
+    }
 
-        // If an attempt timeout is configured, the remaining budget after delay
-        // must be at least that value for the retry to complete a full attempt.
-        var attemptTimeout = NormalizeTimeout(stage.FailureOptions.Timeout?.AttemptTimeout);
-        if (attemptTimeout is not null && budgetAfterDelay < attemptTimeout.Value)
-            return new RetryDecision(RetryDecisionKind.Exhausted, 0, TimeSpan.Zero);
-
-        if (budgetAfterDelay <= MinimumRetryAttemptBudget)
-            return new RetryDecision(RetryDecisionKind.Exhausted, 0, TimeSpan.Zero);
-
-        return new RetryDecision(RetryDecisionKind.Retry, nextAttempt, delay);
+    // Shared with static inspection. Execution uses the actual remaining time and jittered delay.
+    internal static bool RetryFitsBudget(TimeSpan remaining, TimeSpan delay, TimeSpan? configuredAttemptTimeout)
+    {
+        var budgetAfterDelay = remaining - delay;
+        var attemptTimeout = NormalizeTimeout(configuredAttemptTimeout);
+        return budgetAfterDelay > MinimumRetryAttemptBudget
+            && (attemptTimeout is null || budgetAfterDelay >= attemptTimeout.Value);
     }
 
     private async ValueTask WriteTerminalAsync(
@@ -2168,9 +2158,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
             };
 
             if (_outputEmitter.ShouldEmit(terminalResult.Kind))
-                await _outputEmitter
-                    .WriteAsync(new PipelineOutput<TOutput>(null, terminalResult), ct)
-                    .ConfigureAwait(false);
+                await _outputEmitter.WriteAsync(new PipelineOutput<TOutput>(null, terminalResult), ct);
             return;
         }
 
@@ -2184,9 +2172,7 @@ internal sealed class TypedPipelineExecutor<TInput, TOutput> : IAsyncDisposable
             );
         var result = PipelineResult<TOutput>.Failure(error, outcome.TraceId);
         if (_outputEmitter.ShouldEmit(PipelineResultKind.Failure))
-            await _outputEmitter
-                .WriteAsync(new PipelineOutput<TOutput>(null, result), ct)
-                .ConfigureAwait(false);
+            await _outputEmitter.WriteAsync(new PipelineOutput<TOutput>(null, result), ct);
     }
 
     private async ValueTask WriteDeadLetterAsync(

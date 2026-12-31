@@ -125,7 +125,7 @@ public sealed class TypedPipelineOwnershipRegressionTests
         using var cancellation = new CancellationTokenSource();
         var writer = new PendingWriteObserver(channel.Writer);
         var emitter = new PipelineOutputEmitter<int>(writer, new PipelineRuntimeOptions(), hasSink: false);
-        var write = emitter.WriteAsync(output, cancellation.Token).AsTask();
+        var write = emitter.WriteAsync(output, cancellation.Token).AsValueTask().AsTask();
         try
         {
             await writer.PendingWrite.Task.WaitAsync(Deadline);
@@ -408,7 +408,8 @@ public sealed class TypedPipelineOwnershipRegressionTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    internal sealed class PendingWriteObserver(ChannelWriter<PipelineOutput<int>> inner) : ChannelWriter<PipelineOutput<int>>
+    internal sealed class PendingWriteObserver(ChannelWriter<PipelineOutput<int>> inner, Action? onHandoff = null)
+        : ChannelWriter<PipelineOutput<int>>
     {
         public TaskCompletionSource PendingWrite { get; } = NewSignal();
         public override bool TryComplete(Exception? error = null) => inner.TryComplete(error);
@@ -416,6 +417,7 @@ public sealed class TypedPipelineOwnershipRegressionTests
         public override ValueTask<bool> WaitToWriteAsync(CancellationToken ct = default) => inner.WaitToWriteAsync(ct);
         public override ValueTask WriteAsync(PipelineOutput<int> item, CancellationToken ct = default)
         {
+            onHandoff?.Invoke();
             var write = inner.WriteAsync(item, ct);
             if (!write.IsCompleted)
                 PendingWrite.TrySetResult();

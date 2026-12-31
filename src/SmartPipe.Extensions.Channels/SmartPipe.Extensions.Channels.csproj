@@ -6,7 +6,7 @@
   <Import Project="$(SmartPipeRepositoryRoot)eng/SmartPipe.Package.props" />
   <PropertyGroup>
     <PackageId>SmartPipe.Extensions.Channels</PackageId>
-    <Description>Channel merge primitives for SmartPipe.Core.</Description>
+    <Description>Channel sources, sinks and merge primitives for SmartPipe.Core.</Description>
     <PackageTags>SmartPipe;pipeline;channels</PackageTags>
     <SmartPipePackageReadmeSource>$(MSBuildProjectDirectory)/README.md</SmartPipePackageReadmeSource>
     <IsAotCompatible>true</IsAotCompatible>
@@ -16,6 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\ChannelWrite.cs" Link="ChannelWrite.cs" />
     <ProjectReference Include="../SmartPipe.Core/SmartPipe.Core.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
   </ItemGroup>

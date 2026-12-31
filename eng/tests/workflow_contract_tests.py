@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import sys
+import textwrap
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -41,7 +42,10 @@ SCENARIO_TEMPLATE_PATTERN = (
 )
 HOSTED_WINDOWS = "windows-latest"
 HOSTED_WINDOWS_JSON = '["windows-latest"]'
-VALIDATION_BRANCHES = ["main", "integration/2.3.1"]
+VALIDATION_BRANCHES = ["main", "integration/2.4.0"]
+NET11_SETUP = "Setup .NET 11 consumer SDK"
+NET11_RUN = "Run .NET 11 managed consumers"
+NET11_PIN = "eng/compatibility/net11/global.json"
 CODEQL_ACTION_REF = (
     "github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c"
 )
@@ -217,6 +221,10 @@ def assert_setup_dotnet_cache_contract(workflow: dict, workflow_name: str) -> No
     require(bool(setup_steps), f"{workflow_name} must contain setup-dotnet steps.")
     for step in setup_steps:
         with_block = step.get("with", {})
+        if workflow_name == "reusable-release-validation.yml" and step.get("name") == NET11_SETUP:
+            require(with_block == {"global-json-file": NET11_PIN, "cache": False},
+                    "The .NET 11 setup must not replace the repository cache.")
+            continue
         require(with_block.get("cache") is True
                 and with_block.get("cache-dependency-path") == "**/packages.lock.json",
                 f"{workflow_name} restore-heavy setup-dotnet must use lock-file keyed caching.")
@@ -499,6 +507,20 @@ def assert_documentation_site_contract(document: dict) -> None:
         "VERSIONING.md",
         "CHANGELOG.md",
         "docs/**",
+        "eng/package-graph.json",
+        "eng/consumer-scenarios.json",
+        "eng/SmartPipe.RepositoryChecks/Documentation/**",
+        "eng/SmartPipe.Versions.props",
+        "eng/generate_consumer_docs.py",
+        "eng/tests/consumer_docs_tests.py",
+        "eng/tests/run_doc_examples.py",
+        "eng/build_versioned_docs.py",
+        "evidence/*/index.json",
+        "evidence/*/*.zip",
+        "examples/**",
+        "tests/Consumers/Scenarios/**/*.csproj",
+        "src/**/PublicAPI.*.txt",
+        "tests/Consumers/Scenarios/**/*.cs",
         "src/**/*.cs",
         "src/**/*.csproj",
         "src/**/README.md",
@@ -506,7 +528,7 @@ def assert_documentation_site_contract(document: dict) -> None:
     for event in ("push", "pull_request"):
         trigger = triggers.get(event, {})
         require(trigger.get("branches") == VALIDATION_BRANCHES,
-                f"Documentation {event} must target main and the 2.3.1 integration branch.")
+                f"Documentation {event} must target main and the 2.4.0 integration branch.")
         require(required_paths.issubset(set(trigger.get("paths", []))),
                 f"Documentation {event} paths must cover docs, package READMEs, and public source/API changes.")
 
@@ -524,6 +546,9 @@ def assert_documentation_site_contract(document: dict) -> None:
     require_same_repository_pr_guard(job, "Documentation build")
 
     job_steps = steps(job, "documentation build")
+    checkout = next(step for step in job_steps if str(step.get("uses", "")).startswith("actions/checkout@"))
+    require(checkout["with"].get("fetch-depth") == 0 and checkout["with"].get("persist-credentials") is False,
+            "The documentation build needs local release tags without persisted credentials.")
     restore = named_step(job_steps, "Restore locked")
     require(str(restore.get("run", "")).strip() ==
             "dotnet restore SmartPipe.Core.slnx --locked-mode -p:DisableImplicitLibraryPacksFolder=true",
@@ -546,6 +571,16 @@ def assert_documentation_site_contract(document: dict) -> None:
             "dotnet tool run docfx -- docs/docfx.json --warningsAsErrors",
             "Documentation workflow must fail on DocFX warnings.")
     upload = named_step(job_steps, "Upload documentation preview")
+    indexes = named_step(job_steps, "Check application indexes")
+    offline = named_step(job_steps, "Assemble offline reference")
+    versions = named_step(job_steps, "Build stable reference and version links")
+    require(str(indexes.get("run", "")).strip().splitlines() ==
+            ["python3 eng/tests/consumer_docs_tests.py", "python3 eng/generate_consumer_docs.py --check"]
+            and offline.get("run") == "python3 eng/generate_consumer_docs.py --site"
+            and versions.get("run") == "python3 eng/build_versioned_docs.py"
+            and job_steps.index(verify_docs) < job_steps.index(indexes) < job_steps.index(docfx)
+            < job_steps.index(offline) < job_steps.index(versions) < job_steps.index(upload),
+            "Check consumer indexes before DocFX and assemble offline documentation before upload.")
     require(upload.get("uses") ==
             "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
             "Documentation preview must use the pinned upload-artifact action.")
@@ -737,11 +772,34 @@ def assert_setup_dotnet_uses_global_json(documents: dict[str, dict]) -> None:
     require(bool(setup_steps), "Release workflows must contain setup-dotnet steps.")
     for file_name, job_name, step in setup_steps:
         with_block = step.get("with")
+        sdk_file = (NET11_PIN if (file_name, job_name, step.get("name")) ==
+                    ("reusable-release-validation.yml", "build-test-pack", NET11_SETUP) else "global.json")
         require(isinstance(with_block, dict)
-                and with_block.get("global-json-file") == "global.json",
+                and with_block.get("global-json-file") == sdk_file,
                 f"{file_name}:{job_name} setup-dotnet must use global.json as the SDK source.")
         require("dotnet-version" not in with_block,
                 f"{file_name}:{job_name} setup-dotnet must not duplicate the SDK version.")
+
+
+def assert_managed_consumer_replay(reusable_steps: list[dict]) -> None:
+    current = named_step(reusable_steps, "Run current consumers")
+    setup = named_step(reusable_steps, NET11_SETUP)
+    replay = named_step(reusable_steps, NET11_RUN)
+    sdk = json.loads((ROOT / NET11_PIN).read_text(encoding="utf-8"))["sdk"]
+    require(re.fullmatch(r"11\.0\.[0-9]{3}", sdk["version"]) is not None
+            and sdk.get("rollForward") == "disable" and sdk.get("allowPrerelease") is False,
+            "The .NET 11 SDK must have a stable exact pin.")
+    require(setup.get("uses") == named_step(reusable_steps, "Setup .NET").get("uses")
+            and str(setup.get("uses", "")).startswith("actions/setup-dotnet@")
+            and setup.get("with") == {"global-json-file": NET11_PIN, "cache": False}
+            and reusable_steps.index(current) < reusable_steps.index(setup) < reusable_steps.index(replay),
+            "The .NET 11 SDK must be installed separately from its pinned global.json after all current consumers.")
+    require(all(step.get("if") == "inputs.validation-mode == 'release'"
+                and "continue-on-error" not in step for step in (setup, replay))
+            and replay.get("shell") == "pwsh"
+            and replay.get("run") == current["run"].replace(
+                "--set current --exclude-category postgresql", "--set net11"),
+            "Release validation must replay all .NET 11 managed consumers against the same packages.")
 
 
 def assert_link_check_exclusion_scoped() -> None:
@@ -810,7 +868,7 @@ def assert_consumer_contract(document: dict | None = None) -> None:
         "health-checks-nativeaot",
         "opentelemetry-direct", "opentelemetry-otlp", "opentelemetry-facade",
         "opentelemetry-trim", "opentelemetry-nativeaot",
-        "channels-direct", "transforms-direct", "logging-direct", "data-annotations-direct",
+        "channel-logging-composition", "channels-direct", "transforms-direct", "logging-direct", "data-annotations-direct",
         "data-annotations-runtime",
     }
     current_ids = [scenario["id"] for scenario in current]
@@ -946,8 +1004,8 @@ def assert_csv_integration_contract(ci: dict, reusable: dict) -> None:
     testing_step = named_step(reusable_steps, "Testing helper tests")
     require(" ".join(str(testing_step.get("run", "")).split()) == (
         f"dotnet test --project {TESTING_TEST_PROJECT} --configuration Release --no-build "
-        "--minimum-expected-tests 1"
-    ), "Reusable validation must run the complete Testing test project with a non-empty gate.")
+        "--minimum-expected-tests 32"
+    ), "Reusable validation must cover the source reader, controlled components and bounded test runner.")
     correctness = str(named_step(reusable_steps, "Extensions correctness regressions").get("run", ""))
     require("HttpSelectorTests" not in correctness
             and f"--project {HTTP_TEST_PROJECT} --no-build -c Release "
@@ -1203,11 +1261,11 @@ def validate(documents: dict[str, dict]) -> None:
         ("dependency-review.yml", dependency_review),
     ):
         require(workflow.get("on", {}).get("pull_request", {}).get("branches", []) == VALIDATION_BRANCHES,
-                f"{workflow_name} pull_request must target main and the 2.3.1 integration branch.")
+                f"{workflow_name} pull_request must target main and the 2.4.0 integration branch.")
 
     for workflow_name in ("ci.yml", "codeql.yml"):
         require(documents[workflow_name].get("on", {}).get("push", {}).get("branches", []) == VALIDATION_BRANCHES,
-                f"{workflow_name} push must target main and the 2.3.1 integration branch.")
+                f"{workflow_name} push must target main and the 2.4.0 integration branch.")
     assert_diagnostic_contract(ci)
     assert_documentation_site_contract(documentation)
 
@@ -1222,7 +1280,7 @@ def validate(documents: dict[str, dict]) -> None:
                         "default": False,
                     },
                     "release-version": {
-                        "description": "Optional package version for release validation (for example 2.3.1-rc.1)",
+                        "description": "Optional package version for release validation (for example 2.4.0-rc.1)",
                         "required": False,
                         "type": "string",
                         "default": "",
@@ -1388,6 +1446,7 @@ def validate(documents: dict[str, dict]) -> None:
             and "--scenario" not in current_consumers[0]
             and "--exclude-category postgresql" in current_consumers[0],
             "Reusable validation must run all current consumers while excluding the PostgreSQL category.")
+    assert_managed_consumer_replay(reusable_steps)
     concurrency_job = reusable["jobs"].get("health-checks-concurrency")
     require(isinstance(concurrency_job, dict),
             "Reusable validation must define the HealthChecks concurrency OS matrix.")
@@ -2351,7 +2410,23 @@ def verify_archived_release(version: str) -> None:
                             f"Archived release asset mismatch for {name}")
 
 
+def verify_quick_start() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    guide = (ROOT / "docs/architecture/pipeline-definition-model.md").read_text(encoding="utf-8")
+    consumer = (ROOT / "tests/Consumers/Scenarios/core-direct/Program.cs").read_text(encoding="utf-8")
+    reusable, marker, checks = consumer.partition("\n// Consumer assertions\n")
+    if not marker or f"```csharp\n{reusable}```" not in guide:
+        raise AssertionError("The reusable definition guide must match the core-direct consumer.")
+
+    # Both examples use the same imports. Omit the local function around the README example.
+    imports, _, _ = reusable.partition("\n\n")
+    example = re.search(r"^static async Task RunQuickStartAsync\(\)\n\{\n(.*?)^\}$", checks, re.M | re.S)
+    if not example or f"```csharp\n{imports}\n\n{textwrap.dedent(example[1])}```" not in readme:
+        raise AssertionError("README quick start must match the core-direct consumer.")
+
+
 def main() -> int:
+    verify_quick_start()
     verify_archived_release("2.3.0")
     verify_archived_release("2.3.1")
     documents = load_workflows()
@@ -2359,7 +2434,13 @@ def main() -> int:
     def artifact_consumer(docs):
         return docs["reusable-postgresql-validation.yml"]["jobs"]["postgresql-consumers"]
 
+    def release_step(docs, name):
+        return named_step(docs["reusable-release-validation.yml"]["jobs"]["build-test-pack"]["steps"], name)
+
     for mutate, expected in (
+        (lambda d: release_step(d, NET11_SETUP)["with"].update({"global-json-file": "global.json"}), "installed separately"),
+        (lambda d: release_step(d, NET11_RUN).update({"continue-on-error": True}), "replay all .NET 11"),
+        (lambda d: release_step(d, NET11_RUN).update({"run": "echo skip"}), "replay all .NET 11"),
         (lambda d: d["publish-nuget.yml"]["jobs"].pop("postgresql-validation"), "artifact gate must exist"),
         (lambda d: d["ci.yml"]["jobs"]["postgresql-integration"].update(needs="validation"), "remain independent"),
         (lambda d: d["publish-nuget.yml"]["jobs"]["postgresql-validation"].update({"continue-on-error": True}), "must be required"),
@@ -2576,7 +2657,7 @@ def main() -> int:
                 assert_mutation_rejected(
                     documents,
                     lambda d: d[workflow]["on"][event]["branches"].remove(branch),
-                    f"{label} {event} must target main and the 2.3.1 integration branch.",
+                    f"{label} {event} must target main and the 2.4.0 integration branch.",
                 )
     assert_mutation_rejected(documents, _remove_linux_offline_verification, "Verify 2.1.2 baseline offline")
     assert_mutation_rejected(documents, _make_windows_offline_network_capable, "must not be network-capable")
@@ -2667,7 +2748,7 @@ def main() -> int:
         lambda docs: named_step(
             docs["reusable-release-validation.yml"]["jobs"]["build-test-pack"]["steps"],
             "Testing helper tests").update({"run": "dotnet test --project " + TESTING_TEST_PROJECT}),
-        "complete Testing test project with a non-empty gate",
+        "cover the source reader, controlled components and bounded test runner",
     )
     assert_mutation_rejected(
         documents,

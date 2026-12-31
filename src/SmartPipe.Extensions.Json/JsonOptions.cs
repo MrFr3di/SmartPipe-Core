@@ -1,3 +1,4 @@
+using SmartPipe.Core;
 using SmartPipe.Extensions.Sinks;
 
 namespace SmartPipe.Extensions;
@@ -40,6 +41,12 @@ public sealed record JsonFileSourceOptions
     public JsonFileFormat Format { get; init; } = JsonFileFormat.Auto;
     /// <summary>Gets the invalid-record behavior.</summary>
     public InvalidJsonRecordBehavior InvalidRecordBehavior { get; init; } = InvalidJsonRecordBehavior.Throw;
+    /// <summary>Maximum rejected data records per enumeration under SkipAndLog. Null disables the limit.</summary>
+    public long? MaxInvalidRecords { get; init; }
+    /// <summary>Maximum cumulative rejected fraction from zero to one, checked from the first data record.</summary>
+    public double? MaxInvalidRatio { get; init; }
+    /// <summary>Reports each rejected logical record once, including a limit breach. A callback failure stops reading.</summary>
+    public Action<InvalidRecordInfo>? OnInvalidRecord { get; init; }
     /// <summary>Gets the maximum JSON nesting depth.</summary>
     public int MaxDepth { get; init; } = 64;
     /// <summary>Gets the maximum encoded size of one framed logical record.</summary>
@@ -67,6 +74,12 @@ public sealed record DeadLetterSourceOptions
     public JsonFileFormat Format { get; init; } = JsonFileFormat.Auto;
     /// <summary>Gets the invalid-record behavior.</summary>
     public InvalidJsonRecordBehavior InvalidRecordBehavior { get; init; } = InvalidJsonRecordBehavior.Throw;
+    /// <summary>Maximum rejected data records per enumeration under SkipAndLog. Null disables the limit.</summary>
+    public long? MaxInvalidRecords { get; init; }
+    /// <summary>Maximum cumulative rejected fraction from zero to one, checked from the first data record.</summary>
+    public double? MaxInvalidRatio { get; init; }
+    /// <summary>Reports each rejected logical record once, including a limit breach. A callback failure stops reading.</summary>
+    public Action<InvalidRecordInfo>? OnInvalidRecord { get; init; }
     /// <summary>Gets the maximum JSON nesting depth.</summary>
     public int MaxDepth { get; init; } = 64;
     /// <summary>Gets the maximum encoded size of one framed logical record.</summary>

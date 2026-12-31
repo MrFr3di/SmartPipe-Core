@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.IO.Enumeration;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -67,7 +68,8 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
         IReadOnlyList<ConsumerScenario> candidates,
         RunConsumersOptions options) =>
         candidates
-            .Where(scenario => scenario.Set == options.Set
+            .Where(scenario => scenario.Set == "current"
+                && (options.Set == "current" || (options.Set == "net11" && scenario.AlsoRunOnNet11))
                 && (options.Category is null || scenario.Category == options.Category)
                 && (options.ExcludeCategory is null || scenario.Category != options.ExcludeCategory)
                 && (options.Scenario is null || scenario.Id == options.Scenario))
@@ -83,12 +85,18 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
     {
         var started = Stopwatch.StartNew();
         var runId = Guid.NewGuid().ToString("N")[..8];
-        var relativeWorkspace = $"artifacts/consumers/{scenario.Id}/{runId}";
+        var net11 = options.Set == "net11";
+        var framework = net11 ? "net11.0" : "net10.0";
+        var workspaces = net11 ? "artifacts/consumers/net11" : "artifacts/consumers";
+        var relativeWorkspace = $"{workspaces}/{scenario.Id}/{runId}";
         var workspace = Path.GetFullPath(relativeWorkspace, options.RepositoryRoot);
         EnsureContained(Path.GetFullPath(options.RepositoryRoot), workspace);
         var source = Path.Combine(workspace, "source");
         var logs = Path.Combine(workspace, "logs");
         Directory.CreateDirectory(source); Directory.CreateDirectory(logs);
+        // SDK resolution starts in the process working directory. Scope the second pin to this application.
+        if (net11)
+            File.Copy(Path.Combine(options.RepositoryRoot, "eng/compatibility/net11/global.json"), Path.Combine(workspace, "global.json"));
         var project = CopyTemplateDirectory(options.RepositoryRoot, scenario.TemplatePath, source);
         var events = new List<ConsumerCommandEvent>();
         var feed = options.PackageDirectory;
@@ -113,6 +121,13 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
         var packages = Path.Combine(workspace, "packages");
         var rid = RuntimeIdentifier();
         var restore = new List<string> { "restore", project, "--configfile", config, "--packages", packages, "--use-lock-file", "--force-evaluate" };
+        if (net11)
+        {
+            // These SDK 11 processes run concurrently under independent process hosts.
+            // A persistent server can be torn down when another host exits.
+            restore.Add("--disable-build-servers");
+            restore.Add($"-p:TargetFramework={framework}");
+        }
         if (scenario.Mode is ConsumerMode.PublishTrimmed or ConsumerMode.PublishNativeAot) { restore.Add("-r"); restore.Add(rid); }
         if (scenario.Mode == ConsumerMode.PublishNativeAot) restore.Add("-p:PublishAot=true");
         if (scenario.ExpectedPublishDiagnostic is { } restoreExpectation)
@@ -141,13 +156,19 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
         }
         else
         {
-            await RunRequiredAsync("dotnet", ["build", project, "-c", "Release", "--no-restore"], source, logs, options.RepositoryRoot, scenario.Timeout, events, ct).ConfigureAwait(false);
-            outputDirectory = Path.Combine(source, "bin", "Release", "net10.0");
+            var build = new List<string> { "build", project, "-c", "Release", "--no-restore" };
+            if (net11)
+            {
+                build.Add("--disable-build-servers");
+                build.Add($"-p:TargetFramework={framework}");
+            }
+            await RunRequiredAsync("dotnet", build, source, logs, options.RepositoryRoot, scenario.Timeout, events, ct).ConfigureAwait(false);
+            outputDirectory = Path.Combine(source, "bin", "Release", framework);
         }
 
         var assets = Path.Combine(source, "obj", "project.assets.json");
         if (!File.Exists(assets)) throw new ConsumerScenarioException("SPCONS011", $"Scenario '{scenario.Id}' did not produce project.assets.json.");
-        var observed = await InspectDependenciesAsync(assets, scenario, ct).ConfigureAwait(false);
+        var observed = await InspectDependenciesAsync(assets, scenario, framework, ct).ConfigureAwait(false);
         IReadOnlyList<string> replacementPackageIds = scenario.PackageIds;
         if (scenario.Mode == ConsumerMode.BinaryCompatibility)
         {
@@ -351,26 +372,31 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
         var evidence = Path.GetRelativePath(root, stderrLog).Replace('\\', '/');
         if (evidence.Length > 768 || evidence.IndexOfAny(['\r', '\n']) >= 0)
             throw new ConsumerScenarioException("SPCONS009", "Consumer stderr evidence path is invalid.");
-        var prefix = $"Consumer command failed ({result.ExitCode}); stderr evidence: {evidence}";
-        var diagnostic = DotNetProcessRunner.Redact(
-                string.IsNullOrWhiteSpace(result.StandardError) ? result.StandardOutput : result.StandardError)
-            .Replace('\r', ' ')
-            .Replace('\n', ' ')
-            .Trim();
-        const string separator = "; diagnostic: ";
-        var available = 1024 - prefix.Length - separator.Length;
-        var suffix = available > 0 && diagnostic.Length > 0
-            ? separator + diagnostic[^Math.Min(available, diagnostic.Length)..]
-            : string.Empty;
-        return new ConsumerScenarioException(
-            "SPCONS014",
-            prefix + suffix);
+        // Keep command arguments, provider errors and consumer payloads in local logs.
+        var phase = result.Command.Split(' ', 3) switch
+        {
+            ["dotnet", "restore", var args] => args.Split(' ').Contains("--locked-mode") ? "locked restore" : "restore",
+            ["dotnet", "build", ..] => "build",
+            ["dotnet", "publish", ..] => "publish",
+            ["dotnet", "msbuild", ..] => "msbuild",
+            _ => "execution",
+        };
+        var output = result.StandardError + "\n" + result.StandardOutput;
+        var diagnostic = Regex.Match(output, @"\berror\s+((?:NU|CS|CA|IL|RS|MSB|SYSLIB|NETSDK)[0-9]{4}):",
+            RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+        var detail = diagnostic.Success ? $" Diagnostic {diagnostic.Groups[1].Value}."
+            : string.IsNullOrWhiteSpace(output) ? " No process output." : string.Empty;
+        return new ConsumerScenarioException("SPCONS014",
+            $"Consumer command failed ({result.ExitCode}) during {phase}.{detail} Local stderr log {evidence}");
     }
 
-    private static async Task<IReadOnlyList<string>> InspectDependenciesAsync(string assetsPath, ConsumerScenario scenario, CancellationToken ct)
+    private static async Task<IReadOnlyList<string>> InspectDependenciesAsync(string assetsPath, ConsumerScenario scenario, string framework, CancellationToken ct)
     {
         await using var stream = File.OpenRead(assetsPath);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+        var targets = document.RootElement.GetProperty("project").GetProperty("frameworks");
+        if (targets.GetPropertyCount() != 1 || !targets.TryGetProperty(framework, out _))
+            throw new ConsumerScenarioException("SPCONS015", $"Scenario '{scenario.Id}' did not restore exclusively for {framework}.");
         var libraries = document.RootElement.GetProperty("libraries").EnumerateObject().Select(x => x.Name.Split('/')[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var actualSmartPipe = libraries.Where(x => x.StartsWith(SmartPipePackagePrefix, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x, StringComparer.Ordinal).ToArray();
         var expectedSmartPipe = scenario.ExpectedSmartPipeDependencies.OrderBy(x => x, StringComparer.Ordinal).ToArray();
@@ -492,18 +518,27 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
 
     private static IEnumerable<string> EnumerateExternalPackageLockFiles(string repositoryRoot)
     {
-        return Directory
-            .EnumerateFiles(repositoryRoot, "packages.lock.json", SearchOption.AllDirectories)
-            .Where(static lockPath => !IsGeneratedOrFixturePath(lockPath));
-    }
-
-    private static bool IsGeneratedOrFixturePath(string lockPath)
-    {
-        var normalized = lockPath.Replace('\\', '/');
-        return normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
-            || normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
-            || normalized.Contains("/artifacts/", StringComparison.OrdinalIgnoreCase)
-            || normalized.Contains("/Fixtures/", StringComparison.OrdinalIgnoreCase);
+        // Prune generated trees before descending. A parent of the checkout can itself be named "artifacts".
+        return new FileSystemEnumerable<string>(
+            repositoryRoot,
+            static (ref FileSystemEntry entry) => entry.ToFullPath(),
+            new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                IgnoreInaccessible = false,
+            })
+        {
+            ShouldIncludePredicate = static (ref FileSystemEntry entry) =>
+                !entry.IsDirectory && entry.FileName.Equals("packages.lock.json", StringComparison.OrdinalIgnoreCase),
+            ShouldRecursePredicate = static (ref FileSystemEntry entry) =>
+                !entry.FileName.Equals("bin", StringComparison.OrdinalIgnoreCase)
+                && !entry.FileName.Equals("obj", StringComparison.OrdinalIgnoreCase)
+                && !entry.FileName.Equals("artifacts", StringComparison.OrdinalIgnoreCase)
+                && !entry.FileName.Equals("Fixtures", StringComparison.OrdinalIgnoreCase)
+                && !entry.FileName.Equals(".nuget", StringComparison.OrdinalIgnoreCase)
+                && !entry.FileName.Equals(".git", StringComparison.OrdinalIgnoreCase),
+        };
     }
 
     private static async Task AddExternalPackageIdsFromLockAsync(
@@ -754,14 +789,14 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
             }
         }
 
-        CopyPostgreSqlSharedSupportIfRequired(root, directory, destination);
+        CopySharedSupportIfRequired(root, directory, destination);
 
         return Path.GetExtension(template).Equals(".csproj", StringComparison.OrdinalIgnoreCase)
             ? Path.Combine(destination, Path.GetFileName(template))
             : Directory.EnumerateFiles(destination, "*.csproj", SearchOption.TopDirectoryOnly).Single();
     }
 
-    private static void CopyPostgreSqlSharedSupportIfRequired(string root, string scenarioDirectory, string destination)
+    private static void CopySharedSupportIfRequired(string root, string scenarioDirectory, string destination)
     {
         var relativeDirectory = Path.GetRelativePath(Path.GetFullPath(root), scenarioDirectory)
             .Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
@@ -769,20 +804,29 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
         if (segments.Length != 4
             || !segments[0].Equals("tests", StringComparison.OrdinalIgnoreCase)
             || !segments[1].Equals("Consumers", StringComparison.OrdinalIgnoreCase)
-            || !segments[2].Equals("Scenarios", StringComparison.OrdinalIgnoreCase)
-            || !segments[3].StartsWith("postgresql-", StringComparison.OrdinalIgnoreCase))
+            || !segments[2].Equals("Scenarios", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
 
-        const string sharedSupportPath = "tests/Consumers/Scenarios/_shared/PostgreSqlConsumerSupport.cs";
-        var sharedSource = ConsumerScenarioLoader.ResolveContained(root, sharedSupportPath, "PostgreSQL shared support");
+        // Copy only the helper used by this template. The .NET 11 workspace has an extra parent directory.
+        string fileName;
+        if (segments[3].StartsWith("postgresql-", StringComparison.OrdinalIgnoreCase))
+            fileName = "PostgreSqlConsumerSupport.cs";
+        else if (segments[3].Equals("opentelemetry-direct", StringComparison.OrdinalIgnoreCase)
+            || segments[3].Equals("opentelemetry-otlp", StringComparison.OrdinalIgnoreCase))
+            fileName = "SharedPipelineSmoke.cs";
+        else
+            return;
+
+        var sharedSupportPath = $"tests/Consumers/Scenarios/_shared/{fileName}";
+        var sharedSource = ConsumerScenarioLoader.ResolveContained(root, sharedSupportPath, "Consumer shared support");
         var sharedSourceDirectory = Path.GetDirectoryName(sharedSource)!;
         if (!File.Exists(sharedSource)
             || (File.GetAttributes(sharedSourceDirectory) & FileAttributes.ReparsePoint) != 0
             || (File.GetAttributes(sharedSource) & FileAttributes.ReparsePoint) != 0)
         {
-            throw new ConsumerScenarioException("SPCONS005", "PostgreSQL shared support must be a contained regular file.");
+            throw new ConsumerScenarioException("SPCONS005", "Consumer shared support must be a contained regular file.");
         }
 
         var workspace = Path.GetFullPath(Path.GetDirectoryName(destination)!);
@@ -792,19 +836,19 @@ internal sealed class ConsumerScenarioRunner(DotNetProcessRunner? processRunner 
             || (Directory.Exists(sharedDestinationDirectory)
                 && (File.GetAttributes(sharedDestinationDirectory) & FileAttributes.ReparsePoint) != 0))
         {
-            throw new ConsumerScenarioException("SPCONS005", "PostgreSQL shared support destination contains a directory link.");
+            throw new ConsumerScenarioException("SPCONS005", "Consumer shared support destination contains a directory link.");
         }
 
         Directory.CreateDirectory(sharedDestinationDirectory);
         if ((File.GetAttributes(sharedDestinationDirectory) & FileAttributes.ReparsePoint) != 0)
-            throw new ConsumerScenarioException("SPCONS005", "PostgreSQL shared support destination contains a directory link.");
+            throw new ConsumerScenarioException("SPCONS005", "Consumer shared support destination contains a directory link.");
 
         var sharedDestination = Path.GetFullPath(Path.Combine(sharedDestinationDirectory, Path.GetFileName(sharedSource)));
         EnsureContained(workspace, sharedDestination);
         if (File.Exists(sharedDestination)
             && (File.GetAttributes(sharedDestination) & FileAttributes.ReparsePoint) != 0)
         {
-            throw new ConsumerScenarioException("SPCONS005", "PostgreSQL shared support destination contains a file link.");
+            throw new ConsumerScenarioException("SPCONS005", "Consumer shared support destination contains a file link.");
         }
 
         File.Copy(sharedSource, sharedDestination);

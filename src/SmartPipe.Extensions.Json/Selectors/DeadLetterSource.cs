@@ -14,6 +14,8 @@ namespace SmartPipe.Extensions.Selectors;
 public class DeadLetterSource<T> : IPipelineSource<T>
 {
     private readonly string _path;
+    private readonly Func<CancellationToken, ValueTask<Stream>>? _openStream;
+    private readonly JsonTypeInfo<DeadLetterEnvelope<T>>? _envelopeTypeInfo;
     private readonly Func<JsonElement, T?>? _deserializeValue;
     private readonly IDeadLetterSerializer<T>? _serializer;
     private readonly DeadLetterSourceOptions _sourceOptions = new();
@@ -76,6 +78,7 @@ public class DeadLetterSource<T> : IPipelineSource<T>
             options,
             logger: null)
     {
+        _envelopeTypeInfo = envelopeTypeInfo;
     }
 
     /// <summary>Create an AOT-safe streaming source using envelope metadata and logging.</summary>
@@ -90,6 +93,7 @@ public class DeadLetterSource<T> : IPipelineSource<T>
             options,
             logger)
     {
+        _envelopeTypeInfo = envelopeTypeInfo;
     }
 
     /// <summary>Create a streaming source using an explicit dead-letter serializer.</summary>
@@ -114,20 +118,34 @@ public class DeadLetterSource<T> : IPipelineSource<T>
         _logger = logger;
     }
 
+    internal DeadLetterSource(
+        Func<CancellationToken, ValueTask<Stream>> openStream,
+        JsonTypeInfo<DeadLetterEnvelope<T>> metadata,
+        DeadLetterSourceOptions options,
+        ILogger<DeadLetterSource<T>>? logger)
+        : this("dead-letter stream", new JsonLinesDeadLetterSerializer<T>(metadata), options, logger)
+    {
+        _openStream = openStream;
+        _envelopeTypeInfo = metadata;
+    }
+
     /// <inheritdoc />
     public async ValueTask InitializeAsync(CancellationToken ct = default)
     {
-        if (!File.Exists(_path))
+        ct.ThrowIfCancellationRequested();
+        if (_openStream is null && !File.Exists(_path))
             throw new FileNotFoundException($"Dead letter file not found: {_path}");
         await Task.CompletedTask;
     }
 
     /// <inheritdoc />
     public async IAsyncEnumerable<ProcessingEnvelope<T>> ReadEnvelopesAsync(
-        [EnumeratorCancellation] CancellationToken ct = default
-    )
+        [EnumeratorCancellation] CancellationToken ct = default)
     {
-        var records = _serializer != null ? ReadCustomSerializerPathAsync(ct) : ReadLegacyPathAsync(ct);
+        ct.ThrowIfCancellationRequested();
+        var records = _serializer is not null
+            ? OwnedJsonInput.ReadAsync(_openStream ?? OpenFileAsync, ReadSerializedAsync, ct)
+            : ReadLegacyPathAsync(ct);
         await foreach (var envelope in records.WithCancellation(ct).ConfigureAwait(false))
         {
             ct.ThrowIfCancellationRequested();
@@ -135,30 +153,43 @@ public class DeadLetterSource<T> : IPipelineSource<T>
         }
     }
 
-    private async IAsyncEnumerable<ProcessingEnvelope<T>> ReadCustomSerializerPathAsync(
-        [EnumeratorCancellation] CancellationToken ct)
-    {
-        await using var stream = new FileStream(
+    private ValueTask<Stream> OpenFileAsync(CancellationToken ct) =>
+        ValueTask.FromResult<Stream>(new FileStream(
             _path,
             FileMode.Open,
             FileAccess.Read,
             FileShare.ReadWrite,
             4096,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var serializerProbe = await JsonStreamProbe.ProbeAsync(stream, ct).ConfigureAwait(false);
-        stream.Position = serializerProbe.ContentStartOffset;
-        if (serializerProbe.FirstSignificantByte is null)
-            yield break;
-        var array = _sourceOptions.Format == JsonFileFormat.Array
-            || (_sourceOptions.Format == JsonFileFormat.Auto && serializerProbe.FirstSignificantByte == (byte)'[');
-        if (array && _sourceOptions.InvalidRecordBehavior == InvalidJsonRecordBehavior.SkipAndLog)
-            throw new ArgumentException("SkipAndLog is supported only for independently framed JSON records.");
+            FileOptions.Asynchronous | FileOptions.SequentialScan));
+
+    private async IAsyncEnumerable<ProcessingEnvelope<T>> ReadSerializedAsync(
+        Stream stream,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        // Forward-only replay has explicit NDJSON framing. Files retain the legacy
+        // BOM probe and the two-pass validation of array documents before replay.
+        var array = false;
+        if (_openStream is null)
+        {
+            var probe = await JsonStreamProbe.ProbeAsync(stream, ct).ConfigureAwait(false);
+            stream.Position = probe.ContentStartOffset;
+            if (probe.FirstSignificantByte is null)
+                yield break;
+            array = _sourceOptions.Format == JsonFileFormat.Array
+                || (_sourceOptions.Format == JsonFileFormat.Auto && probe.FirstSignificantByte == (byte)'[');
+            if (array && _sourceOptions.InvalidRecordBehavior == InvalidJsonRecordBehavior.SkipAndLog)
+                throw new ArgumentException("SkipAndLog is supported only for independently framed JSON records.");
+        }
+
         var envelopes = array
             ? ReadDocumentEnvelopesAsync(stream, ct)
-            : new DeadLetterRecordReader<T>().ReadFramedAsync(
+            : new DeadLetterRecordReader<T>(_envelopeTypeInfo).ReadFramedAsync(
                 stream, _serializer!, _sourceOptions, _logger, _path, ct);
         await foreach (var envelope in envelopes.WithCancellation(ct).ConfigureAwait(false))
         {
+            ct.ThrowIfCancellationRequested();
+            if (envelope is null)
+                throw new JsonException($"Dead-letter record in '{_path}' produced a null envelope.");
             if (envelope.OriginalPayload is null)
                 throw new JsonException($"Dead-letter record in '{_path}' has a null OriginalPayload.");
 

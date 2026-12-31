@@ -1,5 +1,6 @@
 #nullable enable
 
+using SmartPipe.Core;
 using System.Globalization;
 using System.Text;
 
@@ -71,6 +72,12 @@ public sealed record CsvSourceOptions
     public bool HasHeaderRecord { get; init; } = true;
     /// <summary>Gets invalid-record handling.</summary>
     public CsvInvalidRecordBehavior InvalidRecordBehavior { get; init; } = CsvInvalidRecordBehavior.Throw;
+    /// <summary>Maximum rejected data records per enumeration under SkipAndLog. Null disables the limit.</summary>
+    public long? MaxInvalidRecords { get; init; }
+    /// <summary>Maximum cumulative rejected fraction from zero to one, checked from the first data record.</summary>
+    public double? MaxInvalidRatio { get; init; }
+    /// <summary>Reports each rejected logical record once, including a limit breach. A callback failure stops reading.</summary>
+    public Action<InvalidRecordInfo>? OnInvalidRecord { get; init; }
     /// <summary>Gets missing-field handling.</summary>
     public CsvMissingFieldBehavior MissingFieldBehavior { get; init; } = CsvMissingFieldBehavior.Throw;
     /// <summary>Gets header-validation handling.</summary>

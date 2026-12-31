@@ -139,6 +139,8 @@ public sealed class PackageGraphContractTests
     [InlineData("duplicate-id", "SPGRAPH004")]
     [InlineData("duplicate-order", "SPGRAPH005")]
     [InlineData("invalid-enum", "SPGRAPH001")]
+    [InlineData("baseline-property-omitted", "SPGRAPH001")]
+    [InlineData("activation-property-omitted", "SPGRAPH001")]
     [InlineData("active-missing", "SPGRAPH008")]
     [InlineData("planned-missing-epic", "SPGRAPH009")]
     [InlineData("planned-baseline", "SPGRAPH010")]
@@ -278,6 +280,8 @@ public sealed class PackageGraphContractTests
             case "duplicate-id": AddSecond(2, duplicateId: true); break;
             case "duplicate-order": AddSecond(1); break;
             case "invalid-enum": first["lifecycle"] = "retired"; break;
+            case "baseline-property-omitted": first.Remove("baselineVersion"); break;
+            case "activation-property-omitted": first.Remove("activationEpic"); break;
             case "active-missing": first["projectPath"] = "src/Missing/Missing.csproj"; break;
             case "planned-missing-epic": first["lifecycle"] = "planned"; first["activationEpic"] = null; first["scaffoldKind"] = "core-leaf"; first["baselineVersion"] = null; break;
             case "planned-baseline": first["lifecycle"] = "planned"; first["activationEpic"] = "SP220-X"; first["scaffoldKind"] = "core-leaf"; break;

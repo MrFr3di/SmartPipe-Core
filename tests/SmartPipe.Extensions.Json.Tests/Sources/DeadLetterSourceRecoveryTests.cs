@@ -10,6 +10,77 @@ namespace SmartPipe.Extensions.Tests.Sources;
 [Trait("Category", "CorrectnessRegression")]
 public sealed class DeadLetterSourceRecoveryTests
 {
+    [Theory]
+    [InlineData(JsonFileFormat.Array)]
+    [InlineData(JsonFileFormat.Ndjson)]
+    public async Task CustomSerializer_NullEnvelope_IsARecordError(JsonFileFormat format)
+    {
+        var path = await WriteAsync(format == JsonFileFormat.Array ? "[{}]" : "{}");
+        try
+        {
+            await using var source = new DeadLetterSource<string>(path, new FaultSerializer(),
+                new DeadLetterSourceOptions { Format = format });
+            var error = await Assert.ThrowsAsync<JsonException>(() => CollectAsync(source));
+            Assert.Contains("null envelope", error.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task CustomSerializer_NullEnvelope_SkipsOnlyItsOwnLine()
+    {
+        var path = await WriteAsync("{}\n{}");
+        var logger = new CapturingLogger<DeadLetterSource<string>>();
+        try
+        {
+            await using var source = new DeadLetterSource<string>(path, new FaultSerializer(),
+                new DeadLetterSourceOptions
+                {
+                    Format = JsonFileFormat.Ndjson,
+                    InvalidRecordBehavior = InvalidJsonRecordBehavior.SkipAndLog,
+                }, logger);
+            Assert.Equal("ok", Assert.Single(await CollectAsync(source)).Payload);
+            Assert.Equal("Skipping invalid dead-letter record 1.", Assert.Single(logger.Messages));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SkipAndLog_DoesNotTreatSerializerCleanupAsInvalidInput(bool failRead)
+    {
+        var path = await WriteAsync("{}");
+        var logger = new CapturingLogger<DeadLetterSource<string>>();
+        var serializer = new FaultSerializer
+        {
+            ReturnNullFirst = false,
+            ReadFailure = failRead ? new IOException("provider fault") : null,
+            CleanupFailure = new JsonException("serializer cleanup"),
+        };
+        try
+        {
+            await using var source = new DeadLetterSource<string>(path, serializer,
+                new DeadLetterSourceOptions
+                {
+                    Format = JsonFileFormat.Ndjson,
+                    InvalidRecordBehavior = InvalidJsonRecordBehavior.SkipAndLog,
+                }, logger);
+            if (failRead)
+            {
+                var error = await Assert.ThrowsAsync<AggregateException>(() => CollectAsync(source));
+                Assert.Collection(error.InnerExceptions,
+                    failure => Assert.Same(serializer.ReadFailure, failure),
+                    failure => Assert.Same(serializer.CleanupFailure, failure));
+            }
+            else
+                Assert.Same(serializer.CleanupFailure, await Assert.ThrowsAsync<JsonException>(() => CollectAsync(source)));
+            Assert.Equal(1, serializer.Disposals);
+            Assert.Empty(logger.Messages);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public async Task DeadLetterSource_SkipAndLog_SkipsMalformedMiddleLine()
     {
@@ -18,7 +89,8 @@ public sealed class DeadLetterSourceRecoveryTests
         var items = await ReadAsync(json, new() { Format = JsonFileFormat.Ndjson, InvalidRecordBehavior = InvalidJsonRecordBehavior.SkipAndLog }, logger);
 
         Assert.Equal(["one", "two"], items);
-        Assert.Single(logger.Messages);
+        Assert.Equal("Skipping invalid dead-letter record 2.", Assert.Single(logger.Messages));
+        Assert.Null(logger.LastException);
     }
 
     [Fact]
@@ -552,6 +624,41 @@ public sealed class DeadLetterSourceRecoveryTests
         FailedAtUtc = DateTimeOffset.UnixEpoch,
     };
 
+    private sealed class FaultSerializer : IDeadLetterSerializer<string>,
+        IAsyncEnumerable<DeadLetterEnvelope<string>>, IAsyncEnumerator<DeadLetterEnvelope<string>>
+    {
+        private int _record;
+        private bool _yielded;
+        public Exception? ReadFailure { get; init; }
+        public Exception? CleanupFailure { get; init; }
+        public bool ReturnNullFirst { get; init; } = true;
+        public int Disposals { get; private set; }
+        public DeadLetterEnvelope<string> Current =>
+            ReturnNullFirst && _record == 1 ? null! : (DeadLetterEnvelope<string>)(object)Create("ok", 1);
+        public ValueTask WriteAsync(DeadLetterEnvelope<string> envelope, Stream stream, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+        public IAsyncEnumerable<DeadLetterEnvelope<string>> ReadAsync(Stream stream, CancellationToken ct = default) => this;
+        public IAsyncEnumerator<DeadLetterEnvelope<string>> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+        {
+            _record++;
+            _yielded = false;
+            return this;
+        }
+        public ValueTask<bool> MoveNextAsync()
+        {
+            if (ReadFailure is not null)
+                return ValueTask.FromException<bool>(ReadFailure);
+            var next = !_yielded;
+            _yielded = true;
+            return ValueTask.FromResult(next);
+        }
+        public ValueTask DisposeAsync()
+        {
+            Disposals++;
+            return CleanupFailure is null ? ValueTask.CompletedTask : ValueTask.FromException(CleanupFailure);
+        }
+    }
+
     private sealed class MultipleSerializer : IDeadLetterSerializer<string>
     {
         public ValueTask WriteAsync(DeadLetterEnvelope<string> envelope, Stream stream, CancellationToken ct = default) => ValueTask.CompletedTask;
@@ -712,6 +819,11 @@ public sealed class DeadLetterSourceRecoveryTests
         public List<string> Messages { get; } = [];
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception));
+        public Exception? LastException { get; private set; }
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            LastException = exception;
+            Messages.Add(formatter(state, exception));
+        }
     }
 }

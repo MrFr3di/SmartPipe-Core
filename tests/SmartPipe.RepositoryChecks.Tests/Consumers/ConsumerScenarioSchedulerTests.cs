@@ -153,6 +153,7 @@ public sealed class ConsumerScenarioSchedulerTests
         Set = "current",
         Mode = mode,
         TemplatePath = "unused",
+        BaselineVersion = null,
         PackageIds = [],
         ExpectedSmartPipeDependencies = [],
         ForbiddenDependencies = [],

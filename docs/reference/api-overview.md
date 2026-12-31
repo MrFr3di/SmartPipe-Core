@@ -5,6 +5,76 @@ Exact public signatures come from the source/XML documentation and the
 `PublicAPI.Shipped.txt` / `PublicAPI.Unshipped.txt` baselines validated by
 the repository.
 
+When writing code with an assistant, [choose an API for the installed version](api-selection.md)
+and [review the generated patch](anti-patterns.md). The [example catalog](examples.json)
+distinguishes local file apps from packaged consumers.
+
+## Find the package and API for an application
+
+Use [packages.json](packages.json) from the same commit or tag as the
+application's packages. The files referenced by the catalog are relative to
+the repository root. Check the installed version in the application lock
+file. The repository version prefix can refer to an unpublished build.
+For an older release without a catalog, inspect the package XML documentation
+and public API manifests at that release tag.
+
+1. Match the task against `purpose`. Choose an active leaf package unless
+   the application needs the compatibility facade. `dependencies` contains
+   direct SmartPipe edges. References to provider libraries are in the
+   corresponding package project.
+2. Find an exact type in `entryPoints`. Read both `apiFiles` for the
+   signature and nullability. A namespace may differ from the package ID.
+   The packed reference assembly and its XML documentation are authoritative
+   for an installed version.
+3. Check `aotContract` against the [AOT guide](../aot-compatibility.md).
+   Follow the registered `example` and `exampleProject` for required
+   imports and generated metadata. `scenario` identifies that project in
+   `eng/consumer-scenarios.json`. The `exampleMode` describes how CI runs it.
+   An `expectedDiagnostic` such as IL2026 identifies a deliberately guarded
+   code path. Keep the warning visible and review its trimming requirements.
+4. Check [output consumption](../recipes/bounded-output.md), cancellation
+   and ownership before generating application code. Compile the application
+   against its actual target framework and package versions.
+
+For example, from a source checkout, a developer or coding agent can locate
+the HTTP JSON reader and its consumer with this query.
+
+```bash
+jq '.packages[] | select(.id == "SmartPipe.Extensions.Http.Json") |
+    {entryPoints, apiFiles, exampleProject, example, exampleMode, aotContract}' docs/reference/packages.json
+```
+
+The schema version is 1. `verify-docs` checks the catalog against the graph,
+API declarations and consumer scenarios. Only types declared in a package's
+own API manifests are listed as entry points.
+
+## Use the offline reference
+
+The [catalog schema](packages.schema.json) describes the version 1 document.
+Use [recipes.json](recipes.json) to locate [compiled applications](../recipes/compiled-examples.md),
+[diagnostics.json](diagnostics.json) to resolve stable flow warning codes
+and [compatibility.json](compatibility.json) to see the configured consumer
+checks. A listed check describes CI coverage. Consult the run for its result.
+The extra .NET 11 checks apply only to marked managed applications.
+
+Start with `docs/llms.txt` from the same checkout. The DocFX preview also
+contains `llms-full.txt` with selected application guides and
+`reference/api-index.json` with signatures grouped by owning package.
+Removed signatures are excluded. Check nullability and generic constraints
+against the installed reference assembly before generating code.
+
+The combined documentation preview includes `versions.json` at its root.
+Read the selected version's `root` relative to that file, then open
+`reference/api-index.json` under that directory. Check `versionPrefix`
+before using any signature. Each version also has its own search index
+and `xrefmap.yml`. The 2.4.0 guides, configuration schema and
+`llms-full.txt` apply to 2.4.0 only.
+
+To refresh the indexes, run `python3 eng/generate_consumer_docs.py --write`.
+Run `python3 eng/generate_consumer_docs.py --check` to verify them. After a
+DocFX build, `python3 eng/generate_consumer_docs.py --site` assembles the
+offline files in `docs/_site`.
+
 ## Core pipeline model
 
 The primary abstractions are:

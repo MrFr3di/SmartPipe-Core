@@ -115,6 +115,16 @@ timeout. The default fault behavior is `StopApplication`; use `Rethrow`,
 `MarkUnhealthyAndKeepHostAlive`, or `Ignore` only when that lifecycle policy is
 intentional for the host.
 
+If shutdown overlaps activation, the service signals cancellation to the
+factory. A factory should honor that token promptly. The service drains a run
+returned while graceful shutdown is still pending. If the host deadline
+expires first, the service disposes a subsequently returned run without
+attempting a graceful drain. This also applies when the host token is
+already cancelled at entry to `StopAsync`. If the deadline expires during
+drain, the service proceeds to disposal without waiting for execution to
+finish first. Disposal of an active run is still awaited. Keep cleanup
+cooperative with shutdown.
+
 ## Streaming
 
 | Component | Description |

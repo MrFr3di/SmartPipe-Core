@@ -14,6 +14,7 @@
     <VerifyReferenceAotCompatibility>true</VerifyReferenceAotCompatibility>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\ChannelWrite.cs" Link="ChannelWrite.cs" />
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>

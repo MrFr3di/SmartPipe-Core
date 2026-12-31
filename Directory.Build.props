@@ -10,6 +10,8 @@
     <VersionPrefix>$(SmartPipeVersionPrefix)</VersionPrefix>
     <IsPackable>false</IsPackable>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- A test dependency must not install editor files in a developer's checkout. -->
+    <FluentAssertionsSkill>false</FluentAssertionsSkill>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
     <Deterministic>true</Deterministic>
     <AnalysisLevel>latest</AnalysisLevel>

@@ -83,6 +83,11 @@ dotnet test --project tests/SmartPipe.Extensions.Tests/SmartPipe.Extensions.Test
 Run the smallest deterministic test set while iterating. Run the proportional
 repository/package checks before considering the change complete.
 
+The RepositoryChecks tests exercise real process trees. In a Linux
+container, use an init process that reaps orphaned children (for example,
+`docker run --init`). Otherwise a terminated child can keep its PID and
+fail the teardown assertions.
+
 Hosted CI is authoritative for merge/release evidence, and exact-head rules
 apply where the governance policy requires them.
 
@@ -201,9 +206,9 @@ Key rules:
 See [Package authoring](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/contributing/package-authoring.md) for the complete
 graph/ownership/consumer contract.
 
-## Compatibility with 2.3.0
+## Compatibility with 2.3.1
 
-Validate all 20 packages against the published 2.3.0 set. The one-time exception has ended. See the historical
+Validate all 20 packages against the published 2.3.1 set. The one-time exception has ended. See the historical
 [API removal ledger](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.3.0/api-removal-ledger.md)
 and [migration guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.0-integration-packages.md)
 when changing public symbols or configuration.
@@ -244,8 +249,8 @@ test/<short-slug>
 ci/<short-slug>
 ```
 
-For 2.3.1, branch from `integration/2.3.1` and target that branch for review.
-See the [baseline and contract gate](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.3.1/CURRENT_STATE.md).
+For 2.4.0, branch from `integration/2.4.0` and target that branch for review.
+See the [2.3.1 release evidence](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.3.1/CURRENT_STATE.md).
 
 Historical SP220/2.2 maintainer work follows the stricter checkpoint graph in
 [2.2 branch and review policy](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/governance/2.2.0-branch-and-review-policy.md):
@@ -352,22 +357,63 @@ Package work is graph-driven. A typical current-mode validation sequence
 includes:
 
 ```bash
-dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- pack-packages --mode current --configuration Release --package-version 2.3.1-rc.1 --output artifacts/packages --manifest artifacts/packages/manifest.json
+dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- pack-packages --mode current --configuration Release --package-version 2.4.0-rc.1 --output artifacts/packages --manifest artifacts/packages/manifest.json
 
-dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-graph --mode current --package-version 2.3.1-rc.1 --packages artifacts/packages
+dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-graph --mode current --package-version 2.4.0-rc.1 --packages artifacts/packages
 
-dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-metadata --package-directory artifacts/packages --package-version 2.3.1-rc.1 --mode current
+dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-metadata --package-directory artifacts/packages --package-version 2.4.0-rc.1 --mode current
 
-dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-ownership --baseline eng/baselines/2.1.2 --packages artifacts/packages --package-version 2.3.1-rc.1 --mode current
+dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- verify-package-ownership --baseline eng/baselines/2.1.2 --packages artifacts/packages --package-version 2.4.0-rc.1 --mode current
 
-dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- run-consumers --set current --package-directory artifacts/packages --package-version 2.3.1-rc.1
+dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- run-consumers --set current --package-directory artifacts/packages --package-version 2.4.0-rc.1
 ```
 
 Use a fresh package version when an ad-hoc consumer restore could otherwise hit
 NuGet's local package cache.
 
+`verify-package-metadata` checks that each DLL and portable PDB come from
+the same build. For local testing, build and pack from the same checkout
+without changing commits between steps. If you switched revisions, rebuild
+before using `--no-build`. Keep archived CI packages intact.
+
+| Diagnostic | What to check |
+| --- | --- |
+| `SPMETA013` / `SPMETA014` | Use unique JSON properties and an HTTPS mapping for the `/_/*` repository root. Keep local Windows and Unix paths out of the map. |
+| `SPMETA015` | The DLL needs reproducible build metadata, a single portable CodeView entry and a PDB checksum. |
+| `SPMETA019` | The PDB ID differs from the DLL's CodeView GUID or stamp. Check the matching symbol archive. |
+| `SPMETA020` | The PDB content differs from the deterministic checksum in the DLL. Verify the original build artifacts. |
+| `SPMETA021` | The root Source Link mapping must use the package commit. Current mode accepts forks. Release mode requires `https://raw.githubusercontent.com/MrFr3di/SmartPipe-Core/<commit>/*`. |
+
 Consumer scenarios are isolated workspaces and are the executable evidence for
 source, binary, trim, NativeAOT, metadata, and integration claims.
+
+Release validation also builds 17 managed applications against the same
+archives with the SDK pinned by `eng/compatibility/net11/global.json`.
+Install both pinned SDKs side by side and run this from the checkout root.
+
+```bash
+dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj -c Release --no-build -- run-consumers --set net11 --package-directory artifacts/packages --package-version 2.4.0-rc.1
+```
+
+Only applications marked `alsoRunOnNet11` in `eng/consumer-scenarios.json`
+use the additional SDK. They repeat the restore in locked mode and keep
+reports under `artifacts/consumers/net11`. The current set still exercises all
+registered scenarios on .NET 10, including trimming and NativeAOT.
+
+Keep shared consumer sources in `tests/Consumers/Scenarios/_shared`.
+Link the required file from `../_shared` in the project and copy it to
+the workspace sibling in `ConsumerScenarioRunner`. PostgreSQL and
+OpenTelemetry follow this layout. The checkout and the two SDK workspaces
+have different directory depths. Test the copy through `run-consumers`.
+
+CI checks the reports against `eng/consumer-scenarios.json` before upload.
+Each scenario needs one report per selected target framework. Run each job
+in a fresh workspace so earlier reports cannot satisfy the check. For a
+local replay, run `python eng/consumer_reports.py --mode release --version "$version"`
+after both managed target frameworks and the .NET 10 trim, NativeAOT and
+binary checks complete. Use `--mode current` for the default .NET 10 job and
+`--mode postgresql` for the separate PostgreSQL job. The archive verifier
+uses the scenario manifest from the tagged commit.
 
 ### Compatibility-sensitive changes
 
@@ -469,6 +515,21 @@ root policy documents, `docs/**/*.md`, and `src/**/README.md` for links, while
 `verify-docs` checks package/document identity against the canonical package
 graph.
 
+Add application guides to `docs/toc.yml` and link them from the relevant
+task on the [documentation home](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/index.md).
+Keep release evidence under `docs/maintainers/`, outside the public search
+index. To include a guide in the offline reference, add its path to
+`GUIDES` in `eng/generate_consumer_docs.py`. Regenerate tracked indexes
+with `python3 eng/generate_consumer_docs.py --write`.
+
+Keep the [runnable examples](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/compiled-examples.md)
+in sync with their Markdown snippets. The documentation workflow runs the file apps and checks
+their output against `docs/reference/examples.json`. When promoting a preview, update the version
+labels and check for links to the integration branch. Switch
+preview links in the README, diagram, changelog and current guides to
+their permanent destinations before packaging. Verify both the GitHub
+page and the README inside the Core package.
+
 Run the semantic documentation gate after documentation/package changes:
 
 ```bash
@@ -482,8 +543,29 @@ Build the generated documentation site after public API or documentation changes
 dotnet restore SmartPipe.Core.slnx --locked-mode -p:DisableImplicitLibraryPacksFolder=true
 dotnet build SmartPipe.Core.slnx -c Release --no-restore --warnaserror
 dotnet tool restore
+dotnet run --file examples/EvenSquares.cs -c Release
+dotnet run --file examples/BatchTotals.cs -c Release
+dotnet run --file examples/native/Import.cs -c Release
+python3 eng/tests/consumer_docs_tests.py
+python3 eng/generate_consumer_docs.py --check
 dotnet tool run docfx -- docs/docfx.json --warningsAsErrors
+python3 eng/generate_consumer_docs.py --site
+python3 eng/build_versioned_docs.py
 ```
+
+Start with a clean generated output directory. The last command needs the
+local Git tag for `SmartPipePreviousStableVersion`. It checks the tag against
+the release SHA in `evidence/<version>/index.json` and verifies the retained
+producer ZIP and package hashes. Guides and public API manifests come from
+that commit. DocFX reads the released DLLs and XML comments. External type
+references come from the locked solution restore.
+
+Open `index.html` at the preview root for the current version or
+`versions/2.3.1/index.html` for the previous release. For search and navigation, serve
+the extracted directory over local HTTP, for example with
+`python3 -m http.server 8000 --bind 127.0.0.1 --directory docs/_site`.
+Check a shared API page in both directions and the home link on a new guide.
+The read-only documentation workflow uploads a preview artifact only.
 
 The DocFX tool is repository-local and version-pinned in
 `.config/dotnet-tools.json`. Generated API YAML and site output stay under

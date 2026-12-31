@@ -225,10 +225,10 @@ public sealed class PipelineRuntimeOptions
     /// <summary>Gets the maximum number of typed envelopes processed concurrently.</summary>
     public int MaxConcurrency { get; init; } = 1;
 
-    /// <summary>Gets the bounded typed input channel capacity.</summary>
+    /// <summary>Gets the input channel capacity for parallel execution. A single worker reads the source directly.</summary>
     public int InputCapacity { get; init; } = 1024;
 
-    /// <summary>Gets the typed input channel full mode.</summary>
+    /// <summary>Gets the input channel full mode for parallel execution. A single worker reads the source directly.</summary>
     public BoundedChannelFullMode InputFullMode { get; init; } = BoundedChannelFullMode.Wait;
 
     /// <summary>Gets the optional output channel capacity. Null uses the bounded runtime default.</summary>

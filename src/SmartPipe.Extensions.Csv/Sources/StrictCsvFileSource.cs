@@ -5,6 +5,7 @@ using CsvHelper.Configuration;
 using Microsoft.Extensions.Logging;
 using SmartPipe.Core;
 using SmartPipe.Extensions.Csv.Internal;
+using SmartPipe.Shared;
 
 namespace SmartPipe.Extensions.Csv;
 
@@ -19,12 +20,15 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
     private readonly SemaphoreSlim _initializeGate = new(1, 1);
 
     private readonly Func<string, CsvSourceOptionsSnapshot, CancellationToken, ValueTask<TextReader>> _readerFactory;
+    private readonly Func<CancellationToken, ValueTask<Stream>>? _openStream;
     private readonly Func<CsvLogicalRecordFramer, CancellationToken, CsvBoundedRecordTextReader> _bridgeFactory;
     private readonly object _disposeSync = new();
 
     private TextReader? _reader;
+    private Stream? _ownedStream;
     private CsvBoundedRecordTextReader? _bridge;
     private CsvReader? _csv;
+    private long _recordIndex;
     private bool _initialized;
     private bool _disposed;
     private Task? _disposeTask;
@@ -36,7 +40,8 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
         ILogger<StrictCsvFileSource<T>>? logger,
         CancellationToken activationCancellationToken,
         Func<string, CsvSourceOptionsSnapshot, CancellationToken, ValueTask<TextReader>>? readerFactory = null,
-        Func<CsvLogicalRecordFramer, CancellationToken, CsvBoundedRecordTextReader>? bridgeFactory = null)
+        Func<CsvLogicalRecordFramer, CancellationToken, CsvBoundedRecordTextReader>? bridgeFactory = null,
+        Func<CancellationToken, ValueTask<Stream>>? openStream = null)
     {
         _path = path;
         _options = options;
@@ -44,6 +49,7 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
         _logger = logger;
         _activationCancellationToken = activationCancellationToken;
         _readerFactory = readerFactory ?? OpenReaderAsync;
+        _openStream = openStream;
         _bridgeFactory = bridgeFactory ?? (static (framer, cancellationToken) =>
             new CsvBoundedRecordTextReader(framer, cancellationToken));
     }
@@ -58,7 +64,12 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
                 return;
 
             using var linked = CreateLinkedCancellation(ct, out var cancellationToken);
-            _reader = await _readerFactory(_path, _options, cancellationToken).ConfigureAwait(false);
+            if (_openStream is null)
+                _reader = await _readerFactory(_path, _options, cancellationToken).ConfigureAwait(false);
+            else
+                (_reader, _ownedStream) = await CsvStrictEncoding.OpenStreamReaderAsync(
+                    _openStream, _options, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             _bridge = _bridgeFactory(
                 new CsvLogicalRecordFramer(
                     _reader,
@@ -93,41 +104,90 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
         var csv = _csv
             ?? throw new InvalidOperationException("CSV source initialization did not create its CsvReader.");
-        var recordIndex = 0L;
+        _recordIndex = 0;
+        var recovery = _options.InvalidRecordBehavior == CsvInvalidRecordBehavior.SkipAndLog
+            ? new InvalidRecordTracker(_options.MaxInvalidRecords, _options.MaxInvalidRatio, _options.OnInvalidRecord)
+            : null;
         Exception? primaryFailure = null;
+
+        void Reject(long index, string category, InvalidRecordReason reason)
+        {
+            try
+            {
+                recovery!.Reject(index, reason, _options.HasHeaderRecord);
+                LogSkipped(index, category);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            catch (Exception failure)
+            {
+                // User callbacks and logging failures must never be treated as malformed CSV.
+                primaryFailure = failure;
+                throw;
+            }
+        }
 
         try
         {
             if (_options.HasHeaderRecord)
             {
-                var header = await ReadHeaderOutcomeAsync(
-                    csv,
-                    cancellationToken,
-                    recordIndex).ConfigureAwait(false);
-                recordIndex = header.RecordIndex;
-                primaryFailure = header.Failure;
-                if (primaryFailure is null && !header.HasRecord)
-                    yield break;
+                try
+                {
+                    if (!await CsvRecordReader.ReadAsync(csv, cancellationToken).ConfigureAwait(false))
+                        yield break;
+                    _recordIndex++;
+                    csv.ReadHeader();
+                    csv.ValidateHeader<T>();
+                }
+                catch (Exception exception) when (exception is CsvHelperException or InvalidDataException)
+                {
+                    primaryFailure = CreateHeaderException(exception);
+                }
+                catch (Exception exception)
+                {
+                    primaryFailure = exception;
+                }
             }
+
+            if (_options.InvalidRecordBehavior == CsvInvalidRecordBehavior.SkipAndLog)
+                _bridge!.OnSkippedLimit = () => Reject(++_recordIndex, "limit", InvalidRecordReason.Limit);
 
             while (primaryFailure is null)
             {
-                var record = await ReadRecordOutcomeAsync(
-                    csv,
-                    cancellationToken,
-                    recordIndex).ConfigureAwait(false);
-                recordIndex = record.RecordIndex;
-
-                if (record.Failure is not null)
+                ProcessingEnvelope<T>? envelope;
+                try
                 {
-                    primaryFailure = record.Failure;
+                    if (!await CsvRecordReader.ReadAsync(csv, cancellationToken).ConfigureAwait(false))
+                        break;
+
+                    _recordIndex++;
+                    envelope = MapRecord(csv, _recordIndex);
+                    if (envelope is null)
+                        Reject(_recordIndex, MappingCategory, InvalidRecordReason.Mapping);
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+                catch (InvalidDataException exception) when (
+                    primaryFailure is null && exception.Data[CsvLogicalRecordFramer.FailureKindDataKey] is string kind)
+                {
+                    var category = kind == CsvLogicalRecordFramer.LimitFailureKind ? "limit" : "framing";
+                    primaryFailure = CreateDataException(_recordIndex + 1, exception, category);
+                    break;
+                }
+                catch (CsvHelperException exception) when (primaryFailure is null)
+                {
+                    _recordIndex++;
+                    if (_options.InvalidRecordBehavior == CsvInvalidRecordBehavior.Throw)
+                        primaryFailure = CreateDataException(_recordIndex, exception, "reading");
+                    else
+                        Reject(_recordIndex, "reading", InvalidRecordReason.InvalidFormat);
+                    continue;
+                }
+                catch (Exception exception)
+                {
+                    primaryFailure = exception;
                     break;
                 }
 
-                if (!record.HasRecord)
-                    break;
-
-                if (record.Envelope is { } envelope)
+                if (envelope is not null)
                     yield return envelope;
             }
         }
@@ -141,104 +201,20 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
             ExceptionDispatchInfo.Capture(primaryFailure).Throw();
     }
 
-    private async ValueTask<CsvHeaderReadOutcome> ReadHeaderOutcomeAsync(
-        CsvReader csv,
-        CancellationToken cancellationToken,
-        long recordIndex)
-    {
-        try
-        {
-            var headerResult = await ReadNextAsync(
-                csv,
-                cancellationToken,
-                recordIndex,
-                isHeader: true).ConfigureAwait(false);
-            if (!headerResult.HasRecord)
-                return new(headerResult.RecordIndex, HasRecord: false, Failure: null);
-
-            csv.ReadHeader();
-            csv.ValidateHeader<T>();
-            return new(headerResult.RecordIndex, HasRecord: true, Failure: null);
-        }
-        catch (OperationCanceledException exception)
-        {
-            return new(recordIndex, HasRecord: false, Failure: exception);
-        }
-        catch (Exception exception) when (exception is CsvHelperException or InvalidDataException)
-        {
-            return new(recordIndex, HasRecord: false, Failure: CreateHeaderException(exception));
-        }
-        catch (Exception exception)
-        {
-            return new(recordIndex, HasRecord: false, Failure: exception);
-        }
-    }
-
-    private async ValueTask<CsvRecordReadOutcome> ReadRecordOutcomeAsync(
-        CsvReader csv,
-        CancellationToken cancellationToken,
-        long recordIndex)
-    {
-        CsvReadResult readResult;
-        try
-        {
-            readResult = await ReadNextAsync(
-                csv,
-                cancellationToken,
-                recordIndex,
-                isHeader: false).ConfigureAwait(false);
-        }
-        catch (Exception exception)
-        {
-            return new(recordIndex, HasRecord: false, Envelope: null, Failure: exception);
-        }
-
-        if (!readResult.HasRecord)
-            return new(readResult.RecordIndex, HasRecord: false, Envelope: null, Failure: null);
-
-        return MapRecord(csv, readResult.RecordIndex);
-    }
-
-    private CsvRecordReadOutcome MapRecord(CsvReader csv, long recordIndex)
+    private ProcessingEnvelope<T>? MapRecord(CsvReader csv, long recordIndex)
     {
         try
         {
             var value = csv.GetRecord<T>();
-            if (value is not null)
-            {
-                return new(
-                    recordIndex,
-                    HasRecord: true,
-                    Envelope: ProcessingEnvelope<T>.Create(value),
-                    Failure: null);
-            }
-
-            var nullRecord = new InvalidDataException("CSV record mapped to null.");
-            return HandleDataFailure(recordIndex, nullRecord, MappingCategory)
-                ? new(recordIndex, HasRecord: true, Envelope: null, Failure: null)
-                : new(
-                    recordIndex,
-                    HasRecord: true,
-                    Envelope: null,
-                    Failure: CreateDataException(recordIndex, nullRecord, MappingCategory));
-        }
-        catch (OperationCanceledException exception)
-        {
-            return new(recordIndex, HasRecord: true, Envelope: null, Failure: exception);
+            if (value is null)
+                throw new InvalidDataException("CSV record mapped to null.");
+            return ProcessingEnvelope<T>.Create(value);
         }
         catch (Exception exception) when (exception is CsvHelperException or InvalidDataException)
         {
-            return HandleDataFailure(recordIndex, exception, MappingCategory)
-                ? new(recordIndex, HasRecord: true, Envelope: null, Failure: null)
-                : new(
-                    recordIndex,
-                    HasRecord: true,
-                    Envelope: null,
-                    Failure: CreateDataException(recordIndex, exception, MappingCategory));
-        }
-        catch (Exception exception)
-        {
-            return new(recordIndex, HasRecord: true, Envelope: null, Failure: exception);
+            if (_options.InvalidRecordBehavior == CsvInvalidRecordBehavior.Throw)
+                throw CreateDataException(recordIndex, exception, MappingCategory);
+            return null;
         }
     }
 
@@ -306,80 +282,17 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
         bridge.SetDefaultCancellationToken(cancellationToken);
     }
 
-    private async ValueTask<CsvReadResult> ReadNextAsync(
-        CsvReader csv,
-        CancellationToken cancellationToken,
-        long recordIndex,
-        bool isHeader)
-    {
-        while (true)
-        {
-            try
-            {
-                var hasRecord = await CsvRecordReader.ReadAsync(csv, cancellationToken).ConfigureAwait(false);
-                if (!hasRecord)
-                    return new CsvReadResult(false, recordIndex);
-                recordIndex++;
-                return new CsvReadResult(true, recordIndex);
-            }
-            catch (InvalidDataException exception)
-            {
-                recordIndex++;
-                var category = IsUnrecoverable(exception) ? "framing" : "limit";
-                if (isHeader || IsUnrecoverable(exception) || !HandleDataFailure(recordIndex, exception, category))
-                    throw CreateHeaderOrDataException(recordIndex, exception, isHeader, category);
-            }
-            catch (CsvHelperException exception)
-            {
-                recordIndex++;
-                if (isHeader || !HandleDataFailure(recordIndex, exception, "reading"))
-                    throw CreateHeaderOrDataException(recordIndex, exception, isHeader, "reading");
-            }
-        }
-    }
-
-    private static bool IsUnrecoverable(InvalidDataException exception) =>
-        exception.Data[CsvLogicalRecordFramer.FailureKindDataKey] is string kind
-            && kind == CsvLogicalRecordFramer.UnrecoverableFailureKind;
-
-    private bool HandleDataFailure(long recordIndex, Exception exception, string category)
-    {
-        if (_options.InvalidRecordBehavior == CsvInvalidRecordBehavior.Throw)
-            return false;
-
-        _logger?.LogWarning(
-            "Skipping CSV record {RecordIndex} in {Path}; failure category {FailureCategory}.",
+    private void LogSkipped(long recordIndex, string category) =>
+        _logger!.LogWarning(
+            "Skipping CSV record {RecordIndex} during {FailureCategory}.",
             recordIndex,
-            _path,
             category);
-        return true;
-    }
 
     private static InvalidDataException CreateHeaderException(Exception exception) =>
         new("CSV header validation failed.", exception);
 
     private static InvalidDataException CreateDataException(long recordIndex, Exception exception, string category) =>
         new($"CSV record {recordIndex} failed during {category}.", exception);
-
-    private static InvalidDataException CreateHeaderOrDataException(
-        long recordIndex,
-        Exception exception,
-        bool isHeader,
-        string category) =>
-        isHeader
-            ? CreateHeaderException(exception)
-            : CreateDataException(recordIndex, exception, category);
-
-    private readonly record struct CsvHeaderReadOutcome(
-        long RecordIndex,
-        bool HasRecord,
-        Exception? Failure);
-
-    private readonly record struct CsvRecordReadOutcome(
-        long RecordIndex,
-        bool HasRecord,
-        ProcessingEnvelope<T>? Envelope,
-        Exception? Failure);
 
     private CsvConfiguration CreateConfiguration()
     {
@@ -399,7 +312,6 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
             BufferSize = _options.BufferSize,
             ExceptionMessagesContainRawData = false,
             BadDataFound = _ => throw new InvalidDataException("CSV bad data."),
-            ReadingExceptionOccurred = _ => false,
         };
 
         if (_options.MissingFieldBehavior == CsvMissingFieldBehavior.UseDefault)
@@ -410,7 +322,7 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
         return configuration;
     }
 
-    private ValueTask<IReadOnlyList<Exception>> DisposeResourcesAsync()
+    private async ValueTask<IReadOnlyList<Exception>> DisposeResourcesAsync()
     {
         var failures = new List<Exception>();
         var csv = Interlocked.Exchange(ref _csv, null);
@@ -443,8 +355,19 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
             failures.Add(exception);
         }
 
+        var stream = Interlocked.Exchange(ref _ownedStream, null);
+        try
+        {
+            if (stream is not null)
+                await stream.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
+
         _initialized = false;
-        return ValueTask.FromResult<IReadOnlyList<Exception>>(failures);
+        return failures;
     }
 
     private static async ValueTask<TextReader> OpenReaderAsync(
@@ -493,6 +416,4 @@ internal sealed class StrictCsvFileSource<T> : IPipelineSource<T>
         effective = linked.Token;
         return linked;
     }
-
-    private readonly record struct CsvReadResult(bool HasRecord, long RecordIndex);
 }

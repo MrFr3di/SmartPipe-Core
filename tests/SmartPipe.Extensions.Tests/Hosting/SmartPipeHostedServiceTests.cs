@@ -2,7 +2,6 @@
 
 using System.Threading.Channels;
 using FluentAssertions;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SmartPipe.Core;
@@ -12,6 +11,122 @@ namespace SmartPipe.Extensions.Tests.Hosting;
 
 public sealed class SmartPipeHostedServiceTests
 {
+    [Fact]
+    public async Task StopAsync_DuringActivation_DrainsLateRunAndDisposesOnce()
+    {
+        var run = new ControlledRun();
+        run.OnDrain = (_, _) =>
+        {
+            run.Completion.TrySetResult();
+            return ValueTask.CompletedTask;
+        };
+        var factory = new ControlledFactory(run);
+        var activation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        factory.Activation = activation.Task;
+        using var service = new TestHostedService(factory);
+        await service.StartAndWaitAsync();
+
+        var stop = service.StopAsync(CancellationToken.None);
+        activation.SetResult();
+        try
+        {
+            await stop.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            run.Completion.TrySetResult();
+        }
+
+        run.DrainCalls.Should().Be(1);
+        run.DisposeCalls.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StopAsync_HostDeadlineDuringActivation_DisposesLateRunWithoutDrain(bool expiredAtEntry)
+    {
+        var run = new ControlledRun();
+        var activation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var service = new TestHostedService(new ControlledFactory(run) { Activation = activation.Task });
+        using var deadline = new CancellationTokenSource();
+        await service.StartAndWaitAsync();
+
+        if (expiredAtEntry)
+            await deadline.CancelAsync();
+        var stop = service.StopAsync(deadline.Token);
+        try
+        {
+            if (!expiredAtEntry)
+                await deadline.CancelAsync();
+            await stop.WaitAsync(TimeSpan.FromSeconds(5));
+            run.DisposeCalls.Should().Be(0);
+        }
+        finally
+        {
+            activation.SetResult();
+            if (!stop.IsCompleted)
+                run.Completion.TrySetResult();
+        }
+        await service.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(5));
+
+        run.DrainCalls.Should().Be(0);
+        run.DisposeCalls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task StopAsync_HostDeadlineDuringDrain_DisposesRunThatNeedsDisposalToComplete()
+    {
+        using var deadline = new CancellationTokenSource();
+        var run = new ControlledRun();
+        run.OnDrain = (_, token) =>
+        {
+            deadline.Cancel();
+            return ValueTask.FromCanceled(token);
+        };
+        var disposing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        run.OnDispose = async () =>
+        {
+            disposing.TrySetResult();
+            await release.Task;
+            run.Completion.TrySetResult();
+        };
+        using var service = new TestHostedService(new ControlledFactory(run));
+        await service.StartAndWaitAsync();
+
+        try
+        {
+            var stop = service.StopAsync(deadline.Token);
+            await disposing.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            stop.IsCompleted.Should().BeFalse();
+            release.SetResult();
+            await stop.WaitAsync(TimeSpan.FromSeconds(5));
+            run.Completion.Task.IsCompletedSuccessfully.Should().BeTrue();
+            await service.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(5));
+            run.DrainCalls.Should().Be(1);
+            run.DisposeCalls.Should().Be(1);
+        }
+        finally
+        {
+            release.TrySetResult();
+            run.Completion.TrySetResult();
+        }
+    }
+
+    [Fact]
+    public async Task StopAsync_CancelsFactoryWaitingForShutdown()
+    {
+        var run = new ControlledRun();
+        using var service = new TestHostedService(new ControlledFactory(run) { WaitForCancellation = true });
+        await service.StartAndWaitAsync();
+
+        await service.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+
+        run.DrainCalls.Should().Be(0);
+        run.DisposeCalls.Should().Be(0);
+    }
+
     [Fact]
     public async Task StopAsync_AttemptsDrainBaseStopAndDisposeIndependently()
     {
@@ -23,15 +138,14 @@ public sealed class SmartPipeHostedServiceTests
             OnDrain = (_, _) => ValueTask.FromException(drainException),
             OnDispose = () => ValueTask.FromException(disposeException),
         };
-        var service = CreateService(
+        using var service = new TestHostedService(
             new ControlledFactory(run),
             new SmartPipeHostedServiceOptions
             {
                 FailureBehavior = SmartPipeHostedFailureBehavior.Rethrow,
             });
 
-        await service.StartAsync(CancellationToken.None);
-        await run.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await service.StartAndWaitAsync();
         run.Completion.SetException(baseStopException);
 
         var act = async () => await service.StopAsync(CancellationToken.None);
@@ -49,11 +163,10 @@ public sealed class SmartPipeHostedServiceTests
     public async Task StopAsync_WhenHostTokenAlreadyCancelled_SkipsDrainAndStillDisposes()
     {
         var run = new ControlledRun();
-        var service = CreateService(new ControlledFactory(run));
+        using var service = new TestHostedService(new ControlledFactory(run));
         using var cts = new CancellationTokenSource();
 
-        await service.StartAsync(CancellationToken.None);
-        await run.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await service.StartAndWaitAsync();
         run.Completion.SetResult();
         await cts.CancelAsync();
 
@@ -85,12 +198,11 @@ public sealed class SmartPipeHostedServiceTests
                 throw;
             }
         };
-        var service = CreateService(
+        using var service = new TestHostedService(
             new ControlledFactory(run),
             new SmartPipeHostedServiceOptions { DrainTimeout = TimeSpan.FromMilliseconds(123) });
 
-        await service.StartAsync(CancellationToken.None);
-        await run.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await service.StartAndWaitAsync();
         run.Completion.SetResult();
 
         await service.StopAsync(hostCts.Token);
@@ -100,16 +212,30 @@ public sealed class SmartPipeHostedServiceTests
         run.DisposeCalls.Should().Be(1);
     }
 
-    private static SmartPipeHostedService<int, int> CreateService(
+    private sealed class TestHostedService(
         ISmartPipeFactory<int, int> factory,
-        SmartPipeHostedServiceOptions? options = null,
-        IHostApplicationLifetime? lifetime = null)
-    {
-        return new SmartPipeHostedService<int, int>(
+        SmartPipeHostedServiceOptions? options = null)
+        : SmartPipeHostedService<int, int>(
             factory,
             NullLogger<SmartPipeHostedService<int, int>>.Instance,
-            Options.Create(options ?? new SmartPipeHostedServiceOptions()),
-            lifetime);
+            Options.Create(options ?? new SmartPipeHostedServiceOptions()))
+    {
+        private readonly TaskCompletionSource _suspended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task StartAndWaitAsync()
+        {
+            await StartAsync(CancellationToken.None);
+            await _suspended.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        protected override Task ExecuteAsync(CancellationToken ct)
+        {
+            // The first incomplete await is either our gated factory or run.Completion.
+            // Signalling inside the factory would race publication of the active run.
+            var execution = base.ExecuteAsync(ct);
+            _suspended.TrySetResult();
+            return execution;
+        }
     }
 
     private sealed class ControlledFactory : ISmartPipeFactory<int, int>
@@ -123,8 +249,19 @@ public sealed class SmartPipeHostedServiceTests
 
         public PipelineRun<int> Start(CancellationToken ct = default) => _run.ToPipelineRun();
 
-        public Task<PipelineRun<int>> StartAsync(CancellationToken ct = default) =>
-            Task.FromResult(_run.ToPipelineRun());
+        public bool WaitForCancellation { get; init; }
+
+        public Task Activation { get; set; } = Task.CompletedTask;
+
+        public async Task<PipelineRun<int>> StartAsync(CancellationToken ct = default)
+        {
+            if (WaitForCancellation)
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+
+            var run = _run.ToPipelineRun();
+            await Activation;
+            return run;
+        }
     }
 
     private sealed class ControlledRun
@@ -132,9 +269,6 @@ public sealed class SmartPipeHostedServiceTests
         private readonly Channel<PipelineOutput<int>> _outputs = Channel.CreateUnbounded<PipelineOutput<int>>();
 
         public TaskCompletionSource Completion { get; } =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource Started { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Func<TimeSpan, CancellationToken, ValueTask>? OnDrain { get; set; }
@@ -147,7 +281,6 @@ public sealed class SmartPipeHostedServiceTests
 
         public PipelineRun<int> ToPipelineRun()
         {
-            Started.TrySetResult();
             return new PipelineRun<int>(
                 _outputs.Reader,
                 Completion.Task,

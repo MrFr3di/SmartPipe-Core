@@ -8,21 +8,20 @@ namespace SmartPipe.Core;
 /// Immutable lineage view with amortized O(1) append.
 /// </summary>
 /// <remarks>
-/// Views share one backing array. A view exposes only its own prefix, and a slot past that prefix is
-/// written at most once by the first view that claims it; any later append from an older view copies
-/// the prefix into a new array. Every published view therefore stays immutable while a linear stage
-/// chain appends without re-copying its whole history per stage.
+/// The first entry needs no spare slots. Longer views share a backing array and expose only
+/// their own prefix. A slot past that prefix is claimed once. Later appends from an older
+/// view copy the prefix into a new array, preserving every published view.
 /// </remarks>
 internal sealed class LineageTrail : IReadOnlyList<LineageEntry>
 {
     private const int InitialCapacity = 4;
 
-    private readonly Buffer _buffer;
+    private readonly LineageEntry[] _items;
     private readonly int _count;
 
-    private LineageTrail(Buffer buffer, int count)
+    private LineageTrail(LineageEntry[] items, int count)
     {
-        _buffer = buffer;
+        _items = items;
         _count = count;
     }
 
@@ -35,7 +34,7 @@ internal sealed class LineageTrail : IReadOnlyList<LineageEntry>
             if ((uint)index >= (uint)_count)
                 throw new ArgumentOutOfRangeException(nameof(index));
 
-            return _buffer.Items[index];
+            return _items[index];
         }
     }
 
@@ -47,43 +46,63 @@ internal sealed class LineageTrail : IReadOnlyList<LineageEntry>
         if (current is LineageTrail trail)
             return trail.Append(next);
 
+        if (current is Single single)
+            return single.Append(next);
+
         var count = current.Count;
+        if (count == 0)
+            return new Single(next);
+
         var items = new LineageEntry[Math.Max(InitialCapacity, count * 2)];
         for (var index = 0; index < count; index++)
             items[index] = current[index];
 
         items[count] = next;
-        return new LineageTrail(new Buffer(items, count + 1), count + 1);
+        return new LineageTrail(items, count + 1);
     }
 
     public IEnumerator<LineageEntry> GetEnumerator()
     {
-        var items = _buffer.Items;
         for (var index = 0; index < _count; index++)
-            yield return items[index];
+            yield return _items[index];
     }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    private LineageTrail Append(LineageEntry next)
+    private sealed class Single(LineageEntry entry) : IReadOnlyList<LineageEntry>
     {
-        var buffer = _buffer;
-        if (_count < buffer.Items.Length
-            && Interlocked.CompareExchange(ref buffer.Used, _count + 1, _count) == _count)
+        public int Count => 1;
+
+        public LineageEntry this[int index] => index == 0
+            ? entry
+            : throw new ArgumentOutOfRangeException(nameof(index));
+
+        public IEnumerator<LineageEntry> GetEnumerator()
         {
-            buffer.Items[_count] = next;
-            return new LineageTrail(buffer, _count + 1);
+            yield return entry;
         }
 
-        var items = new LineageEntry[Math.Max(InitialCapacity, _count * 2)];
-        Array.Copy(buffer.Items, items, _count);
-        items[_count] = next;
-        return new LineageTrail(new Buffer(items, _count + 1), _count + 1);
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        internal LineageTrail Append(LineageEntry next)
+        {
+            var items = new LineageEntry[InitialCapacity];
+            items[0] = entry;
+            items[1] = next;
+            return new LineageTrail(items, 2);
+        }
     }
 
-    private sealed class Buffer(LineageEntry[] items, int used)
+    private LineageTrail Append(LineageEntry next)
     {
-        public readonly LineageEntry[] Items = items;
-        public int Used = used;
+        // A published entry is never null. Claiming the next slot also publishes the entry
+        // atomically, so a branch from this same prefix must take a private copy.
+        if (_count < _items.Length && Interlocked.CompareExchange(ref _items[_count], next, null) is null)
+            return new LineageTrail(_items, _count + 1);
+
+        var items = new LineageEntry[Math.Max(InitialCapacity, _count * 2)];
+        Array.Copy(_items, items, _count);
+        items[_count] = next;
+        return new LineageTrail(items, _count + 1);
     }
 }

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Xml.Linq;
 using SmartPipe.RepositoryChecks.Consumers;
 using SmartPipe.RepositoryChecks.Infrastructure;
 using SmartPipe.RepositoryChecks.NuGet;
@@ -65,6 +66,49 @@ public sealed class ConsumerScenarioRunnerTests
                 throw new InvalidOperationException("A gated process must be canceled.");
             }
             finally { Interlocked.Decrement(ref _active); }
+        }
+    }
+
+    [Theory]
+    [InlineData("net11", true)]
+    [InlineData("current", false)]
+    public async Task ManagedReplay_IsolatesBothRestoresAndBuildFromSharedServers(string set, bool isolated)
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
+        var process = new StopAtBuild();
+        try
+        {
+            var failure = await Assert.ThrowsAsync<ConsumerScenarioException>(() =>
+                new ConsumerScenarioRunner(new DotNetProcessRunner(process)).RunAsync(
+                    new(root, set, Path.Combine(root, "artifacts/packages"), "2.4.0-rc.1",
+                        "eng/consumer-scenarios.json", Scenario: "core-direct"), TestContext.Current.CancellationToken));
+            Assert.Equal("SPCONS014", failure.Code);
+            Assert.Equal(["restore", "restore", "build"], process.Requests.Select(r => r.Arguments[0]));
+            Assert.Contains("--locked-mode", process.Requests[1].Arguments);
+            Assert.All(process.Requests, request =>
+            {
+                Assert.Equal(isolated, request.Arguments.Contains("--disable-build-servers"));
+                Assert.Equal(isolated, request.Arguments.Contains("-p:TargetFramework=net11.0"));
+            });
+            Assert.Contains("during build", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("No process output", failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (process.Requests.Count > 0)
+                Directory.Delete(Path.GetDirectoryName(process.Requests[0].WorkingDirectory!)!, recursive: true);
+        }
+    }
+
+    private sealed class StopAtBuild : IProcessRunner
+    {
+        public List<ProcessRequest> Requests { get; } = [];
+
+        public Task<ProcessResult> RunAsync(ProcessRequest request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            return Task.FromResult(new ProcessResult(request.Arguments[0] == "build" ? 1 : 0, "", "",
+                Path.Combine(request.OutputLogDirectory!, "stdout.log"), Path.Combine(request.OutputLogDirectory!, "stderr.log")));
         }
     }
 
@@ -157,12 +201,31 @@ public sealed class ConsumerScenarioRunnerTests
             Category = category,
             Mode = ConsumerMode.BuildAndRun,
             TemplatePath = string.Empty,
+            BaselineVersion = null,
             PackageIds = [],
             ExpectedSmartPipeDependencies = [],
             ForbiddenDependencies = [],
             Timeout = TimeSpan.FromSeconds(1),
             RunSecondLockedRestore = false,
         };
+    }
+
+    [Fact]
+    public async Task ExternalPackageSourceMapping_ScopesGeneratedDirectoriesToCheckout()
+    {
+        using var fixture = new RepositoryTestDirectory();
+        const string checkout = "artifacts/checkout";
+        fixture.Write($"{checkout}/Directory.Packages.props", "<Project />");
+        fixture.Write($"{checkout}/src/Example/packages.lock.json",
+            """{"dependencies":{"net10.0":{"Real.Dependency":{},"SmartPipe.Core":{}}}}""");
+        foreach (var directory in new[] { "OBJ", "Bin", "artifacts", "Fixtures", ".nuget", ".git" })
+            fixture.Write($"{checkout}/nested/{directory}/old/packages.lock.json", "ignored generated file");
+
+        var ids = await ConsumerScenarioRunner.ReadExternalPackageIdsAsync(
+            Path.Combine(fixture.Path, checkout), TestContext.Current.CancellationToken);
+
+        Assert.Contains("Real.Dependency", ids);
+        Assert.DoesNotContain("SmartPipe.Core", ids);
     }
 
     [Fact]
@@ -212,6 +275,21 @@ public sealed class ConsumerScenarioRunnerTests
         Assert.Contains("Microsoft.Extensions.Compliance.Abstractions", packageIds);
         Assert.Contains("Polly.Extensions", packageIds);
         Assert.DoesNotContain("SmartPipe.Extensions", packageIds);
+    }
+
+    [Fact]
+    public void ProcessFailure_IdentifiesLockedRestoreAndCodeWithoutEchoingTheLogOrArguments()
+    {
+        using var fixture = new RepositoryTestDirectory();
+        var result = new DotNetProcessResult(1, "project : error NU1004: confidential payload", "private feed",
+            Path.Combine(fixture.Path, "stdout.log"), Path.Combine(fixture.Path, "stderr.log"),
+            "dotnet restore secret-project.csproj --locked-mode", DateTimeOffset.UnixEpoch, 22);
+        var error = ConsumerScenarioRunner.BuildProcessFailure(result, fixture.Path);
+        Assert.Contains("during locked restore", error.Message, StringComparison.Ordinal);
+        Assert.Contains("NU1004", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("private feed", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("payload", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-project", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -625,6 +703,30 @@ public sealed class ConsumerScenarioRunnerTests
         catch (DirectoryNotFoundException)
         {
         }
+    }
+
+    [Theory]
+    [InlineData("opentelemetry-direct", "artifacts/consumers/net11")]
+    [InlineData("opentelemetry-direct", "artifacts/consumers")]
+    [InlineData("opentelemetry-otlp", "artifacts/consumers")]
+    public void TemplateCopy_TelemetryProjectCompilesTheSharedSourceFromItsOwnWorkspace(string scenario, string path)
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
+        using var fixture = new RepositoryTestDirectory();
+        var workspace = Path.GetFullPath(Path.Combine(path, scenario, "run"), fixture.Path);
+        var source = Path.Combine(workspace, "source");
+        Directory.CreateDirectory(source);
+
+        var project = ConsumerScenarioRunner.CopyTemplateDirectory(
+            root, $"tests/Consumers/Scenarios/{scenario}/Consumer.csproj", source);
+
+        const string file = "SharedPipelineSmoke.cs";
+        var item = Assert.Single(XDocument.Load(project).Descendants("Compile"), x => (string?)x.Attribute("Link") == file);
+        var include = Assert.IsType<string>((string?)item.Attribute("Include"));
+        var resolved = Path.GetFullPath(include.Replace('\\', Path.DirectorySeparatorChar), source);
+        Assert.Equal(Path.Combine(workspace, "_shared", file), resolved);
+        Assert.Equal(File.ReadAllBytes(Path.Combine(root, "tests/Consumers/Scenarios/_shared", file)), File.ReadAllBytes(resolved));
+        Assert.Single(Directory.GetFiles(Path.Combine(workspace, "_shared")));
     }
 
     [Fact]

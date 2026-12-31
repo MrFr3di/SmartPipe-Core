@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using SmartPipe.Shared;
 
 namespace SmartPipe.Extensions;
 
@@ -194,11 +195,7 @@ public static class ChannelMerge
         await foreach (
             var item in reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
         {
-            while (await writer.WaitToWriteAsync(cancellationToken).ConfigureAwait(false))
-            {
-                if (writer.TryWrite(item))
-                    break;
-            }
+            await ChannelWrite.Start(writer, item, cancellationToken);
         }
     }
 

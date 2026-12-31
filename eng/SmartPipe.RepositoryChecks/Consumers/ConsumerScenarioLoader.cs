@@ -46,6 +46,8 @@ internal sealed class ConsumerScenarioLoader
             if (string.IsNullOrWhiteSpace(scenario.Id) || !ids.Add(scenario.Id)) throw new ConsumerScenarioException("SPCONS003", $"Duplicate or empty scenario ID '{scenario.Id}'.");
             scenariosById.Add(scenario.Id, scenario);
             if (scenario.Set != "current") throw new ConsumerScenarioException("SPCONS004", $"Scenario '{scenario.Id}' has unsupported set '{scenario.Set}'.");
+            if (scenario.AlsoRunOnNet11 && (scenario.Mode != ConsumerMode.BuildAndRun || !scenario.RunSecondLockedRestore))
+                throw new ConsumerScenarioException("SPCONS004", $"Scenario '{scenario.Id}' requires a managed build and locked restore for .NET 11 replay.");
             if (scenario.Category is not null
                 && (scenario.Category.Length == 0
                     || scenario.Category.Any(character => character is not (>= 'a' and <= 'z' or >= '0' and <= '9' or '-'))))

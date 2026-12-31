@@ -4,7 +4,9 @@ This page is a human-readable projection of `eng/package-graph.json`. The
 `verify-docs` repository check rejects drift in package ID, lifecycle, publish
 order, AOT contract, or direct SmartPipe dependency data.
 
-For package purpose, usage, ownership, and examples, follow the package README.
+The [machine-readable catalog](packages.json) lists public entry points,
+signature manifests, examples and AOT contracts. See the [API lookup guide](api-overview.md)
+for version selection. Follow each package README for provider-specific limits.
 
 | Package | Lifecycle | Publish order | AOT contract | Direct SmartPipe dependencies |
 | --- | --- | ---: | --- | --- |

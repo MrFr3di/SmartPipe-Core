@@ -140,6 +140,47 @@ public sealed class ChannelMergeContractTests
         Assert.Equal([2, 3], remaining);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Merge_ZeroCapacity_HandsItemsToReadAllAsyncWithoutBuffering(bool synchronous)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(Timeout);
+        var merged = ChannelMerge.MergeMany(
+            [CreateCompletedReader([1, 2]), CreateCompletedReader([10, 11])],
+            new BoundedChannelOptions(0) { AllowSynchronousContinuations = synchronous },
+            limit.Token);
+
+        var values = await merged.ReadAllAsync(limit.Token).ToArrayAsync(limit.Token);
+
+        Assert.Equal([1, 2], values.Where(value => value < 10));
+        Assert.Equal([10, 11], values.Where(value => value >= 10));
+        await merged.Completion.WaitAsync(limit.Token);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Merge_ZeroCapacity_CancellationReleasesPendingSenders(bool synchronous)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(Timeout);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(limit.Token);
+        var merged = ChannelMerge.MergeMany(
+            [CreateCompletedReader([1]), CreateCompletedReader([2])],
+            new BoundedChannelOptions(0) { AllowSynchronousContinuations = synchronous },
+            stop.Token);
+
+        Assert.True(await merged.WaitToReadAsync(limit.Token));
+        await stop.CancelAsync().WaitAsync(limit.Token);
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            merged.Completion.WaitAsync(limit.Token));
+
+        Assert.Equal(stop.Token, error.CancellationToken);
+        Assert.False(merged.TryRead(out _));
+    }
+
     [Fact]
     public async Task Merge_LegacyPairOverload_RemainsUsable()
     {

@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
+using System.Security.Cryptography;
 using System.Text.Json;
 using SmartPipe.RepositoryChecks.Infrastructure;
 using SmartPipe.RepositoryChecks.NuGet;
@@ -20,6 +21,9 @@ internal sealed record PackageMetadataReport
 
 internal sealed class PackageContentValidator
 {
+    private readonly record struct SymbolReference(BlobContentId Id, PdbChecksumDebugDirectoryData Checksum);
+
+    private const string RepositoryPath = "MrFr3di/SmartPipe-Core";
     private static readonly Guid SourceLinkKind = new("CC110556-A091-4D38-9FEC-25AB9A351A6A");
     private readonly NuGetPackageReaderOptions _options = new();
 
@@ -44,12 +48,14 @@ internal sealed class PackageContentValidator
         ValidatePackageContent(node.Id, files, Add);
 
         var dllPath = $"lib/net10.0/{node.Id}.dll";
-        await ValidatePeAsync(metadata, dllPath, Add, ct).ConfigureAwait(false);
+        var symbols = await ValidatePeAsync(metadata, dllPath, Add, ct).ConfigureAwait(false);
         await ValidateSymbolsAsync(
             node,
             version,
             snupkgPath,
             metadata.RepositoryCommit,
+            mode,
+            symbols,
             Add,
             ct).ConfigureAwait(false);
         return errors;
@@ -71,7 +77,7 @@ internal sealed class PackageContentValidator
             || metadata.Copyright.Length == 0
             || metadata.LicenseExpression != "MIT")
             add("SPMETA003", "authors/copyright/license metadata is invalid", null);
-        if (metadata.RepositoryUrl != "https://github.com/MrFr3di/SmartPipe-Core"
+        if (metadata.RepositoryUrl != "https://github.com/" + RepositoryPath
             || metadata.RepositoryType != "git"
             || !IsCommit(metadata.RepositoryCommit))
             add("SPMETA004", "repository URL/type/40-hex commit is required", null);
@@ -84,6 +90,12 @@ internal sealed class PackageContentValidator
                 || !ContainsExactReleaseCore(metadata.ReleaseNotes, releaseCore))
             {
                 add("SPMETA006", $"release notes must be non-empty and name the current release core {releaseCore}", null);
+            }
+            else if (releaseCore == "2.4.0")
+            {
+                var link = $"{metadata.RepositoryUrl}/blob/{metadata.RepositoryCommit}/docs/releases/{releaseCore}.md";
+                if (!metadata.ReleaseNotes.EndsWith(" " + link, StringComparison.Ordinal))
+                    add("SPMETA006", $"release notes must end with the packaged revision's guide {link}", null);
             }
         }
     }
@@ -155,10 +167,11 @@ internal sealed class PackageContentValidator
         (path.StartsWith("lib/") || path.StartsWith("runtimes/"))
         && !path.StartsWith("lib/net10.0/");
 
-    private async Task ValidatePeAsync(PackageMetadata metadata, string dllPath, Action<string, string, string?> add, CancellationToken ct)
+    private async Task<SymbolReference?> ValidatePeAsync(
+        PackageMetadata metadata, string dllPath, Action<string, string, string?> add, CancellationToken ct)
     {
         var file = metadata.Snapshot.Assets.Files.SingleOrDefault(x => x.Path.Equals(dllPath, StringComparison.OrdinalIgnoreCase));
-        if (file is null) return;
+        if (file is null) return null;
         await using var stream = new FileStream(metadata.PackagePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.RandomAccess);
         await NuGetArchiveSafetyReader.PreflightAsync(stream, _options, ct).ConfigureAwait(false);
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
@@ -168,13 +181,42 @@ internal sealed class PackageContentValidator
         {
             using var pe = new PEReader(new MemoryStream(bytes, false));
             var debug = pe.ReadDebugDirectory();
-            if (!debug.Any(x => x.Type == DebugDirectoryEntryType.Reproducible) || !debug.Any(x => x.Type == DebugDirectoryEntryType.CodeView))
-                add("SPMETA015", "assembly must contain reproducible and CodeView debug entries", dllPath);
+            var codeViews = debug.Where(x => x.Type == DebugDirectoryEntryType.CodeView).ToArray();
+            var checksums = debug.Where(x => x.Type == DebugDirectoryEntryType.PdbChecksum).ToArray();
+            if (!debug.Any(x => x.Type == DebugDirectoryEntryType.Reproducible)
+                || codeViews.Length != 1 || !codeViews[0].IsPortableCodeView || checksums.Length != 1)
+            {
+                add("SPMETA015", "assembly requires a reproducible entry, one portable CodeView entry and one PDB checksum", dllPath);
+                return null;
+            }
+
+            var codeView = pe.ReadCodeViewDebugDirectoryData(codeViews[0]);
+            if (codeView.Age != 1)
+            {
+                add("SPMETA015", "portable CodeView age must be one", dllPath);
+                return null;
+            }
+
+            var checksum = pe.ReadPdbChecksumDebugDirectoryData(checksums[0]);
+            if (checksum.AlgorithmName is not ("SHA256" or "SHA384" or "SHA512"))
+            {
+                add("SPMETA015", "assembly has an unsupported PDB checksum algorithm", dllPath);
+                return null;
+            }
+
+            // A portable PDB ID spans the CodeView payload and its PE debug directory entry.
+            return new SymbolReference(new BlobContentId(codeView.Guid, codeViews[0].Stamp), checksum);
         }
-        catch (BadImageFormatException) { add("SPMETA015", "assembly PE debug directory is invalid", dllPath); }
+        catch (BadImageFormatException)
+        {
+            add("SPMETA015", "assembly PE debug directory is invalid", dllPath);
+            return null;
+        }
     }
 
-    private async Task ValidateSymbolsAsync(PackageNode node, string version, string snupkgPath, string commit, Action<string, string, string?> add, CancellationToken ct)
+    private async Task ValidateSymbolsAsync(
+        PackageNode node, string version, string snupkgPath, string commit, PackageGraphMode mode, SymbolReference? symbols,
+        Action<string, string, string?> add, CancellationToken ct)
     {
         if (!File.Exists(snupkgPath)) { add("SPMETA010", "matching .snupkg is required", snupkgPath); return; }
         await using var stream = new FileStream(snupkgPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.RandomAccess);
@@ -198,16 +240,92 @@ internal sealed class PackageContentValidator
         {
             using var provider = MetadataReaderProvider.FromPortablePdbStream(new MemoryStream(bytes, false));
             var reader = provider.GetMetadataReader();
-            var sourceLinkHandle = reader.GetCustomDebugInformation(MetadataTokens.EntityHandle(0x00000001))
-                .FirstOrDefault(handle => reader.GetGuid(reader.GetCustomDebugInformation(handle).Kind) == SourceLinkKind);
-            if (sourceLinkHandle.IsNil) { add("SPMETA013", "portable PDB must contain Source Link JSON", pdbPath); return; }
-            var json = reader.GetBlobBytes(reader.GetCustomDebugInformation(sourceLinkHandle).Value);
-            using var document = JsonDocument.Parse(json);
-            var documents = document.RootElement.GetProperty("documents");
-            foreach (var property in documents.EnumerateObject())
-                if (IsLocalAbsoluteSourceRoot(property.Name)) add("SPMETA014", "Source Link must not expose local absolute roots", property.Name);
+            if (reader.DebugMetadataHeader is not { } header)
+            {
+                add("SPMETA012", "portable PDB header is missing", pdbPath);
+                return;
+            }
+            if (symbols is { } expected)
+            {
+                if (new BlobContentId(header.Id) != expected.Id)
+                    add("SPMETA019", "portable PDB ID must match the assembly CodeView GUID and stamp", pdbPath);
+                else if (!MatchesPdbChecksum(bytes, header, expected.Checksum))
+                    add("SPMETA020", "portable PDB checksum must match the assembly debug directory", pdbPath);
+            }
+
+            ValidateSourceLink(reader, commit, mode, pdbPath, add);
         }
         catch (BadImageFormatException) { add("SPMETA012", "PDB must use portable format", pdbPath); }
+    }
+
+    private static void ValidateSourceLink(
+        MetadataReader reader, string commit, PackageGraphMode mode, string pdbPath, Action<string, string, string?> add)
+    {
+        void InvalidMapping() => add("SPMETA013", "portable PDB must map the repository root in Source Link JSON", pdbPath);
+        var links = reader.GetCustomDebugInformation(MetadataTokens.EntityHandle(0x00000001))
+            .Where(handle => reader.GetGuid(reader.GetCustomDebugInformation(handle).Kind) == SourceLinkKind)
+            .Take(2).ToArray();
+        if (links.Length != 1)
+        {
+            InvalidMapping();
+            return;
+        }
+
+        try
+        {
+            using var json = JsonDocument.Parse(reader.GetBlobBytes(reader.GetCustomDebugInformation(links[0]).Value),
+                new JsonDocumentOptions { AllowDuplicateProperties = false });
+            if (json.RootElement.ValueKind != JsonValueKind.Object
+                || !json.RootElement.TryGetProperty("documents", out var documents)
+                || documents.ValueKind != JsonValueKind.Object)
+            {
+                InvalidMapping();
+                return;
+            }
+
+            var foundRoot = false;
+            foreach (var mapping in documents.EnumerateObject())
+            {
+                if (IsLocalAbsoluteSourceRoot(mapping.Name))
+                {
+                    add("SPMETA014", "Source Link must not expose local absolute roots", pdbPath);
+                    return;
+                }
+                if (mapping.Value.ValueKind != JsonValueKind.String
+                    || !Uri.TryCreate(mapping.Value.GetString(), UriKind.Absolute, out var url)
+                    || url.Scheme != Uri.UriSchemeHttps)
+                {
+                    InvalidMapping();
+                    return;
+                }
+
+                // SmartPipe.Package.props maps the checkout root to /_/. Other roots can be submodules.
+                if (!mapping.NameEquals("/_/*")) continue;
+                foundRoot = true;
+                // Local builds can point at a fork. Release symbols must resolve to the official source.
+                var matchesSource = mode == PackageGraphMode.Release
+                    ? url.OriginalString.Equals($"https://raw.githubusercontent.com/{RepositoryPath}/{commit}/*", StringComparison.OrdinalIgnoreCase)
+                    : url.AbsolutePath.EndsWith($"/{commit}/*", StringComparison.OrdinalIgnoreCase);
+                if (!matchesSource)
+                    add("SPMETA021", "Source Link must point to the package repository commit", pdbPath);
+            }
+            if (!foundRoot) InvalidMapping();
+        }
+        catch (JsonException)
+        {
+            InvalidMapping();
+        }
+    }
+
+    private static bool MatchesPdbChecksum(byte[] bytes, DebugMetadataHeader header, PdbChecksumDebugDirectoryData expected)
+    {
+        // Deterministic builds hash the portable PDB while its ID is still zero.
+        // Keep the buffer intact for the metadata reader and avoid copying the whole PDB.
+        using var hash = IncrementalHash.CreateHash(new HashAlgorithmName(expected.AlgorithmName));
+        hash.AppendData(bytes.AsSpan(0, header.IdStartOffset));
+        hash.AppendData(new byte[header.Id.Length]);
+        hash.AppendData(bytes.AsSpan(header.IdStartOffset + header.Id.Length));
+        return expected.Checksum.AsSpan().SequenceEqual(hash.GetHashAndReset());
     }
 
     private static bool IsCommit(string value) => value.Length == 40 && value.All(c => char.IsAsciiHexDigit(c));
@@ -238,8 +356,9 @@ internal sealed class PackageContentValidator
             ? value : throw new InvalidDataException("symbol nuspec repository commit missing or duplicate");
     }
     private static bool IsLocalAbsoluteSourceRoot(string value) =>
-        value.Contains(":\\", StringComparison.Ordinal)
-        || value.StartsWith("\\\\", StringComparison.Ordinal)
+        // The package can be checked on a different OS from the producer.
+        value.Length >= 3 && char.IsAsciiLetter(value[0]) && value[1] == ':' && value[2] is '\\' or '/'
+        || value.StartsWith('\\')
         || value.StartsWith("/", StringComparison.Ordinal)
            && !value.Equals("/_/*", StringComparison.Ordinal);
 }

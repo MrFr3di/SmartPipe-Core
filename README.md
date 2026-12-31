@@ -1,403 +1,111 @@
 # SmartPipe.Core
 
-**Typed, bounded, in-process streaming pipelines for .NET 10.**
-
-[![NuGet](https://img.shields.io/nuget/v/SmartPipe.Core)](https://www.nuget.org/packages/SmartPipe.Core)
+[![NuGet version](https://img.shields.io/nuget/v/SmartPipe.Core)](https://www.nuget.org/packages/SmartPipe.Core)
 [![NuGet downloads](https://img.shields.io/nuget/dt/SmartPipe.Core)](https://www.nuget.org/packages/SmartPipe.Core)
-[![CI](https://github.com/MrFr3di/SmartPipe-Core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MrFr3di/SmartPipe-Core/actions/workflows/ci.yml)
-[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](#compatibility)
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com/download/dotnet/10.0)
+[![CI on main](https://github.com/MrFr3di/SmartPipe-Core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MrFr3di/SmartPipe-Core/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/MrFr3di/SmartPipe-Core/blob/main/LICENSE)
 
-SmartPipe.Core runs explicit `source -> transform -> sink` pipelines inside your
-process. It combines bounded channels, typed envelopes, explicit component
-ownership, retry/timeout/circuit-breaker stage handling, observer events,
-metrics, tracing, dead-letter records, graceful drain/cancel/abort semantics,
-and a modular integration package ecosystem.
+**Typed, in-process streaming pipelines for .NET 10.**
 
-SmartPipe is not a distributed workflow engine, broker, durable queue, or
-exactly-once delivery system. The runtime stays in-process and leaves durable
-storage, replay after process loss, distributed coordination, and application
-idempotency to the caller.
+Connect an asynchronous source to a chain of typed transformations. Read
+results with `await foreach`, write to a sink, or do both. Use SmartPipe for
+background jobs, API ingestion, database imports and native app data flows.
 
-## Highlights
+![SmartPipe connects a source to typed stages, an optional sink and an output reader.](https://raw.githubusercontent.com/MrFr3di/SmartPipe-Core/f4a4bf648d77f987600da803a6fb891672038efe/docs/images/pipeline.svg)
 
-- **Typed runtime model.** Sources produce `ProcessingEnvelope<T>`, transforms
-  return `StageResult<T>`, sinks consume typed envelopes, and
-  `PipelineRun<T>` exposes completion, state, metrics, controls, and outputs.
-- **Bounded backpressure.** Input, output, and buffered-observer channels are
-  bounded; wait and lossy modes are explicit and observable.
-- **Explicit ownership and lifetime.** Runtime-owned, scope-owned, and borrowed
-  components have different initialization and disposal contracts.
-- **Reusable definitions without hidden activation.** Canonical definitions
-  validate and snapshot structure without invoking factories; reusable
-  definitions create fresh per-run components.
-- **Failure policy in the runtime.** Retry, timeout, circuit breaker,
-  dead-letter routing, and terminal failure actions are stage-level contracts.
-- **Graceful lifecycle.** Drain, cancel, abort, terminal-state publication, and
-  cleanup are coordinated through one run lifecycle.
-- **Built-in diagnostics.** Core emits stable .NET metrics and activities;
-  exporter selection remains application-owned.
-- **Modular integrations.** JSON, CSV, Dapper, EF Core, Mapster, HTTP, Polly,
-  DI, Hosting, HealthChecks, OpenTelemetry, PostgreSQL, and other capabilities
-  live in narrow packages.
-- **Compatibility is explicit.** The compatibility facade uses documented
-  type forwarding/wrappers for retained 2.1.2 identities and documented
-  removals where migration and recompilation are required.
-- **AOT claims are scoped.** Core and several leaves have positive trim/AOT
-  contracts; reflection-heavy integrations are annotated or deliberately make
-  no blanket claim.
+- **Flow control** · Bound queues, apply backpressure and tune worker concurrency.
+- **Resilience** · Configure retries, timeouts and circuit breakers per stage.
+- **Operations** · Track runs with metrics and traces, then drain work on shutdown.
+
+[Install](#install) · [Quick start](#quick-start) · [Packages](#package-ecosystem) · [Guides](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/index.md) · [What’s new in 2.4.0](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.4.0.md)
 
 ## Install
 
-For the runtime only:
+Create a console app with the .NET 10 SDK. In an existing project, run just the last command.
 
 ```bash
+dotnet new console -n SmartPipeDemo -f net10.0
+cd SmartPipeDemo
 dotnet package add SmartPipe.Core
 ```
 
-Add only the integration packages your application needs:
-
-```bash
-dotnet package add SmartPipe.Extensions.Json
-dotnet package add SmartPipe.Extensions.DependencyInjection
-dotnet package add SmartPipe.Extensions.Hosting
-```
-
-Existing applications that intentionally want the broad compatibility
-bundle can reference:
-
-```bash
-dotnet package add SmartPipe.Extensions
-```
-
-New applications should prefer the narrow leaf packages.
-
 ## Quick start
 
-### Run a typed pipeline
+This example works with SmartPipe.Core 2.3.1 and 2.4.0. Replace `Program.cs` with the following code.
 
 ```csharp
-var run = PipelineBuilder
-    .From(PipelineSource.FromAsyncEnumerable(items))
-    .Transform(PipelineTransformer.FromFunc<int, string>(
-        static (value, cancellationToken) =>
-            ValueTask.FromResult(value.ToString())))
-    .To(PipelineSink.FromFunc<string>(
-        static (value, cancellationToken) =>
-            ValueTask.CompletedTask));
+using SmartPipe.Core;
+
+var input = Enumerable.Range(1, 3).ToAsyncEnumerable();
+var twice = PipelineTransformer.FromFunc<int, int>(
+    static (value, _) => ValueTask.FromResult(value * 2));
+
+await using var run = PipelineBuilder
+    .From(PipelineSource.FromAsyncEnumerable(input))
+    .Transform(twice)
+    .WithRuntimeOptions(new PipelineRuntimeOptions { MaxConcurrency = 1 })
+    .Run();
+
+await foreach (var result in run.ReadResultsAsync())
+{
+    if (result.IsSuccess)
+        Console.WriteLine(result.Value);
+    else if (result.IsFailure)
+        Console.Error.WriteLine($"Failed item {result.TraceId}");
+}
 
 await run.Completion;
 ```
 
-For sink-backed pipelines, the default output policy is
-`SuppressSuccessWhenSinkAttached`: successful items are not also written to
-`PipelineRun<T>.Outputs` unless the caller explicitly selects `EmitAll`.
+Use `dotnet run` to print **2**, **4** and **6** on separate lines.
+One worker preserves input order.
 
-### Build a canonical reusable definition
+> **Read results before awaiting completion.** A full output queue can block the
+> pipeline until the reader makes room.
+
+### Filter and map in 2.4.0
+
+With `SmartPipe.Extensions.Transforms` **2.4.0**, name each stage and let
+`ReadValuesAsync` manage the run. This example prints `4`, `16` and `36`.
 
 ```csharp
-PipelineDefinition<int, string> definition = PipelineDefinitionBuilder
-    .From(
-        new PipelineKey("orders"),
-        PipelineComponent.RuntimeOwned<IPipelineSource<int>>(
-            static (_, _) =>
-                ValueTask.FromResult<IPipelineSource<int>>(new OrderSource())))
-    .Transform(
-        new PipelineStageKey("format"),
-        PipelineComponent.RuntimeOwned<IPipelineTransformer<int, string>>(
-            static (_, _) =>
-                ValueTask.FromResult<IPipelineTransformer<int, string>>(
-                    PipelineTransformer.FromFunc<int, string>(
-                        static (value, _) =>
-                            ValueTask.FromResult(value.ToString())))))
+using SmartPipe.Core;
+using SmartPipe.Extensions.Transforms;
+
+var pipeline = TransformPipeline.FromEnumerable(
+        new PipelineKey("even-squares"), static () => Enumerable.Range(1, 6))
+    .Where(new("even"), static n => n % 2 == 0)
+    .Select(new("square"), static n => n * n)
     .Build();
 
-await using PipelineRun<string> run =
-    await definition.StartAsync(cancellationToken);
-
-await run.Completion;
+using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+await foreach (var square in pipeline.ReadValuesAsync(limit.Token))
+    Console.WriteLine(square);
 ```
 
-A definition is reusable only when its source, stages, and optional sink are
-per-run descriptors and it retains no borrowed observer/dead-letter state.
-Borrowed component instances remain caller-owned and make the definition
-single-use.
-
-### Register with DI and the Generic Host
-
-```csharp
-using SmartPipe.Extensions.DependencyInjection;
-using SmartPipe.Extensions.Hosting;
-
-var smartPipe = services.AddSmartPipe();
-
-smartPipe
-    .AddPipeline(definition)
-    .RunAsHostedService(options =>
-    {
-        options.Order = 0;
-        options.DrainTimeout = TimeSpan.FromSeconds(30);
-    });
-```
-
-Each accepted DI run gets one async scope. Hosted pipelines are started in
-deterministic order and stopped in reverse order.
-
-## Common tasks
-
-| Goal | Package / API |
-| --- | --- |
-| Run an in-process typed pipeline | `SmartPipe.Core`, `PipelineBuilder`, `PipelineDefinitionBuilder` |
-| Reuse a definition across runs | Per-run `PipelineComponent.RuntimeOwned` / `ScopeOwned` descriptors |
-| Register typed pipelines in DI | `SmartPipe.Extensions.DependencyInjection` |
-| Run pipelines under Generic Host | `SmartPipe.Extensions.Hosting` |
-| Add liveness/readiness | `SmartPipe.Extensions.HealthChecks` |
-| Export Core metrics/traces | `SmartPipe.Extensions.OpenTelemetry` + application-owned exporter |
-| Read/write JSON | `SmartPipe.Extensions.Json` |
-| Read/write strict bounded CSV | `SmartPipe.Extensions.Csv` |
-| Execute explicit SQL with Dapper | `SmartPipe.Extensions.Dapper` |
-| Stream EF Core queries | `SmartPipe.Extensions.EntityFrameworkCore` |
-| Map objects with Mapster | `SmartPipe.Extensions.Mapster` |
-| Use streaming HTTP transport | `SmartPipe.Extensions.Http` |
-| Add source-generated HTTP JSON codecs | `SmartPipe.Extensions.Http.Json` |
-| Decorate transforms with Polly | `SmartPipe.Extensions.Polly` |
-| Use PostgreSQL binary COPY or LISTEN/NOTIFY | `SmartPipe.Extensions.PostgreSql` |
-| Test pipeline components without a test framework dependency | `SmartPipe.Testing` |
-| Keep the broad 2.x compatibility surface | `SmartPipe.Extensions` |
-
-## How it works
-
-```mermaid
-flowchart LR
-    S["IPipelineSource<TInput>"] --> I["Bounded input channel"]
-    I --> W["Pipeline worker(s)"]
-    W --> X["Sequential typed stage chain"]
-    X --> K{"Sink attached?"}
-    K -->|yes| N["IPipelineSink<TOutput>"]
-    K -->|no| P["Output emitter"]
-    N --> P
-    P --> O["PipelineRun<T>.Outputs<br/>policy-gated"]
-    X -. events .-> E["Observers"]
-    X -. metrics / activities .-> D[".NET diagnostics"]
-    X -. failure policy .-> F["retry / timeout / circuit breaker / dead-letter"]
-```
-
-The stage chain for one envelope is sequential. `MaxConcurrency > 1` allows
-multiple envelopes to be processed concurrently, so cross-envelope output order
-is not guaranteed.
-
-## Runtime contracts
-
-| Contract | Behavior |
-| --- | --- |
-| Execution boundary | In-process only |
-| Input/output queues | Bounded |
-| Default sink-backed output | `SuppressSuccessWhenSinkAttached` |
-| Output readers | One reader by contract; user code owns fan-out |
-| Instance pipelines | Single-use |
-| All-factory definitions | Reusable when no borrowed retained state exists |
-| `DrainAsync` | Stops source intake and waits for accepted work |
-| `CancelAsync` | Cooperative cancellation of source and in-flight processing |
-| `AbortAsync` | Immediate-stop intent with abort precedence over ordinary cancellation |
-| Cleanup | Best-effort complete; owned resources are attempted even after an earlier cleanup failure |
-| Exactly-once | Not provided |
-| Durable queue / crash replay | Not provided by Core |
-
-See [Runtime contracts](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/runtime-contracts.md) for the full lifecycle,
-ownership, failure-precedence, observer, and channel semantics.
+[Run the 2.4.0 examples from source](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/compiled-examples.md) · [Build a reusable definition](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/architecture/pipeline-definition-model.md#build-a-reusable-definition)
 
 ## Package ecosystem
 
-| Package | Responsibility | AOT / trimming contract |
-| --- | --- | --- |
-| `SmartPipe.Core` | Runtime, typed definitions, diagnostics | full |
-| `SmartPipe.Extensions.Channels` | Channel merge primitives | full |
-| `SmartPipe.Extensions.Transforms` | Composable transforms | full |
-| `SmartPipe.Extensions.Logging` | Logging sinks | full |
-| `SmartPipe.Extensions.Json` | JSON files, transforms, dead-letter persistence | source-generated `JsonTypeInfo` path |
-| `SmartPipe.Extensions.Csv` | Strict bounded CSV files | verified, no blanket claim |
-| `SmartPipe.Extensions.Dapper` | Explicit-SQL Dapper integration | explicit-SQL scoped contract |
-| `SmartPipe.Extensions.EntityFrameworkCore` | Provider-neutral EF Core query sources | no blanket claim |
-| `SmartPipe.Extensions.Mapster` | Mapster transforms | no blanket claim; runtime mapping is reflection/dynamic-code sensitive |
-| `SmartPipe.Extensions.Polly` | Polly transform decorator | verified |
-| `SmartPipe.Extensions.Http` | Streaming HTTP transport | full transport contract |
-| `SmartPipe.Extensions.Http.Json` | Source-generated HTTP JSON codecs | full `JsonTypeInfo` path |
-| `SmartPipe.Extensions.DependencyInjection` | Keyed DI registration and run factories | full |
-| `SmartPipe.Extensions.OpenTelemetry` | Exporter-neutral diagnostics registration | verified |
-| `SmartPipe.Extensions.Hosting` | Generic Host orchestration | full |
-| `SmartPipe.Extensions.HealthChecks` | Pipeline liveness/readiness | full |
-| `SmartPipe.Extensions.DataAnnotations` | DataAnnotations validation | reflection boundary annotated |
-| `SmartPipe.Extensions.PostgreSql` | Binary COPY and LISTEN/NOTIFY | verified slim/static path |
-| `SmartPipe.Testing` | Test helpers | test-only, not a runtime AOT claim |
-| `SmartPipe.Extensions` | Broad compatibility facade/bundle | no blanket claim |
+Start with `SmartPipe.Core`. Add only the integrations you use and keep all
+SmartPipe packages on the same version.
 
-`SmartPipe.Extensions` has 17 direct SmartPipe dependencies and 18 SmartPipe
-IDs in its closure including the facade itself. The optional PostgreSQL package
-and test-only `SmartPipe.Testing` stay outside the bundle.
-
-Leaf packages must not depend back on the broad facade.
-
-## Version compatibility
-
-The [2.3.0 compatibility matrix](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/2.2.1-to-2.3.0.md) covers API, configuration, logging, and tracing changes since 2.2.1.
-It also lists [tested package combinations](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/2.2.1-to-2.3.0.md#package-combinations).
-Circuit breakers now count actual outcomes and check thresholds on success as well as failure.
-
-### Compatibility with 2.1.2
-
-The immutable 2.1.2 facade baseline contains 42 relevant public identities.
-
-| 2.2 treatment | Count |
-| --- | ---: |
-| Preserved through type forwarding | 23 |
-| Retained physically in the compatibility facade | 13 |
-| Intentionally removed | 6 |
-
-The six deliberate removals are:
-
-- `HttpSelector<T>`
-- `HttpClientFactorySelector<T>`
-- `HttpSink<T>`
-- `HttpClientFactorySink<T>`
-- `HttpSelectorStreamingMode`
-- `PollyResilienceTransform<T>`
-
-Consumers using those identities must migrate and recompile. Retained binary
-compatibility is validated separately from source compatibility; namespace
-preservation alone is not treated as binary evidence.
-
-See the [2.1.2 → 2.2.0 migration guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.2.0-integration-packages.md),
-[compatibility matrix](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/2.1.2-to-2.2.0.md),
-and [ADR-0004](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/adr/0004-smartpipe-2.2-breaking-migration.md).
-
-## Lifecycle model
-
-```text
-Created -> Running
-Running -> Draining -> Completed
-Running -> Cancelled
-Running -> Aborted
-Running -> Faulted
-Completed / Cancelled / Aborted / Faulted -> Disposed
-```
-
-Terminal precedence is:
-
-```text
-processing or mandatory cleanup fault
-    > abort request
-    > cancellation request
-    > completion
-```
-
-Runtime-created components are disposed by the runtime. Borrowed components,
-borrowed observers, and objects retained by dead-letter options remain
-caller-owned.
-
-## Compatibility
-
-| Area | Support |
+| Task | Packages and guides |
 | --- | --- |
-| Runtime target | `net10.0` |
-| Repository SDK | exact SDK pinned by `global.json` |
-| Core NativeAOT / trimming | positive package contract |
-| Integration NativeAOT / trimming | package-specific; see package table and [AOT guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/aot-compatibility.md) |
-| Input model | typed async sources over bounded runtime channels |
-| DI / Hosting | optional leaf packages |
-| Persistence | application/integration responsibility; Core is not a durable queue |
-| Distributed coordination | out of scope |
-| Compatibility baseline | published 2.3.0 packages for 2.3.1, immutable 2.1.2 assets for historical facade checks |
-
-## Repository map
-
-```text
-src/                         Core, integration leaves, compatibility facade, Testing
-tests/                       unit, lifecycle, integration and repository-contract tests
-tests/Consumers/             packed-package source/binary/trim/NativeAOT consumers
-benchmarks/                  BenchmarkDotNet release/performance evidence
-docs/                        runtime, architecture, migration and subsystem guides
-docs/adr/                    architecture decisions
-docs/maintainers/            governance, release plans, evidence and readiness
-docs/reference/               package, API and compatibility reference
-eng/                         package graph, ownership, consumers, release validators
-eng/baselines/2.1.2/         immutable compatibility baseline
-CONTRIBUTING.md              contribution workflow
-SUPPORT.md                   release-line support policy
-VERSIONING.md                versioning and compatibility policy
-SECURITY.md                  vulnerability reporting
-```
-
-### For coding agents
-
-Read the repository architecture, the nearest package README/specification, and
-the applicable governance/EPIC plan before changing compatibility-sensitive
-code. Package ownership, forwarding/removal records, consumer scenarios,
-lifecycle semantics, AOT claims, and exact-head evidence are contracts, not
-incidental implementation detail.
-
-Start with:
-
-- [Architecture](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/architecture.md)
-- [Runtime contracts](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/runtime-contracts.md)
-- [2.3.0 candidate validation](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.3.0/release-acceptance.md)
-- [2.2 architecture plan](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/2.2.0/plans/architecture-plan.md)
-- [2.2 branch and review policy](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/maintainers/governance/2.2.0-branch-and-review-policy.md)
-- [Package authoring](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/contributing/package-authoring.md)
-
-## Building from source
-
-The repository uses the exact .NET SDK pinned in `global.json` and Microsoft
-Testing Platform.
-
-```bash
-dotnet restore SmartPipe.Core.slnx --locked-mode
-dotnet format SmartPipe.Core.slnx --verify-no-changes --no-restore
-dotnet build SmartPipe.Core.slnx -c Release --no-restore -warnaserror
-```
-
-Run the tests for the affected projects while iterating. For example:
-
-```bash
-dotnet test --project tests/SmartPipe.Core.Tests/SmartPipe.Core.Tests.csproj -c Release --no-build
-dotnet test --project tests/SmartPipe.Extensions.Tests/SmartPipe.Extensions.Tests.csproj -c Release --no-build
-```
-
-Repository/package changes also use `eng/SmartPipe.RepositoryChecks` and
-packed-package consumer validation. See [CONTRIBUTING.md](https://github.com/MrFr3di/SmartPipe-Core/blob/main/CONTRIBUTING.md).
+| Read or write data | [JSON, CSV, HTTP and SQL](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/getting-started.md#choose-the-integration-package) · [PostgreSQL](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/postgresql.md) |
+| Process a stream | [Transforms](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/transforms.md) · [Channels](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/channels.md) |
+| Run a background service | [Dependency injection](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/dependency-injection.md) · [Hosting](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/hosting.md) · [Health checks](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/health-checks.md) |
+| Diagnose a slow pipeline | [Backpressure](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/bounded-output.md) · [Metrics](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/observability.md) · [OpenTelemetry](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/opentelemetry.md) |
+| Handle failures | [Retries and dead letters](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/retry-timeout-deadletter.md) · [Testing](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/testing-pipelines.md) |
 
 ## Documentation
 
-Start with the [documentation index](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/index.md).
+[Native UI](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/native-ui.md) · [Cookbook and API selection](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/cookbook.md) · [Production checklist](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/production.md) · [Upgrade from 2.3.1](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.4.0-integration-packages.md)
 
-- [Getting started](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/getting-started.md)
-- [Runtime contracts](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/runtime-contracts.md)
-- [Architecture](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/architecture.md)
-- [Package reference](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/packages.md)
-- [AOT and trimming](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/aot-compatibility.md)
-- [2.3.1 release notes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.3.1.md)
-- [2.3.0 → 2.3.1 migration](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.1-integration-packages.md)
-- [2.3.0 release notes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.3.0.md)
-- [2.2.1 → 2.3.0 migration](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.3.0-integration-packages.md)
-- [Versioning and compatibility](https://github.com/MrFr3di/SmartPipe-Core/blob/main/VERSIONING.md)
-- [Support](https://github.com/MrFr3di/SmartPipe-Core/blob/main/SUPPORT.md)
-- [Contributing](https://github.com/MrFr3di/SmartPipe-Core/blob/main/CONTRIBUTING.md)
-- [Security](https://github.com/MrFr3di/SmartPipe-Core/blob/main/SECURITY.md)
-- [Changelog](https://github.com/MrFr3di/SmartPipe-Core/blob/main/CHANGELOG.md)
+- [Package reference](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/packages.md) lists dependencies and [Native AOT and trimming support](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/aot-compatibility.md) for each integration.
+- [Runtime contracts](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/runtime-contracts.md) cover ownership, shutdown and failure handling. Your application owns durable storage, replay and idempotency.
+- [Changelog](https://github.com/MrFr3di/SmartPipe-Core/blob/main/CHANGELOG.md) and [upgrade guides](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/compatibility/README.md) cover published releases.
+- [API lookup](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/api-overview.md) explains how to check signatures against your installed version. For coding agents, see [API selection](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/api-selection.md) and [llms.txt](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/llms.txt) in the 2.4.0 checkout.
 
-## Contributing
-
-Issues and pull requests are welcome. See [CONTRIBUTING.md](https://github.com/MrFr3di/SmartPipe-Core/blob/main/CONTRIBUTING.md).
-
-Changes to Core lifecycle, public API, package boundaries, type forwarding,
-compatibility ownership, release workflows, security boundaries, or scoped
-AOT/trimming claims require proportional review and evidence.
-
-## Security
-
-Do not publish exploit details in a normal issue. Follow
-[SECURITY.md](https://github.com/MrFr3di/SmartPipe-Core/blob/main/SECURITY.md) and use the repository's private security reporting
-path when available.
-
-## License
-
-[MIT](https://github.com/MrFr3di/SmartPipe-Core/blob/main/LICENSE)
+[Contributing](https://github.com/MrFr3di/SmartPipe-Core/blob/main/CONTRIBUTING.md) · [Support](https://github.com/MrFr3di/SmartPipe-Core/blob/main/SUPPORT.md) · [Versioning](https://github.com/MrFr3di/SmartPipe-Core/blob/main/VERSIONING.md) · [Report a vulnerability privately](https://github.com/MrFr3di/SmartPipe-Core/blob/main/SECURITY.md)

@@ -28,6 +28,11 @@ scope.
 
 ## Batch and transaction contract
 
+To group an asynchronous row source before admission, optionally reference
+`SmartPipe.Extensions.Transforms` and call `rows.BatchAsync(100)` in the source
+factory. Set `MaxBatchItems` to at least 100 for this example. Normal source
+completion emits a short final batch. Drain only finishes admitted batches.
+
 A batch is one preformed bounded `IReadOnlyList<T>` envelope: the sink snapshots the list membership and
 its parameter references, then performs one awaited `ExecuteAsync` with that sequence. Dapper or the
 provider may execute N commands from the sequence, so this is neither a bulk API nor a single-SQL

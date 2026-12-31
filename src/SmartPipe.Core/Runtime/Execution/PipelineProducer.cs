@@ -2,6 +2,7 @@
 
 using System.Runtime.ExceptionServices;
 using System.Threading.Channels;
+using SmartPipe.Shared;
 
 namespace SmartPipe.Core;
 
@@ -36,7 +37,7 @@ internal sealed class PipelineProducer<TInput>
         {
             while (!_shouldStopAccepting() && await enumerator.MoveNextAsync().ConfigureAwait(false))
             {
-                await writer.WriteAsync(enumerator.Current, ct).ConfigureAwait(false);
+                await ChannelWrite.Start(writer, enumerator.Current, ct);
                 _recordAccepted();
             }
         }

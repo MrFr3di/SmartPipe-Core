@@ -6,6 +6,7 @@ using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.Logging;
 using SmartPipe.Core;
 using SmartPipe.Extensions.Json;
+using SmartPipe.Shared;
 using SmartPipe.Shared.JsonFraming;
 
 namespace SmartPipe.Extensions.Selectors;
@@ -17,11 +18,11 @@ public class JsonFileSource<T> : IPipelineSource<T>
     private readonly string _path;
     private readonly JsonFileSourceOptions _options;
     private readonly ILogger<JsonFileSource<T>>? _logger;
-    private readonly Func<Stream> _openStream;
-    private readonly Func<Stream, bool, CancellationToken, IAsyncEnumerable<T?>> _deserializeItems;
-    private readonly Func<Stream, CancellationToken, IAsyncEnumerable<List<T>?>> _deserializeBatches;
+    private readonly Func<CancellationToken, ValueTask<Stream>> _openStream;
+    private readonly Func<Stream, bool, CancellationToken, IAsyncEnumerable<T?>>? _deserializeItems;
+    private readonly Func<Stream, CancellationToken, IAsyncEnumerable<List<T>?>>? _deserializeBatches;
     private readonly Func<byte[], T?> _deserializeItemRecord;
-    private readonly Func<byte[], List<T>?> _deserializeBatchRecord;
+    private readonly Func<byte[], List<T>?>? _deserializeBatchRecord;
 
     /// <summary>Create an auto-detecting source.</summary>
     [RequiresUnreferencedCode("Reflection-based JSON file reading is not trimming-safe. Use a JsonTypeInfo constructor.")]
@@ -62,7 +63,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
         ILogger<JsonFileSource<T>>? logger)
     {
         _path = ValidatePath(path);
-        _openStream = () => OpenFile(_path);
+        _openStream = _ => ValueTask.FromResult<Stream>(OpenFile(_path));
         _options = JsonInputOptionsValidator.Validate(options, logger);
         _logger = logger;
         var frozenOptions = FreezeOptions(serializerOptions, _options.MaxDepth);
@@ -108,7 +109,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
         ILogger<JsonFileSource<T>>? logger)
     {
         _path = ValidatePath(path);
-        _openStream = () => OpenFile(_path);
+        _openStream = _ => ValueTask.FromResult<Stream>(OpenFile(_path));
         ArgumentNullException.ThrowIfNull(itemTypeInfo);
         ArgumentNullException.ThrowIfNull(listTypeInfo);
         _options = JsonInputOptionsValidator.Validate(options, logger);
@@ -137,18 +138,49 @@ public class JsonFileSource<T> : IPipelineSource<T>
         : this(path, options)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        _openStream = () => stream;
+        _openStream = _ => ValueTask.FromResult(stream);
+    }
+
+    internal JsonFileSource(
+        Func<CancellationToken, ValueTask<Stream>> openStream,
+        JsonTypeInfo<T> itemTypeInfo,
+        JsonTypeInfo<List<T>> batchTypeInfo,
+        JsonFileSourceOptions options,
+        ILogger<JsonFileSource<T>>? logger)
+        : this("JSON stream", itemTypeInfo, batchTypeInfo, options, logger)
+    {
+        _openStream = openStream;
+    }
+
+    internal JsonFileSource(
+        Func<CancellationToken, ValueTask<Stream>> openStream,
+        JsonTypeInfo<T> frozenItemTypeInfo,
+        JsonFileSourceOptions options,
+        ILogger<JsonFileSource<T>>? logger)
+    {
+        if (options.Format != JsonFileFormat.Ndjson)
+            throw new ArgumentException("Item-only metadata requires NDJSON.", nameof(options));
+        _path = "NDJSON stream";
+        _openStream = openStream;
+        _options = options;
+        _logger = logger;
+        _deserializeItemRecord = bytes => JsonSerializer.Deserialize(bytes, frozenItemTypeInfo);
     }
 
     /// <inheritdoc />
     public ValueTask InitializeAsync(CancellationToken ct = default) => ValueTask.CompletedTask;
 
     /// <inheritdoc />
-    public async IAsyncEnumerable<ProcessingEnvelope<T>> ReadEnvelopesAsync(
-        [EnumeratorCancellation] CancellationToken ct = default)
-    {
-        await using var stream = _openStream();
+    public IAsyncEnumerable<ProcessingEnvelope<T>> ReadEnvelopesAsync(CancellationToken ct = default) =>
+        OwnedJsonInput.ReadAsync(_openStream, ReadStreamAsync, ct);
 
+    private async IAsyncEnumerable<ProcessingEnvelope<T>> ReadStreamAsync(
+        Stream stream,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        var recovery = _options.InvalidRecordBehavior == InvalidJsonRecordBehavior.SkipAndLog
+            ? new InvalidRecordTracker(_options.MaxInvalidRecords, _options.MaxInvalidRatio, _options.OnInvalidRecord)
+            : null;
         var format = _options.Format;
         var autoDetected = format == JsonFileFormat.Auto;
         var autoDetectedArray = false;
@@ -174,16 +206,18 @@ public class JsonFileSource<T> : IPipelineSource<T>
 
         if (format == JsonFileFormat.BatchJsonLines)
         {
+            if (_deserializeBatches is null || _deserializeBatchRecord is null)
+                throw new InvalidOperationException("Batch JSON requires collection metadata.");
             if (!autoDetectedArray)
             {
-                await foreach (var batch in ReadFramedRecordsAsync(_deserializeBatchRecord, stream, ct).ConfigureAwait(false))
+                await foreach (var (index, batch) in ReadFramedRecordsAsync(_deserializeBatchRecord, stream, recovery, ct).ConfigureAwait(false))
                 {
                     foreach (var item in batch)
                     {
                         ct.ThrowIfCancellationRequested();
                         if (item is null)
                         {
-                            HandleInvalidNull(0);
+                            HandleInvalidNull(index, recovery);
                             continue;
                         }
                         yield return ProcessingEnvelope<T>.Create(item);
@@ -202,7 +236,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
                 recordIndex++;
                 if (batch == null)
                 {
-                    HandleInvalidNull(recordIndex);
+                    HandleInvalidNull(recordIndex, recovery);
                     continue;
                 }
 
@@ -211,7 +245,7 @@ public class JsonFileSource<T> : IPipelineSource<T>
                     ct.ThrowIfCancellationRequested();
                     if (item is null)
                     {
-                        HandleInvalidNull(recordIndex);
+                        HandleInvalidNull(recordIndex, recovery);
                         continue;
                     }
                     yield return ProcessingEnvelope<T>.Create(item);
@@ -223,19 +257,16 @@ public class JsonFileSource<T> : IPipelineSource<T>
         var topLevelValues = format == JsonFileFormat.Ndjson;
         if (format == JsonFileFormat.Ndjson && !autoDetected)
         {
-            await foreach (var item in ReadFramedRecordsAsync(_deserializeItemRecord, stream, ct).ConfigureAwait(false))
+            await foreach (var (_, item) in ReadFramedRecordsAsync(_deserializeItemRecord, stream, recovery, ct).ConfigureAwait(false))
             {
                 ct.ThrowIfCancellationRequested();
-                if (item is null)
-                {
-                    HandleInvalidNull(0);
-                    continue;
-                }
                 yield return ProcessingEnvelope<T>.Create(item);
             }
             yield break;
         }
 
+        if (_deserializeItems is null)
+            throw new InvalidOperationException("Unframed JSON requires document metadata.");
         using var limitedItemStream = JsonUnframedInputLimit.Create(stream, _options.MaxUnframedInputSizeBytes, _path);
         Stream itemStream = limitedItemStream;
         var itemIndex = 0L;
@@ -245,16 +276,17 @@ public class JsonFileSource<T> : IPipelineSource<T>
             ct.ThrowIfCancellationRequested();
             if (item is null)
             {
-                HandleInvalidNull(itemIndex);
+                HandleInvalidNull(itemIndex, recovery);
                 continue;
             }
             yield return ProcessingEnvelope<T>.Create(item);
         }
     }
 
-    private async IAsyncEnumerable<TRecord> ReadFramedRecordsAsync<TRecord>(
+    private async IAsyncEnumerable<(long Index, TRecord Value)> ReadFramedRecordsAsync<TRecord>(
         Func<byte[], TRecord?> deserialize,
         Stream stream,
+        InvalidRecordTracker? recovery,
         [EnumeratorCancellation] CancellationToken ct)
     {
         var recordIndex = 0L;
@@ -266,55 +298,37 @@ public class JsonFileSource<T> : IPipelineSource<T>
             recordIndex++;
             if (record.TooLarge)
             {
-                var exception = CreateOversizedRecordException(recordIndex);
-                if (!HandleInvalidRecord(recordIndex, exception))
-                    throw exception;
+                if (_options.InvalidRecordBehavior == InvalidJsonRecordBehavior.Throw)
+                    throw new JsonException($"JSON record {recordIndex} in '{_path}' exceeds the {_options.MaxRecordSizeBytes}-byte limit.");
+                recovery!.Reject(recordIndex, InvalidRecordReason.Limit);
+                _logger!.LogWarning("Skipping oversized JSON record {RecordIndex}.", recordIndex);
                 continue;
             }
 
-            var value = TryDeserializeRecord(deserialize, record.Bytes, recordIndex);
+            TRecord? value;
+            try
+            {
+                JsonRecordValidator.Validate(record.Bytes, _options.MaxDepth, _path, recordIndex);
+                value = deserialize(record.Bytes);
+            }
+            catch (JsonException) when (_options.InvalidRecordBehavior == InvalidJsonRecordBehavior.SkipAndLog)
+            {
+                // A failed read has no value. default(TRecord) can itself be a valid payload.
+                recovery!.Reject(recordIndex, InvalidRecordReason.InvalidFormat);
+                _logger!.LogWarning("Skipping invalid JSON record {RecordIndex}.", recordIndex);
+                continue;
+            }
+            catch (JsonException ex) when (!ex.Message.Contains(_path, StringComparison.Ordinal))
+            {
+                throw new JsonException($"Invalid JSON record {recordIndex} in '{_path}': {ex.Message}", ex);
+            }
+
             if (value is null)
             {
-                HandleInvalidNull(recordIndex);
+                HandleInvalidNull(recordIndex, recovery);
                 continue;
             }
-            yield return value;
-        }
-    }
-
-    private bool HandleInvalidRecord(long recordIndex, JsonException exception)
-    {
-        if (_options.InvalidRecordBehavior == InvalidJsonRecordBehavior.Throw)
-            return false;
-        _logger!.LogWarning(
-            exception,
-            "Skipping invalid JSON record {RecordIndex} in {Path}.",
-            recordIndex,
-            _path);
-        return true;
-    }
-
-    private JsonException CreateOversizedRecordException(long recordIndex) =>
-        new($"JSON record {recordIndex} in '{_path}' exceeds the {_options.MaxRecordSizeBytes}-byte limit.");
-
-    private TRecord? TryDeserializeRecord<TRecord>(
-        Func<byte[], TRecord?> deserialize,
-        byte[] bytes,
-        long recordIndex)
-    {
-        try
-        {
-            JsonRecordValidator.Validate(bytes, _options.MaxDepth, _path, recordIndex);
-            return deserialize(bytes);
-        }
-        catch (JsonException ex)
-        {
-            var contextual = ex.Message.Contains(_path, StringComparison.Ordinal)
-                ? ex
-                : new JsonException($"Invalid JSON record {recordIndex} in '{_path}': {ex.Message}", ex);
-            if (!HandleInvalidRecord(recordIndex, contextual))
-                throw contextual;
-            return default;
+            yield return (recordIndex, value);
         }
     }
 
@@ -329,13 +343,12 @@ public class JsonFileSource<T> : IPipelineSource<T>
     /// <inheritdoc />
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private void HandleInvalidNull(long recordIndex)
+    private void HandleInvalidNull(long recordIndex, InvalidRecordTracker? recovery)
     {
-        if (recordIndex == 0)
-            recordIndex = 1;
         if (_options.InvalidRecordBehavior == InvalidJsonRecordBehavior.Throw)
             throw new JsonException($"JSON record {recordIndex} in '{_path}' deserialized to null.");
-        _logger!.LogWarning("Skipping null JSON record {RecordIndex} in {Path}.", recordIndex, _path);
+        recovery!.Reject(recordIndex, InvalidRecordReason.NullValue);
+        _logger!.LogWarning("Skipping null JSON record {RecordIndex}.", recordIndex);
     }
 
     private static bool IsAmbiguousCollectionType()

@@ -1,85 +1,123 @@
-# Getting Started
+# Getting started
 
-SmartPipe.Core has one runtime model: typed envelopes.
-
-## Choose the integration package
-
-The commands below install the latest stable packages. To use the 2.3.0
-release specifically, add `--version 2.3.0` to each command. Keep all
-SmartPipe references on the same version.
-
-Install `SmartPipe.Core` for the runtime:
-
-```bash
-dotnet package add SmartPipe.Core
-```
-
-Use `SmartPipe.Extensions.Json` for JSON files, JSON transforms, and JSON
-dead-letter persistence:
-
-```bash
-dotnet package add SmartPipe.Extensions.Json
-```
-
-For integrations, prefer the narrow package that owns the capability. This table is
-kept aligned with the release package graph so a newly activated leaf cannot disappear
-from the primary package-selection path:
-
-| Capability | Package |
-|---|---|
-| Channel merge primitives | `SmartPipe.Extensions.Channels` |
-| Composable transforms | `SmartPipe.Extensions.Transforms` |
-| Logging sink | `SmartPipe.Extensions.Logging` |
-| DataAnnotations validation | `SmartPipe.Extensions.DataAnnotations` |
-| JSON files/transforms/dead-letter | `SmartPipe.Extensions.Json` |
-| CSV files | `SmartPipe.Extensions.Csv` |
-| Explicit SQL / Dapper | `SmartPipe.Extensions.Dapper` |
-| Entity Framework Core queries | `SmartPipe.Extensions.EntityFrameworkCore` |
-| Mapster | `SmartPipe.Extensions.Mapster` |
-| HTTP transport | `SmartPipe.Extensions.Http` |
-| HTTP JSON codecs | `SmartPipe.Extensions.Http.Json` |
-| Polly resilience | `SmartPipe.Extensions.Polly` |
-| Dependency injection | `SmartPipe.Extensions.DependencyInjection` |
-| Generic Host | `SmartPipe.Extensions.Hosting` |
-| Health checks | `SmartPipe.Extensions.HealthChecks` |
-| OpenTelemetry registration | `SmartPipe.Extensions.OpenTelemetry` |
-| PostgreSQL binary COPY / LISTEN | `SmartPipe.Extensions.PostgreSql` |
-| Test helpers | `SmartPipe.Testing` |
-
-Use the broad compatibility bundle only when its complete integration dependency
-set is intentional:
-
-```bash
-dotnet package add SmartPipe.Extensions
-```
-
-`SmartPipe.Extensions` preserves retained 2.x facade identities and forwards
-moved types where compatibility is supported. It does not include the optional
-PostgreSQL package or the test-only Testing package. New applications should
-prefer leaf references. See the [2.3.0 release notes](releases/2.3.0.md) and
-[2.2.1 → 2.3.0 migration guide](migration/2.3.0-integration-packages.md).
-
-```text
-IPipelineSource<TInput>
-  -> ProcessingEnvelope<TInput>
-  -> IPipelineTransformer<TInput,TOutput>
-  -> IPipelineSink<TOutput>
-```
+Use the .NET 10 SDK for this console application. The example runs on
+SmartPipe.Core 2.3.1 and 2.4.0. If you already have
+a project, [choose an integration](#choose-the-integration-package) or
+[check your upgrade path](reference/compatibility/README.md).
 
 ## Delegate Pipeline
 
+Create a project with the latest stable package from NuGet.
+
+```bash
+dotnet new console -n SmartPipeDemo -f net10.0
+cd SmartPipeDemo
+dotnet package add SmartPipe.Core
+```
+
+Replace the contents of `Program.cs` with this example.
+
 ```csharp
-var run = PipelineBuilder
-    .From(PipelineSource.FromAsyncEnumerable(Enumerable.Range(1, 10).ToAsyncEnumerable()))
-    .Transform(PipelineTransformer.FromFunc<int, string>(
-        static (value, ct) => ValueTask.FromResult(value.ToString())))
-    .To(PipelineSink.FromFunc<string>(
-        static (value, ct) => ValueTask.CompletedTask));
+using SmartPipe.Core;
+
+await using var run = PipelineBuilder
+    .From(PipelineSource.FromAsyncEnumerable(Enumerable.Range(1, 3).ToAsyncEnumerable()))
+    .Transform(PipelineTransformer.FromFunc<int, int>(
+        static (value, _) => ValueTask.FromResult(value * 2)))
+    .WithRuntimeOptions(new PipelineRuntimeOptions { MaxConcurrency = 1 })
+    .Run();
+
+await foreach (var result in run.ReadResultsAsync())
+{
+    if (result.IsSuccess)
+        Console.WriteLine(result.Value);
+    else if (result.IsFailure)
+        Console.Error.WriteLine($"Failed item {result.TraceId}");
+}
 
 await run.Completion;
 ```
 
+Run `dotnet run`. The console prints one doubled value per line.
+
+```text
+2
+4
+6
+```
+
+`Run()` starts the pipeline without a sink. One worker preserves input order.
+Read results while the pipeline is active, then await completion to observe
+run failures. `await using` releases the run when the scope ends.
+See [bounded output](recipes/bounded-output.md) for sink-backed pipelines.
+
+Before choosing packages, see the [cookbook](recipes/cookbook.md) for
+when to use a pipeline, a channel or an async loop.
+
+## Choose the integration package
+
+Use `SmartPipe.Core` for the runtime. Add the package that owns each
+capability you use. Keep SmartPipe package versions aligned. For example,
+to read JSON files in the application above, run
+`dotnet package add SmartPipe.Extensions.Json`.
+
+### Data sources and destinations
+
+| Task and guide | Package |
+| --- | --- |
+| [Merge or connect channels](channels.md) | `SmartPipe.Extensions.Channels` |
+| [Read JSON, write NDJSON or replay dead letters](https://github.com/MrFr3di/SmartPipe-Core/blob/main/src/SmartPipe.Extensions.Json/README.md) | `SmartPipe.Extensions.Json` |
+| [Read or write bounded CSV records](https://github.com/MrFr3di/SmartPipe-Core/blob/main/src/SmartPipe.Extensions.Csv/README.md) | `SmartPipe.Extensions.Csv` |
+| [Send HTTP requests and stream responses](https://github.com/MrFr3di/SmartPipe-Core/blob/main/src/SmartPipe.Extensions.Http/README.md) | `SmartPipe.Extensions.Http` |
+| [Use generated JSON codecs with HTTP](https://github.com/MrFr3di/SmartPipe-Core/blob/main/src/SmartPipe.Extensions.Http.Json/README.md) | `SmartPipe.Extensions.Http.Json` |
+| [Execute explicit SQL](https://github.com/MrFr3di/SmartPipe-Core/blob/main/src/SmartPipe.Extensions.Dapper/README.md) | `SmartPipe.Extensions.Dapper` |
+| [Stream Entity Framework Core queries](https://github.com/MrFr3di/SmartPipe-Core/blob/main/src/SmartPipe.Extensions.EntityFrameworkCore/README.md) | `SmartPipe.Extensions.EntityFrameworkCore` |
+| [Use PostgreSQL binary COPY or LISTEN/NOTIFY](postgresql.md) | `SmartPipe.Extensions.PostgreSql` |
+
+### Processing and testing
+
+| Task and guide | Package |
+| --- | --- |
+| [Filter, map or batch values](transforms.md) | `SmartPipe.Extensions.Transforms` |
+| [Validate with attributes](data-annotations.md) | `SmartPipe.Extensions.DataAnnotations` |
+| [Map objects with Mapster](https://github.com/MrFr3di/SmartPipe-Core/blob/main/src/SmartPipe.Extensions.Mapster/README.md) | `SmartPipe.Extensions.Mapster` |
+| [Apply a Polly resilience pipeline](https://github.com/MrFr3di/SmartPipe-Core/blob/main/src/SmartPipe.Extensions.Polly/README.md) | `SmartPipe.Extensions.Polly` |
+| [Test pipeline components](recipes/testing-pipelines.md) | `SmartPipe.Testing` |
+
+### Hosting and diagnostics
+
+| Task and guide | Package |
+| --- | --- |
+| [Register pipelines and scopes](dependency-injection.md) | `SmartPipe.Extensions.DependencyInjection` |
+| [Run pipelines under Generic Host](hosting.md) | `SmartPipe.Extensions.Hosting` |
+| [Report liveness or readiness](health-checks.md) | `SmartPipe.Extensions.HealthChecks` |
+| [Write to a logger](logging.md) | `SmartPipe.Extensions.Logging` |
+| [Export metrics and traces](opentelemetry.md) | `SmartPipe.Extensions.OpenTelemetry` |
+
+### Compatibility bundle
+
+`SmartPipe.Extensions` brings in Core and the bundled integrations.
+PostgreSQL and Testing are separate packages. See the [package reference](reference/packages.md)
+for dependencies and the [AOT guide](aot-compatibility.md) before trimming an application.
+
+## Work with the 2.4.0 API
+
+Use matching 2.4.0 builds for all SmartPipe packages in the application.
+For short pipelines, [compose keyed delegates](transforms.md) and use
+[`ForEachAsync`](recipes/bounded-output.md#consume-results-with-automatic-cleanup)
+to read results while the pipeline runs. For a file picker, follow the
+[native stream example](recipes/native-streams.md). See the
+[API lookup guide](reference/api-overview.md) to match examples to your installed version.
+
+[Run a compiled example](recipes/compiled-examples.md) for a bounded
+transformation or map a task to its package consumer. The
+[testing guide](recipes/testing-pipelines.md) shows how to check writes,
+cancellation and final metrics without a live provider.
+
 ## Component Pipeline
+
+For larger applications, supply your own source, stages and sink. The
+`OrdersSource`, stage and sink types below stand for application code.
 
 ```csharp
 await using var run = PipelineBuilder
@@ -92,7 +130,7 @@ await using var run = PipelineBuilder
 await foreach (var output in run.Outputs.ReadAllAsync())
 {
     if (!output.Result.IsSuccess)
-        Console.WriteLine(output.Result.Error?.Message);
+        Console.Error.WriteLine(output.Result.Kind);
 }
 
 await run.Completion;
@@ -107,14 +145,25 @@ var builder = PipelineBuilder
     .TransformFactory(_ => new ValidateOrderStage())
     .TransformFactory(_ => new OrderDtoStage());
 
-var first = builder.ToFactory(_ => new OrderSink());
-var second = builder.ToFactory(_ => new OrderSink());
+for (var i = 0; i < 2; i++)
+{
+    await using var run = builder.ToFactory(_ => new OrderSink());
+    await foreach (var result in run.ReadResultsAsync())
+    {
+        if (result.IsFailure)
+            Console.Error.WriteLine($"Failed item {result.TraceId}");
+    }
+
+    await run.Completion;
+}
 ```
 
 Do not call `TransformFactory` or `ToFactory` on a pipeline that started with
 `.From(source)`. Use `.Transform(instance)` and `.To(instance)` there.
 
 ## Runtime Options
+
+Pass options to `WithRuntimeOptions` before calling `Run` or `To`.
 
 ```csharp
 var options = new PipelineRuntimeOptions
@@ -132,61 +181,24 @@ remain sequential; cross-envelope output order is not guaranteed.
 
 ## Extensions
 
+For existing applications, check the [package ownership guide](package-ownership.md)
+before changing references. The [2.2.0 migration](migration/2.2.0-integration-packages.md)
+covers removed HTTP and Polly adapters and forwarded types.
+
 ### SmartPipe.Extensions.Json
 
-- `JsonFileSource<T>`
-- `DeadLetterSource<T>`
-- `JsonTransform<TInput,TOutput>`
-- `JsonFileSink<T>`
-- `DeadLetterSink<T>`
+Use the [JSON package guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/src/SmartPipe.Extensions.Json/README.md)
+for files and dead letters. For 2.4.0 stream ownership and cancellation,
+see [native app streams](recipes/native-streams.md).
 
 ### SmartPipe.Extensions.PostgreSql
 
-- sources: `PostgreSqlPipelineDefinitionBuilder.FromBinaryCopy<T>`,
-  `FromNotifications`;
-- sink: `ToPostgreSqlBinaryCopy`.
-
-Binary `COPY` and `LISTEN`/`NOTIFY` over an application-owned `NpgsqlDataSource`. See the
-[PostgreSQL subsystem reference](postgresql.md).
+The [PostgreSQL guide](postgresql.md) covers the application-owned
+`NpgsqlDataSource`, COPY batches and notification overflow.
 
 ### SmartPipe.Extensions
 
-- selectors: `CsvFileSource<T>`, `EfCoreSelector<T>`,
-  `DapperSelector<T>`;
-- transforms: `CsvTransform<TInput,TOutput>`, `MapsterTransform<TInput,TOutput>`,
-  `FilterTransform<T>`, `ValidationTransform<T>`;
-- sinks: `LoggerSink<T>`, `CsvFileSink<T>`, `DbSink<T>`.
-
-The 2.1.2 `HttpSelector<T>`, `HttpClientFactorySelector<T>`, `HttpSink<T>`, and
-`HttpClientFactorySink<T>` were removed in 2.2.0. Use `SmartPipe.Extensions.Http`
-(`HttpPipelineComponents`, `FromHttp`/`ToHttp`) for the transport and
-`SmartPipe.Extensions.Http.Json` (`HttpJsonResponseReaders`,
-`HttpJsonRequestContent`, `FromHttpNdjson`/`FromHttpJsonArray`/`ToHttpJson`) for
-source-generated JSON bodies.
-
-The 2.1.2 `PollyResilienceTransform<T>` was also removed: it never ran an inner
-transform. Use `SmartPipe.Extensions.Polly` (`PollyPipelineComponents.Decorate`
-with Core's `Transform(stageKey, component)`, or `PollyTransformDecorator<TInput,TOutput>`)
-with an application-owned `ResiliencePipeline<StageResult<TOutput>>`.
-
-`EfCoreSelector<T>` is forwarded from `SmartPipe.Extensions.EntityFrameworkCore`; new code uses
-`EfCorePipelineComponents.QuerySource`/`CompiledQuerySource` or the typed `FromQuery`/`FromCompiledQuery`
-builders from that leaf.
-
-`MapsterTransform<TInput,TOutput>` is forwarded from `SmartPipe.Extensions.Mapster`; new code uses
-`MapsterPipelineComponents.Transform<TInput,TOutput>` or the `MapWithMapster` builder extensions from
-that leaf, which isolate the caller callback, clone the working configuration once, and compile the
-requested root pair once at composition.
-
-`MapsterTransform<TInput,TOutput>` and the Mapster composition API both use Mapster runtime mapping and
-are not trim- or NativeAOT-safe. Use a hand-written mapper, a source-generated mapper, or
-`PipelineTransformer.FromFunc` for trimmed or NativeAOT applications.
-
-Next links:
-
-- [Configuration](configuration.md)
-- [Runtime contracts](runtime-contracts.md)
-- [Resilience](resilience.md)
-- [PostgreSQL](postgresql.md)
-- [API reference](reference/api-overview.md)
-- [Migration guide](migration/legacy-to-typed.md)
+The [facade guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/src/SmartPipe.Extensions/README.md)
+lists retained types. When moving a query or a mapper to its owning package,
+check [EF Core context ownership](https://github.com/MrFr3di/SmartPipe-Core/blob/main/src/SmartPipe.Extensions.EntityFrameworkCore/README.md)
+and [Mapster trimming limits](https://github.com/MrFr3di/SmartPipe-Core/blob/main/src/SmartPipe.Extensions.Mapster/README.md).

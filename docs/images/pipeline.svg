@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 156" width="920" height="156" role="img" aria-labelledby="title description">
+  <title id="title">SmartPipe streaming pipeline</title>
+  <desc id="description">An asynchronous source feeds typed stages. Successful items can go to a sink. The output policy selects which results reach the reader.</desc>
+  <style>
+    text { font-family: system-ui, 'Segoe UI', sans-serif; font-size: 21px; font-weight: 600; fill: #183659 }
+    .surface { fill: #f4f8fc; stroke: #d3e2ef }
+    .stage { fill: #e2f5fc; stroke: #80cdea }
+    .mark { fill: white; font-size: 23px; font-weight: 700 }
+    .line { stroke: #26789e }
+    .terminal { stroke: #067567 }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #ebf6ff }
+      .surface { fill: #142338; stroke: #354e6b }
+      .stage { fill: #103650; stroke: #328bb7 }
+      .line { stroke: #68cdf8 }
+      .terminal { stroke: #59dcc3 }
+    }
+  </style>
+  <g stroke-width="1.5">
+    <rect class="surface" x="1" y="37" width="208" height="82" rx="16"/>
+    <rect class="stage" x="292" y="37" width="273" height="82" rx="16"/>
+    <rect class="surface" x="650" y="5" width="269" height="62" rx="14"/>
+    <rect class="surface" x="650" y="89" width="269" height="62" rx="14"/>
+    <path d="M47 48 73 63V93L47 108 21 93V63Z" fill="#20375a" stroke="#43c4fa" stroke-width="2"/>
+  </g>
+  <text class="mark" x="47" y="86" text-anchor="middle">SP</text>
+  <text x="91" y="85">Source</text>
+  <text x="390" y="85">Typed stages</text>
+  <text x="724" y="43">Optional sink</text>
+  <text x="724" y="127">Output reader</text>
+  <g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path class="line" d="M220 78H278m-9-9 9 9-9 9M576 78H591Q606 78 606 63V51Q606 36 621 36H637m-9-9 9 9-9 9M591 78Q606 78 606 93V105Q606 120 621 120H637m-9-9 9 9-9 9"/>
+    <g class="line">
+      <path d="M319 66h47m-47 12h47m-47 12h47"/>
+      <g class="stage">
+        <circle cx="334" cy="66" r="5"/>
+        <circle cx="352" cy="78" r="5"/>
+        <circle cx="340" cy="90" r="5"/>
+      </g>
+    </g>
+    <path class="terminal" d="M674 38v10h30V38m-15-16v17m-7-7 7 7 7-7M675 110l10 10-10 10m15-1h14"/>
+  </g>
+</svg>

@@ -7,6 +7,8 @@ from pathlib import Path
 import subprocess
 from zipfile import ZipFile
 
+from consumer_reports import verify_reports
+
 SHA256_PREFIX = 'sha256:'
 
 
@@ -60,6 +62,10 @@ def verify_artifacts(version, run_id, directory, archive, jobs, sha):
                'postgresql-consumer-results': 'postgresql-validation / PostgreSQL package consumers'}
     artifacts = read(directory / 'artifacts.json')['artifacts']
     require(len(artifacts) == len(sources) and {a['name'] for a in artifacts} == sources.keys(), 'artifact set')
+    manifest = json.loads(subprocess.check_output(['git', 'show', f'{sha}:eng/consumer-scenarios.json']))
+    roots = {f'nuget-packages-{version}': 'artifacts/consumers/',
+             'windows-release-validation-reports': 'consumers/',
+             'postgresql-consumer-results': ''}
     records = []
     for a in sorted(artifacts, key=lambda a: a['name']):
         job, = [j for j in jobs if j['name'].startswith(sources[a['name']])
@@ -69,10 +75,13 @@ def verify_artifacts(version, run_id, directory, archive, jobs, sha):
                 and a['digest'] == SHA256_PREFIX + digest(path.read_bytes()), path)
         with ZipFile(path) as z:
             require(len(z.namelist()) == len(set(z.namelist())) and z.testzip() is None, path)
-            reports = [json.loads(z.read(n)) for n in z.namelist() if n.endswith('/result.json')]
-            require(reports and all(r['status'] == 'passed' and r['packageVersion'] == version for r in reports), path)
+            root = roots[a['name']]
+            names = [name for name in z.namelist() if name.endswith('/result.json')]
+            require(all(name.startswith(root) for name in names), path)
+            reports = ((name[len(root):], z.read(name)) for name in names)
+            count = verify_reports(manifest, reports, version, 'release' if root else 'postgresql')
         records.append(dict(name=a['name'], id=a['id'], digest=a['digest'], job=job['id'],
-                            created=a['created_at'], passedReports=len(reports)))
+                            created=a['created_at'], passedReports=count))
         if a['name'] == f'nuget-packages-{version}':
             producer = path
     return producer, records

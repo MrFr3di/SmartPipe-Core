@@ -1,5 +1,57 @@
 # Changelog
 
+## [2.4.0] - 2026-12-31
+
+This .NET 10 update adds streaming, batching and result handling across the existing 20 packages. Keep SmartPipe references aligned, refresh application lock files and check [recovery and cancellation behavior](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.4.0-integration-packages.md) before upgrading. Existing persisted formats are unchanged.
+
+### Added
+
+- Build reusable definitions from one value, a synchronous sequence or a token-aware async sequence factory. Compose `Where`, `WhereNotNull`, `Select`, `Tap` and their available async variants with keyed stages. Use `ToDelegate` for serialized sink writes.
+- Connect caller-owned channel readers and writers through `ChannelPipeline.FromChannel` and `ToChannel`. The caller controls endpoint completion and the channel's full mode.
+- Drain emitted results with `ForEachAsync` and read final metrics. Use `ReadValuesAsync`, bounded `ToListAsync`, `CountAsync` or sink-backed `ConsumeAsync` for strict consumption. Emitted failures raise `PipelineItemException` on these four paths. An early exit joins the owned run.
+- Group asynchronous source items with `BatchAsync` or `BatchBySizeAsync`. Count, optional total size and collection time bound a batch before admission. Only a normally completed source emits an unfinished tail. Use `ReadValuesAsync` to connect two runs when grouping processed values.
+- Inspect capacity, emission policy and observer risks with `GetFlowWarnings`. Use `Describe` for stage and admission settings plus warnings about serialized sinks, parallel ordering and retries that cannot fit a stage deadline.
+- Read forward-only CSV or JSON with `FromCsvStream` and `FromJsonStream`. `FromNdjsonStream` needs only generated item metadata. Write to a fresh destination with `ToCsvStream` or `ToNdjsonStream`. Interrupted writes can leave partial output.
+- Wrap stream factories with `PipelineStream.WithOwnership` to keep borrowed streams open. Use `PipelineStream.ReplaceFileAsync` for staged local file replacement. Monitor metrics independently with `PipelineRun.ReportProgressAsync`.
+- Set optional `MaxInvalidRecords` and `MaxInvalidRatio` limits for skip-mode CSV, JSON and dead-letter input. `OnInvalidRecord` reports a logical record's index, counters and rejection category without its payload.
+- Export prepared dead letters through `DeadLetterStreamSink`, configure stage serialization with `StageDeadLetterOptions<T>.FromSerializer` and replay non-seekable NDJSON with `FromJsonDeadLetterStream`. Generated envelope metadata preserves the existing persisted format.
+- Exercise bounded runs with `TestPipelineRunner` and use controlled, failing, blocking and recording components in `SmartPipe.Testing`.
+- Find package entry points, AOT contracts, flow warnings and [compiled examples](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/compiled-examples.md) through [the application indexes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/llms.txt). The documentation preview includes full signature and guide indexes. Follow the [native application example](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/native-streams.md) for cancellation and resource ownership.
+
+### Fixed
+
+- Prevent a cancelled write to a full .NET 10 channel from delivering its item later when capacity returns. This covers pipeline input and output, buffered observers, channel sinks and controlled test sources. Cancellation cannot undo an accepted write.
+- Allow `ChannelMerge.Merge` and `MergeMany` to hand items directly to a `ReadAllAsync` consumer when the output capacity is zero. Each input retains its own order.
+- Prevent the legacy `SmartPipeHostedService` in the compatibility facade from waiting indefinitely when the host deadline has already expired or expires during drain. The service signals pending activation, disposes late runs without draining them and still awaits disposal of active runs.
+- CSV recovery preserves logical record numbers and column checks across skipped rows, including oversized multiline fields and CR-only boundaries. Invalid value types no longer produce default rows. Reader failures remain terminal. CSV stream sources await asynchronous disposal and stop probing the encoding on cancellation.
+- JSON recovery skips malformed value-type records without fabricating defaults, avoids duplicate warnings and reports the correct batch record index. JSON and dead-letter skip warnings omit file paths and parser exceptions. Both readers honor cancellation requested while skipping the last record even if the input ends without a newline.
+- HTTP JSON readers apply the null policy to raw JSON nulls even for non-nullable value types and custom converters. Cancellation after a read prevents delivery of a buffered item.
+- Dead-letter readers reject null envelopes. Owned JSON input and dead-letter serialization preserve the original failure if cleanup also fails.
+
+### Performance
+
+- Reuse cancellation sources for blocked writes to private channels. Application writers receive a separate token for each blocked, cancellable send. The cancellation guard adds measurable overhead under [sustained backpressure](https://github.com/MrFr3di/SmartPipe-Core/blob/main/benchmarks/SmartPipe.Benchmarks/Streaming-results.md#bounded-output-under-pressure), especially with a one-item queue. Channel defaults are unchanged.
+- Reduce copying and transient allocations in bounded CSV and UTF-8 line framing. Reuse bounded serialization buffers within an NDJSON stream sink and deserialize typed dead-letter records directly from their frames.
+- Reduce allocation when cloning metadata and extending immutable lineage. Store a first lineage entry without a backing array. Use compact read-only batches when the item limit is one or the first item fills the size budget. Serialized writes and output defaults stay unchanged.
+
+### Documentation and examples
+
+- Switch between the 2.3.1 and 2.4.0 references in the downloadable documentation. Each version has its own search index and API signatures.
+- Run the [file-based examples](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/compiled-examples.md), including a cancellable NDJSON import that preserves the previous export. See [native UI guidance](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/recipes/native-ui.md) for WPF, WinUI, Avalonia and .NET MAUI.
+- Use the [versioned indexes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/reference/api-selection.md#use-the-versioned-indexes) to select APIs, check configuration and review generated code against migration rules.
+
+### Dependencies and validation
+
+- Include package-specific upgrade notes in NuGet metadata. Each package links to the [2.4.0 changes](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/releases/2.4.0.md) at the exact commit used to build it.
+- Update Dapper to 2.1.100, Mapster to 10.0.16, Polly.Core to 8.9.1 and OpenTelemetry provider builder extensions to 1.20.0. Refresh application lock files and check SDK attribute limits. The [migration guide](https://github.com/MrFr3di/SmartPipe-Core/blob/main/docs/migration/2.4.0-integration-packages.md) covers CsvHelper compatibility.
+- Update DocFX to 2.82.0 and test tooling to Microsoft.NET.Test.Sdk 18.13.0, xUnit v3 4.0.4, the Visual Studio runner 4.0.2, FluentAssertions 8.12.1 and Microsoft.Extensions.TimeProvider.Testing 10.11.1.
+- Pin SDK 10.0.405 and use all 20 published 2.3.1 package baselines. Extend packaged consumer checks for cancellation and reopening, generated JSON metadata, channel logging privacy and CSV-to-PostgreSQL COPY with a final partial batch.
+- Validate 17 managed .NET 11 applications against the same .NET 10 packages. Isolate their restore and build processes from shared build servers. Include the shared OpenTelemetry example in each consumer workspace. Update checkout to 7.0.1 and setup-dotnet to 6.1.0.
+- Locate consumer dependencies even when a checkout lives under an `artifacts` directory. Skip generated directories and package caches before scanning lock files.
+- Check required and optional properties across the full package and consumer manifests. Reject omitted baseline and activation fields even where their values may be null.
+- Verify consumer reports before upload and against the original commit during archive checks. Missing, duplicate or mismatched reports fail validation, including a .NET 10 result substituted for a .NET 11 run.
+- Check each portable PDB against the DLL's CodeView identity and deterministic checksum. Require unambiguous Source Link mappings for the package commit and check the official repository in release mode.
+
 ## [2.3.1] - 2026-12-20
 
 This .NET 10 patch preserves the public API and persisted formats of 2.3.0. Refresh application lock files and review retry dashboards when upgrading.
