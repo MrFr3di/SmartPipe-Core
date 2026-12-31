@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using NpgsqlTypes;
 using OpenTelemetry;
@@ -25,6 +26,7 @@ using SmartPipe.Extensions.OpenTelemetry;
 using SmartPipe.Extensions.Polly;
 using SmartPipe.Extensions.PostgreSql;
 using SmartPipe.Extensions.Selectors;
+using SmartPipe.Extensions.Transforms;
 using static SmartPipe.Consumer.PostgreSql.ConsumerCheck;
 
 namespace SmartPipe.Consumer.SystemValidation;
@@ -35,7 +37,9 @@ internal sealed class Workloads(NpgsqlDataSource database, string schema, Direct
     {
         await CheckAsync(round, "W1", CpuAsync);
         await CheckAsync(round, "W2", StreamingAsync);
+        await CheckAsync(round, "W2-stream", StreamingWithRecoveryAsync);
         await CheckAsync(round, "W3", IngestAsync);
+        await CheckAsync(round, "W3-csv", CsvToPostgreSqlAsync);
         await CheckAsync(round, "W4", HttpAsync);
         await CheckAsync(round, "W5", HostedAsync);
         await CheckAsync(round, "W6", RecoveryAsync);
@@ -108,28 +112,122 @@ internal sealed class Workloads(NpgsqlDataSource database, string schema, Direct
         return new Counts(3, successes, Filtered: 1);
     }
 
+    private static async Task<Counts> StreamingWithRecoveryAsync()
+    {
+        var input = new ChunkedInput("Id,Name\r\n1,Καφές\r\n2,extra,column\r\n-1,reject\r\n3,\"hello\r\nworld\""u8.ToArray());
+        var destination = new MemoryStream();
+        var rejected = new List<InvalidRecordInfo>();
+        var definition = CsvPipelineDefinitionBuilder.FromCsvStream<Row>(
+                new PipelineKey("stream-etl"), _ => ValueTask.FromResult<Stream>(input),
+                new CsvSourceOptions
+                {
+                    InvalidRecordBehavior = CsvInvalidRecordBehavior.SkipAndLog,
+                    MaxInvalidRecords = 1,
+                    OnInvalidRecord = rejected.Add,
+                },
+                loggerFactory: NullLoggerFactory.Instance)
+            .WithRuntimeOptions(new PipelineRuntimeOptions
+            {
+                MaxConcurrency = 2, InputCapacity = 1, OutputCapacity = 1, OutputPolicy = PipelineOutputPolicy.EmitAll,
+            })
+            .Where(new("positive"), row => row.Id > 0)
+            .ToNdjsonStream(_ => ValueTask.FromResult<Stream>(destination), Codecs.Default.Row);
+
+        var seen = new List<Row>();
+        var filtered = 0;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var metrics = await definition.ForEachAsync((result, _) =>
+        {
+            if (result.Kind == PipelineResultKind.Filtered)
+                filtered++;
+            else if (result.IsSuccess)
+                seen.Add(result.Value!);
+            else
+                throw new InvalidOperationException("Unexpected ETL result.");
+            return ValueTask.CompletedTask;
+        }, limit.Token);
+        Require(!input.CanRead && !destination.CanWrite, "An owned ETL stream survived disposal.");
+        var payloads = System.Text.Encoding.UTF8.GetString(destination.ToArray())
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => JsonSerializer.Deserialize(line, Codecs.Default.Row)!).OrderBy(row => row.Id);
+        Row[] expected = [new(1, "Καφές"), new(3, "hello\r\nworld")];
+        Require(seen.OrderBy(item => item.Id).SequenceEqual(expected) && payloads.SequenceEqual(expected)
+            && filtered == 1 && metrics.ItemsFiltered == 1 && metrics.ItemsProcessed == 2
+            && metrics.ItemsFailed == 0 && metrics.ItemsDropped == 0 && metrics.OutputItemsDropped == 0,
+            "Stream recovery, filtering or NDJSON output changed.");
+        Require(rejected is [{ RecordIndex: 3, DataRecordCount: 2, InvalidRecordCount: 1 }],
+            "The malformed CSV row was not reported exactly once.");
+        return new Counts(4, seen.Count, Filtered: filtered, SkippedAtSource: rejected.Count);
+    }
+
+    private async Task<Counts> CsvToPostgreSqlAsync()
+    {
+        await using (var setup = await database.OpenConnectionAsync())
+            await ConsumerSql.ExecuteAsync(setup, $"TRUNCATE {schema}.items");
+
+        var input = new ChunkedInput("Id,Name\r\n1,a\r\n-1,reject\r\n2,b\r\n3,c"u8.ToArray());
+        var clean = CsvPipelineDefinitionBuilder.FromCsvStream<Row>(
+                new PipelineKey("csv"), _ => ValueTask.FromResult<Stream>(input), new CsvSourceOptions())
+            .Where(new("positive"), row => row.Id > 0)
+            .Select(new("id"), row => row.Id)
+            .WithRuntimeOptions(new PipelineRuntimeOptions { InputCapacity = 1, OutputCapacity = 1 })
+            .Build();
+        // Both runs apply backpressure. Each COPY is a separate commit boundary.
+        var copy = TransformPipeline.FromAsyncEnumerable(new PipelineKey("csv-copy"),
+                () => clean.ReadValuesAsync().BatchAsync(2))
+            .WithRuntimeOptions(new PipelineRuntimeOptions { InputCapacity = 1, OutputCapacity = 1 })
+            .ToPostgreSqlBinaryCopy(database, $"COPY {schema}.items (id) FROM STDIN (FORMAT BINARY)",
+                async (importer, id, ct) => await importer.WriteAsync(id, NpgsqlDbType.Integer, ct),
+                new PostgreSqlBinaryCopySinkOptions { OperationName = "copy-csv", MaxRowsPerBatch = 2 });
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var metrics = await copy.ConsumeAsync(limit.Token);
+        Require(!input.CanRead && metrics.ItemsProcessed == 2 && metrics.ItemsFailed == 0
+            && metrics.ItemsRetried == 0 && metrics.ItemsDropped == 0, "CSV batch count or ownership changed.");
+        await using var app = await database.OpenConnectionAsync(limit.Token);
+        var committed = await ConsumerSql.CountAsync(app, $"SELECT count(*) FROM {schema}.items WHERE id IN (1,2,3)");
+        Require(committed == 3 && await ConsumerSql.CountAsync(app, $"SELECT count(*) FROM {schema}.items") == committed,
+            "Unexpected CSV rows after COPY or missing final partial batch.");
+        return new Counts(4, checked((int)committed), Filtered: 1);
+    }
+
     private async Task<Counts> IngestAsync()
     {
-        await using var app = await database.OpenConnectionAsync();
-        await ConsumerSql.ExecuteAsync(app, $"TRUNCATE {schema}.items");
+        // Leave both pool slots available for the streaming reader and the COPY writer.
+        await using (var setup = await database.OpenConnectionAsync())
+            await ConsumerSql.ExecuteAsync(setup, $"TRUNCATE {schema}.items");
+
         var query = DapperPipelineDefinitionBuilder.FromQuery<int>(
-            new PipelineKey("query"), database, "SELECT generate_series(1,5) AS id ORDER BY id",
-            new DapperQueryOptions { OperationName = "read-ids" }, rowMapper: reader => reader.GetInt32(0))
+                new PipelineKey("query"), database, "SELECT generate_series(1,5) AS id ORDER BY id",
+                new DapperQueryOptions { OperationName = "read-ids" }, rowMapper: reader => reader.GetInt32(0))
+            .WithRuntimeOptions(new PipelineRuntimeOptions { OutputCapacity = 1 })
             .Build();
-        var ids = await PipelineDrain.ReadAllAsync(query);
-        Require(ids.SequenceEqual([1, 2, 3, 4, 5]), "Unexpected query results.");
-        var batches = ids.Select(i => i * 10).Chunk(2).Cast<IReadOnlyList<int>>().ToList();
-        var copy = BatchDefinitions.FromBatches<int>(new PipelineKey("copy"), batches)
-            .WithRuntimeOptions(new PipelineRuntimeOptions { OutputPolicy = PipelineOutputPolicy.EmitAll })
+        var inputs = 0;
+        var copy = TransformPipeline.FromAsyncEnumerable(new PipelineKey("copy"),
+                () => ReadIds().BatchBySizeAsync(maxItems: 3, maxSize: 2 * sizeof(int),
+                    sizeSelector: static _ => sizeof(int), maxDelay: TimeSpan.FromMinutes(1)))
+            .WithRuntimeOptions(new PipelineRuntimeOptions { OutputPolicy = PipelineOutputPolicy.EmitAll, OutputCapacity = 1 })
             .ToPostgreSqlBinaryCopy(database, $"COPY {schema}.items (id) FROM STDIN (FORMAT BINARY)",
                 async (importer, id, ct) => await importer.WriteAsync(id, NpgsqlDbType.Integer, ct),
                 new PostgreSqlBinaryCopySinkOptions { OperationName = "write-ids", MaxRowsPerBatch = 2 });
         var committed = await PipelineDrain.ReadAllAsync(copy);
-        Require(committed.Select(batch => batch.Count).SequenceEqual([2, 2, 1]), "Unexpected batch boundaries.");
+        Require(inputs == 5 && committed.Select(batch => batch.Count).SequenceEqual([2, 2, 1])
+            && committed.SelectMany(batch => batch).SequenceEqual([10, 20, 30, 40, 50]), "Unexpected batch payloads.");
+        await using var app = await database.OpenConnectionAsync();
         Require(await ConsumerSql.CountAsync(app, $"SELECT count(*) FROM {schema}.items") == 5
             && await ConsumerSql.CountAsync(app, $"SELECT count(*) FROM {schema}.items WHERE id IN (10,20,30,40,50)") == 5,
             "Missing committed rows.");
-        return new Counts(ids.Count, committed.Sum(batch => batch.Count));
+        return new Counts(inputs, committed.Sum(batch => batch.Count));
+
+        async IAsyncEnumerable<int> ReadIds([EnumeratorCancellation] CancellationToken ct = default)
+        {
+            await using var run = await query.StartAsync(ct);
+            await foreach (var result in run.ReadResultsAsync(ct))
+            {
+                Require(result.IsSuccess && result.Value == ++inputs, "Unexpected query results.");
+                yield return result.Value * 10;
+            }
+            await run.Completion;
+        }
     }
 
     private async Task<Counts> HttpAsync()
@@ -150,7 +248,7 @@ internal sealed class Workloads(NpgsqlDataSource database, string schema, Direct
         var definition = HttpJsonPipelineDefinitionBuilderExtensions.FromHttpNdjson(
                 new PipelineKey("http"), client,
                 (_, _) => ValueTask.FromResult(new HttpRequestMessage(HttpMethod.Get, "items")),
-                Codecs.Default.Int32)
+                Codecs.Default.Int32, new HttpNdjsonOptions { NullItemPolicy = HttpJsonNullItemPolicy.Skip })
             .WithRuntimeOptions(new PipelineRuntimeOptions { OutputPolicy = PipelineOutputPolicy.EmitAll, MaxConcurrency = 1 })
             .Transform(new PipelineStageKey("retry"), PollyPipelineComponents.Decorate<int, int>(
                 (_, _) => ValueTask.FromResult<IPipelineTransformer<int, int>>(new Map<int>(id =>
@@ -164,12 +262,12 @@ internal sealed class Workloads(NpgsqlDataSource database, string schema, Direct
             .ToCommand(database, $"INSERT INTO {schema}.items(id) VALUES (@Id)",
                 new DapperSinkOptions { OperationName = "insert" }, parameterFactory: envelope => new { Id = envelope.Payload });
         var rows = await PipelineDrain.ReadAllAsync(definition);
-        Require(handler.Calls == 1 && rows.SequenceEqual([1, 2, 3]) && attempts.Values.All(n => n == 2),
+        Require(handler.Calls == 1 && handler.ResponsesDisposed == 1 && rows.SequenceEqual([1, 2, 3]) && attempts.Values.All(n => n == 2),
             "The retry boundary included transport or repeated mapping.");
         Require(await ConsumerSql.CountAsync(app, $"SELECT count(*) FROM {schema}.items") == 3
             && await ConsumerSql.CountAsync(app, $"SELECT count(*) FROM {schema}.items WHERE id IN (1,2,3)") == 3,
             "Expected three committed inserts.");
-        return new Counts(3, rows.Count, Retries: attempts.Values.Sum() - rows.Count);
+        return new Counts(4, rows.Count, Retries: attempts.Values.Sum() - rows.Count, SkippedAtSource: 1);
     }
 
     private static async Task<Counts> HostedAsync()
@@ -282,6 +380,20 @@ internal sealed class Workloads(NpgsqlDataSource database, string schema, Direct
         }
         await recovered.Completion;
         Require(results == 1, "Replay count mismatch.");
+
+        // The same persisted file must also be readable through the generated, non-seekable API.
+        var input = new ChunkedInput(await File.ReadAllBytesAsync(file));
+        var streamed = JsonPipelineDefinitionBuilder.FromJsonDeadLetterStream(
+                new PipelineKey("stream-replay"), _ => ValueTask.FromResult<Stream>(input),
+                Codecs.Default.DeadLetterEnvelopeInt32, new DeadLetterSourceOptions { Format = JsonFileFormat.Ndjson })
+            .Select(new("recover"), value => value + 1)
+            .Build();
+        await using var replayRun = await streamed.StartAsync();
+        var item = await replayRun.Outputs.ReadAllAsync().SingleAsync();
+        await replayRun.Completion;
+        Require(item.Result.IsSuccess && item.Result.Value == 2 && item.Envelope?.TraceId == trace
+            && item.Envelope.Metadata.GetString("input") == "1" && !input.CanRead,
+            "Stream replay lost correlation, metadata or ownership.");
         return new Counts(1, results, Errors: failures);
     }
 

@@ -305,6 +305,20 @@ public sealed class CommandLineParserTests
     }
 
     [Fact]
+    public void Parse_RunConsumersSelectsAdditionalNet11SetExplicitly()
+    {
+        using var repository = new CommandRepository();
+        string[] args =
+        [
+            "run-consumers", "--repo-root", repository.Path, "--set", "net11",
+            "--package-directory", "packages", "--package-version", "2.4.0-rc.1",
+        ];
+        Assert.Equal("net11", Assert.IsType<RunConsumersCommandOptions>(CommandLineParser.Parse(args)).Set);
+        args[4] = "latest";
+        Assert.Throws<CommandLineException>(() => CommandLineParser.Parse(args));
+    }
+
+    [Fact]
     public void Parse_RunConsumersAcceptsHostingCategory()
     {
         using var repository = new CommandRepository();

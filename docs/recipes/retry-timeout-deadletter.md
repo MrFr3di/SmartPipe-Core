@@ -6,11 +6,22 @@ dead-letter persistence is application-owned.
 
 ## Stage Failure Policy
 
+This fragment assumes an application-defined `Order`, source and two stages.
+Use a private directory and a fresh file per run. Opening an existing file
+at offset zero can overwrite earlier records and leave a stale tail.
+This example keeps the full payload. Supply an `IDeadLetterRedactor<Order>`
+for sensitive records. For trimming or Native AOT, pass generated JSON
+metadata for `DeadLetterEnvelope<Order>` to the serializer and use
+`FromSerializer` as shown below.
+
 ```csharp
-await using var deadLetterStream = File.OpenWrite("orders.deadletter.jsonl");
+var path = Path.Combine(privateDirectory, $"orders-{Guid.NewGuid():N}.jsonl");
+await using var deadLetterStream = new FileStream(
+    path, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+    bufferSize: 4096, useAsync: true);
 var serializer = new JsonLinesDeadLetterSerializer<Order>();
 
-var run = PipelineBuilder
+await using var run = PipelineBuilder
     .From(orderSource)
     .Transform(
         validateOrder,
@@ -31,14 +42,14 @@ var run = PipelineBuilder
             OnRetryExhausted = FailureAction.DeadLetter,
             OnPermanentFailure = FailureAction.DeadLetter,
         },
-        new StageDeadLetterOptions<Order>(deadLetterStream, serializer))
+        StageDeadLetterOptions<Order>.FromSerializer(deadLetterStream, serializer))
     .Transform(projectOrder)
     .Run();
 
 await foreach (var output in run.Outputs.ReadAllAsync())
 {
-    if (!output.Result)
-        LogFailure(output.Result.Error);
+    if (output.Result.IsFailure)
+        Console.Error.WriteLine($"Failed item {output.Result.TraceId}");
 }
 
 await run.Completion;

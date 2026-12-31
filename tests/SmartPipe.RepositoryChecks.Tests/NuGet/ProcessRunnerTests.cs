@@ -752,6 +752,11 @@ public sealed class ProcessRunnerTests
         }
 
         using (process)
+            await AssertExitedWithinDeadlineAsync(process);
+    }
+
+    private static async Task AssertExitedWithinDeadlineAsync(Process process)
+    {
         using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2)))
         using (var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
                    TestContext.Current.CancellationToken,
@@ -763,7 +768,8 @@ public sealed class ProcessRunnerTests
             }
             catch (OperationCanceledException) when (timeout.IsCancellationRequested)
             {
-                Assert.Fail($"Descendant process {processId} did not exit within the teardown interval.");
+                Assert.Fail($"Process {process.Id} did not exit within the teardown interval. " +
+                    "In Linux containers, ensure that PID 1 reaps orphaned processes.");
             }
 
             Assert.True(process.HasExited);
@@ -783,7 +789,8 @@ public sealed class ProcessRunnerTests
             if (!process.HasExited)
             {
                 process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+                // An unreaped descendant can still have a PID after Kill. Bound cleanup too.
+                await AssertExitedWithinDeadlineAsync(process);
             }
         }
         catch (ArgumentException)

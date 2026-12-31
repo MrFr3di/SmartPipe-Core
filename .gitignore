@@ -55,6 +55,7 @@ opencode.jsonc
 /agent_docs/latest_session_work.md
 
 # Python workflow contract imports
+/eng/__pycache__/
 /eng/tests/__pycache__/
 
 # Generated documentation

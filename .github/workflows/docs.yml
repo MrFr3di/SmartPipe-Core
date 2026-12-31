@@ -3,7 +3,7 @@ name: Documentation
 on:
   workflow_dispatch:
   push:
-    branches: [ main, integration/2.3.1 ]
+    branches: [ main, integration/2.4.0 ]
     paths:
       - '.config/dotnet-tools.json'
       - '.github/workflows/docs.yml'
@@ -14,11 +14,25 @@ on:
       - 'VERSIONING.md'
       - 'CHANGELOG.md'
       - 'docs/**'
+      - 'eng/build_versioned_docs.py'
+      - 'evidence/*/index.json'
+      - 'evidence/*/*.zip'
+      - 'examples/**'
+      - 'eng/package-graph.json'
+      - 'eng/consumer-scenarios.json'
+      - 'eng/SmartPipe.Versions.props'
+      - 'eng/generate_consumer_docs.py'
+      - 'eng/tests/consumer_docs_tests.py'
+      - 'eng/tests/run_doc_examples.py'
+      - 'tests/Consumers/Scenarios/**/*.csproj'
+      - 'eng/SmartPipe.RepositoryChecks/Documentation/**'
+      - 'src/**/PublicAPI.*.txt'
+      - 'tests/Consumers/Scenarios/**/*.cs'
       - 'src/**/*.cs'
       - 'src/**/*.csproj'
       - 'src/**/README.md'
   pull_request:
-    branches: [ main, integration/2.3.1 ]
+    branches: [ main, integration/2.4.0 ]
     paths:
       - '.config/dotnet-tools.json'
       - '.github/workflows/docs.yml'
@@ -29,6 +43,20 @@ on:
       - 'VERSIONING.md'
       - 'CHANGELOG.md'
       - 'docs/**'
+      - 'eng/build_versioned_docs.py'
+      - 'evidence/*/index.json'
+      - 'evidence/*/*.zip'
+      - 'examples/**'
+      - 'eng/package-graph.json'
+      - 'eng/consumer-scenarios.json'
+      - 'eng/SmartPipe.Versions.props'
+      - 'eng/generate_consumer_docs.py'
+      - 'eng/tests/consumer_docs_tests.py'
+      - 'eng/tests/run_doc_examples.py'
+      - 'tests/Consumers/Scenarios/**/*.csproj'
+      - 'eng/SmartPipe.RepositoryChecks/Documentation/**'
+      - 'src/**/PublicAPI.*.txt'
+      - 'tests/Consumers/Scenarios/**/*.cs'
       - 'src/**/*.cs'
       - 'src/**/*.csproj'
       - 'src/**/README.md'
@@ -46,12 +74,13 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
           cache: true
@@ -66,11 +95,27 @@ jobs:
       - name: Verify documentation contracts
         run: dotnet run --project eng/SmartPipe.RepositoryChecks/SmartPipe.RepositoryChecks.csproj --configuration Release --no-build -- verify-docs --repo-root .
 
+      - name: Check application indexes
+        run: |
+          python3 eng/tests/consumer_docs_tests.py
+          python3 eng/generate_consumer_docs.py --check
+
+      - name: Run documented file-based apps
+        env:
+          RestoreLockedMode: 'true'
+        run: python3 eng/tests/run_doc_examples.py
+
       - name: Restore documentation tool
         run: dotnet tool restore
 
       - name: Build documentation
         run: dotnet tool run docfx -- docs/docfx.json --warningsAsErrors
+
+      - name: Assemble offline reference
+        run: python3 eng/generate_consumer_docs.py --site
+
+      - name: Build stable reference and version links
+        run: python3 eng/build_versioned_docs.py
 
       - name: Upload documentation preview
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

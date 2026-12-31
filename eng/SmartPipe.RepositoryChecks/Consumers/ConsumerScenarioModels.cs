@@ -21,10 +21,11 @@ internal sealed record ConsumerScenario
     public required IReadOnlyList<string> PackageIds { get; init; }
     public required IReadOnlyList<string> ExpectedSmartPipeDependencies { get; init; }
     public required IReadOnlyList<string> ForbiddenDependencies { get; init; }
-    public string? BaselineVersion { get; init; }
+    public required string? BaselineVersion { get; init; }
     public ExpectedPublishDiagnostic? ExpectedPublishDiagnostic { get; init; }
     public required TimeSpan Timeout { get; init; }
     public required bool RunSecondLockedRestore { get; init; }
+    public bool AlsoRunOnNet11 { get; init; }
 }
 
 internal sealed record ExpectedPublishDiagnostic

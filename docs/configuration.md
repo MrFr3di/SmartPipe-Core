@@ -4,11 +4,43 @@ This document lists the typed runtime configuration surface.
 
 Default `OutputPolicy` is `SuppressSuccessWhenSinkAttached`.
 
-This is the safe default for sink-backed pipelines because successful outputs are not written to `PipelineRun<T>.Outputs` unless the caller explicitly opts into `EmitAll`.
+The sink still writes successful items. With the default policy, failures,
+filtered items and skipped items can fill the output channel. Read results
+while the run is active or explicitly choose a [sink-only policy](recipes/bounded-output.md#sink-only-pipeline).
 
 Use `EmitAll` only when the caller actively consumes `PipelineRun<T>.Outputs`.
 
+## Validate a JSON section
+
+Use [configuration.schema.json](reference/configuration.schema.json) with a
+JSON Schema 2020-12 validator on the **value** of the `SmartPipe` section.
+This example is the section itself.
+
+```json
+{
+  "MaxConcurrency": 4,
+  "InputFullMode": "Wait",
+  "OutputCapacity": 64,
+  "OutputPolicy": "EmitAll",
+  "ObserverDispatch": { "Mode": "BufferedReliable", "FlushOnCompletion": true }
+}
+```
+
+The 2.4.0 portable profile uses exact property names, named enums, numeric
+limits and durations from zero up to but excluding one day in
+`hh:mm:ss[.fffffff]` form. Omit optional budgets or admission controls to
+leave them disabled. Supply `Clock` in code. The schema covers JSON field
+shapes and selected cross-field rules. It cannot evaluate machine-specific
+worker limits or compare a configured minimum to an effective maximum.
+
+Use [strict binding](#runtime-option-migration) after applying environment
+overrides and build the real pipeline. Check [the migration map](reference/migration-map.json)
+before translating older options.
+
 ## Runtime Options
+
+See [starting configurations and measurement](recipes/production.md#choose-a-starting-configuration)
+for ordered, parallel and sink-only workloads.
 
 `PipelineRuntimeOptions` controls runtime behavior:
 

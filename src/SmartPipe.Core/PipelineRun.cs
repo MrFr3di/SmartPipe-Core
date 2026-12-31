@@ -187,6 +187,38 @@ public sealed class PipelineRun<TOutput> : IAsyncDisposable
     /// <summary>Gets an immutable point-in-time metrics snapshot for this run.</summary>
     public SmartPipeMetricsSnapshot Metrics => _metricsProvider?.Invoke() ?? SmartPipeMetricsSnapshot.Empty;
 
+    /// <summary>Reports periodic metrics and a final snapshot when this run terminates.</summary>
+    /// <remarks>Start alongside the output reader. Reporting does not consume output or propagate
+    /// the run outcome. Always observe Completion separately. Cancelling this task only stops
+    /// reporting. Synchronous progress callback failures fault this task. Progress implementations
+    /// that post to a UI context control delivery and must tolerate already queued reports.</remarks>
+    public async Task ReportProgressAsync(
+        IProgress<SmartPipeMetricsSnapshot> progress,
+        TimeSpan interval,
+        TimeProvider? timeProvider = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        if (interval < TimeSpan.FromMilliseconds(1) || interval > TimeSpan.FromMilliseconds(uint.MaxValue - 1L))
+            throw new ArgumentOutOfRangeException(nameof(interval));
+        cancellationToken.ThrowIfCancellationRequested();
+        using var timer = new PeriodicTimer(interval, timeProvider ?? TimeProvider.System);
+        while (!Completion.IsCompleted)
+        {
+            var tick = timer.WaitForNextTickAsync(cancellationToken).AsTask();
+            if (await Task.WhenAny(Completion, tick).ConfigureAwait(false) == Completion)
+                break;
+            await tick.ConfigureAwait(false);
+            if (Completion.IsCompleted)
+                break;
+
+            cancellationToken.ThrowIfCancellationRequested();
+            progress.Report(Metrics);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        progress.Report(Metrics);
+    }
+
     /// <summary>Reads typed results projected from the primary output stream.</summary>
     /// <param name="ct">Cancellation token for enumeration.</param>
     /// <returns>Async sequence of pipeline results.</returns>

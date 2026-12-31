@@ -13,6 +13,8 @@ internal sealed record DapperRow(int Id, string Name, int BackendProcessId);
 /// <summary>Reads Dapper scenario rows from the application-owned connection.</summary>
 internal static partial class ConsumerSql
 {
+    internal const string Schema = "sp_consumer_postgresql_dapper";
+
     public static async Task<List<Row>> ReadRowsAsync(NpgsqlConnection connection, string sql)
     {
         var rows = new List<Row>();

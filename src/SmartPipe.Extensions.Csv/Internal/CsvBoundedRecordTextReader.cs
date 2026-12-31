@@ -23,6 +23,9 @@ internal class CsvBoundedRecordTextReader : TextReader
         _cancellationToken = cancellationToken;
     }
 
+    // Enabled by the strict source only after a required header has succeeded.
+    internal Action? OnSkippedLimit { get; set; }
+
     internal int AsyncReadCalls { get; private set; }
 
     internal int SyncReadCalls { get; private set; }
@@ -78,12 +81,31 @@ internal class CsvBoundedRecordTextReader : TextReader
                 var count = Math.Min(buffer.Length, _currentRecord.Length - _currentOffset);
                 _currentRecord.AsMemory(_currentOffset, count).CopyTo(buffer);
                 _currentOffset += count;
+                // CsvHelper looks past a lone CR for an optional LF. The framer already
+                // checked it. End this parser read unambiguously so a failure in the next
+                // record cannot invalidate the current one. Leave quoted CRs and CRLF intact.
+                if (_currentOffset == _currentRecord.Length && buffer.Span[count - 1] == '\r')
+                    buffer.Span[count - 1] = '\n';
                 return count;
             }
 
             _currentRecord = null;
             _currentOffset = 0;
-            var record = await _framer.ReadAsync(effectiveCancellationToken).ConfigureAwait(false);
+            CsvLogicalRecord? record;
+            try
+            {
+                record = await _framer.ReadAsync(effectiveCancellationToken, recoverLimits: OnSkippedLimit is not null)
+                    .ConfigureAwait(false);
+            }
+            catch (InvalidDataException failure) when (OnSkippedLimit is not null &&
+                failure.Data[CsvLogicalRecordFramer.FailureKindDataKey] is CsvLogicalRecordFramer.LimitFailureKind)
+            {
+                // The framer has consumed the whole rejected record. Do not interrupt a
+                // CsvHelper buffer refill: retrying that parser can replay its old buffer.
+                effectiveCancellationToken.ThrowIfCancellationRequested();
+                OnSkippedLimit();
+                continue;
+            }
             if (!record.HasValue)
             {
                 _endOfInput = true;

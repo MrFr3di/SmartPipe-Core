@@ -1,1 +1,5 @@
 #nullable enable
+SmartPipe.Extensions.ChannelPipeline
+static SmartPipe.Extensions.ChannelPipeline.FromChannel<T>(SmartPipe.Core.PipelineKey pipelineKey, System.Func<System.Threading.Channels.ChannelReader<T>!>! readerFactory) -> SmartPipe.Core.PipelineDefinitionBuilder<T>!
+static SmartPipe.Extensions.ChannelPipeline.ToChannel<T>(this SmartPipe.Core.PipelineDefinitionBuilder<T>! builder, System.Threading.Channels.ChannelWriter<T>! writer) -> SmartPipe.Core.PipelineDefinition<T, T>!
+static SmartPipe.Extensions.ChannelPipeline.ToChannel<TInput, T>(this SmartPipe.Core.PipelineDefinitionBuilder<TInput, T>! builder, System.Threading.Channels.ChannelWriter<T>! writer) -> SmartPipe.Core.PipelineDefinition<TInput, T>!

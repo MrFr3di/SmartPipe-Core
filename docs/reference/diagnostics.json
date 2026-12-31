@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "versionPrefix": "2.4.0",
+  "previousStableVersion": "2.3.1",
+  "diagnostics": [
+    {
+      "code": "SPF001",
+      "condition": "Emission is enabled, the channel waits when full and no concurrent reader is planned.",
+      "action": "Drain results during the run. For sink-only work, explicitly suppress all outputs if appropriate."
+    },
+    {
+      "code": "SPF002",
+      "condition": "With multiple workers, a full input channel can discard items before processing.",
+      "action": "Set `InputFullMode` to `BoundedChannelFullMode.Wait` for backpressure."
+    },
+    {
+      "code": "SPF003",
+      "condition": "A full output channel can discard results even after a successful sink write.",
+      "action": "Use `Wait` with a reader. Check `OutputItemsDropped` before reconciling missing results."
+    },
+    {
+      "code": "SPF004",
+      "condition": "No sink is attached and the output policy suppresses successes.",
+      "action": "If successes are needed, attach a sink or emit successes."
+    },
+    {
+      "code": "SPF005",
+      "condition": "A best-effort observer queue can drop events, even when a Wait timeout expires.",
+      "action": "Use buffered reliable delivery for flush-on-completion requirements."
+    },
+    {
+      "code": "SPF006",
+      "condition": "The global Ignore setting overrides a critical observer or explicit fault policy.",
+      "action": "Select `UseRegistrationPolicy` to honor each registration."
+    },
+    {
+      "code": "SPF007",
+      "condition": "Multiple workers share a serialized sink.",
+      "action": "Measure write latency before increasing concurrency."
+    },
+    {
+      "code": "SPF008",
+      "condition": "The caller requested ordered results with parallel workers.",
+      "action": "Use one worker for source order."
+    },
+    {
+      "code": "SPF010",
+      "condition": "The shortest first retry cannot fit even if the first attempt takes zero time.",
+      "action": "Inspect stages marked `RetryBlockedByTimeout`. Review the delay, attempt timeout and overall deadline."
+    }
+  ]
+}

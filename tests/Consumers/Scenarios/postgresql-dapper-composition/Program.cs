@@ -2,6 +2,7 @@ using Npgsql;
 using NpgsqlTypes;
 using SmartPipe.Core;
 using SmartPipe.Extensions.Dapper;
+using SmartPipe.Extensions.Transforms;
 using SmartPipe.Extensions.PostgreSql;
 using SmartPipe.Consumer.PostgreSql;
 
@@ -9,7 +10,7 @@ using SmartPipe.Consumer.PostgreSql;
 // same long-lived instance: SmartPipe.Extensions.Dapper through the generic DbDataSource boundary and the
 // PostgreSQL-native COPY / LISTEN components through their provider-specific factories.
 var connectionString = ConsumerEnvironment.RequireConnectionString();
-const string Schema = "sp_consumer_postgresql_dapper";
+const string Schema = ConsumerSql.Schema;
 const string Channel = "sp_dapper_composition_channel";
 const string CopyTargetCommand = $"COPY {Schema}.copy_target (id, name) FROM STDIN (FORMAT BINARY)";
 
@@ -71,6 +72,8 @@ try
             await ConsumerSql.CountAsync(application, $"SELECT count(*) FROM {Schema}.sink_rows") == 2,
             "The Dapper sink did not commit the rows for the application connection to observe.");
 
+        await StreamingBatches.VerifyAsync(dataSource, application);
+
         // A deferred constraint lets every INSERT succeed before COMMIT fails.
         // Sequence increments survive rollback and expose retries even when no rows remain.
         await ConsumerSql.ExecuteAsync(application, $"""
@@ -80,8 +83,9 @@ try
                 execution bigint DEFAULT nextval('{Schema}.executions')
             );
             """);
-        var deferred = BatchDefinitions
-            .FromBatches<int>(new PipelineKey("postgresql-dapper-deferred"), [[1, 2], [3, 3], [4]])
+        var deferred = TransformPipeline.FromAsyncEnumerable(
+                new PipelineKey("postgresql-dapper-deferred"),
+                static () => new[] { 1, 2, 3, 3, 4 }.ToAsyncEnumerable().BatchAsync(2))
             .WithRuntimeOptions(new PipelineRuntimeOptions { OutputPolicy = PipelineOutputPolicy.EmitAll })
             .ToBatchCommand(
                 dataSource,

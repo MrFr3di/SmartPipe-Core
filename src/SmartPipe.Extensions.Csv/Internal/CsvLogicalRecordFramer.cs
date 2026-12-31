@@ -1,4 +1,5 @@
 using System.Buffers;
+using SmartPipe.Shared;
 
 namespace SmartPipe.Extensions.Csv.Internal;
 
@@ -28,8 +29,7 @@ internal sealed class CsvLogicalRecordFramer
 
     private int _readBufferOffset;
     private int _readBufferCount;
-    private bool _hasLookahead;
-    private char _lookahead;
+    private readonly PooledRecordBuffer<char> _retained;
     private bool _reachedEndOfInput;
     private bool _unrecoverable;
     private int _peakRetainedCharacters;
@@ -41,7 +41,8 @@ internal sealed class CsvLogicalRecordFramer
         int maxRecordSizeCharacters,
         int maxFieldSizeCharacters,
         int maxColumnCount,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ArrayPool<char>? pool = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         if (delimiter == quote)
@@ -64,6 +65,7 @@ internal sealed class CsvLogicalRecordFramer
         _maxFieldSizeCharacters = maxFieldSizeCharacters;
         _maxColumnCount = maxColumnCount;
         _defaultCancellationToken = cancellationToken;
+        _retained = new(maxRecordSizeCharacters, RetentionChunkLength, pool ?? ArrayPool<char>.Shared);
     }
 
     /// <summary>
@@ -75,197 +77,198 @@ internal sealed class CsvLogicalRecordFramer
     public ValueTask<CsvLogicalRecord?> ReadAsync() => ReadAsync(_defaultCancellationToken);
 
     /// <summary>Reads one complete logical record using the supplied cancellation token for every read.</summary>
-    public async ValueTask<CsvLogicalRecord?> ReadAsync(CancellationToken cancellationToken)
+    public async ValueTask<CsvLogicalRecord?> ReadAsync(CancellationToken cancellationToken, bool recoverLimits = true)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (_unrecoverable)
             throw CreateUnrecoverableException();
-        if (_reachedEndOfInput && !_hasLookahead)
+        if (_reachedEndOfInput)
             return null;
 
-        var record = new PooledRecordBuffer(_maxRecordSizeCharacters, this);
-        var atFieldStart = true;
-        var inQuotedField = false;
-        var pendingQuote = false;
-        var fieldLength = 0;
-        var columnCount = 1;
-        var limitFailure = CsvLimitFailure.None;
-
-        while (true)
+        var state = new RecordState(this);
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var next = await ReadCharacterAsync(cancellationToken).ConfigureAwait(false);
-            if (!next.HasValue)
+            while (true)
             {
-                if (record.Length == 0 && limitFailure == CsvLimitFailure.None)
+                if (_readBufferOffset == _readBufferCount)
                 {
-                    record.Release();
-                    return null;
+                    _readBufferCount = await _reader
+                        .ReadAsync(_readBuffer.AsMemory(), cancellationToken)
+                        .ConfigureAwait(false);
+                    _readBufferOffset = 0;
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (_readBufferCount == 0)
+                    {
+                        _reachedEndOfInput = true;
+                        if (state.InOpenQuote)
+                        {
+                            _unrecoverable = true;
+                            throw CreateUnrecoverableException();
+                        }
+
+                        if (state.Length == 0 && state.Failure == CsvLimitFailure.None)
+                            return null;
+                        return Complete(state, default);
+                    }
                 }
 
-                if (inQuotedField && !pendingQuote)
+                var start = _readBufferOffset;
+                var complete = state.Scan(_readBuffer.AsSpan(start, _readBufferCount - start), out var consumed);
+                _readBufferOffset += consumed;
+                var segment = _readBuffer.AsSpan(start, consumed);
+                if (complete)
+                    return Complete(state, segment);
+
+                // A terminal reader must not wait for another chunk once the limit is known.
+                if (!recoverLimits && state.Failure != CsvLimitFailure.None)
                 {
                     _unrecoverable = true;
-                    record.Release();
-                    throw CreateUnrecoverableException();
+                    throw CreateLimitException(state.Failure);
                 }
 
-                if (limitFailure != CsvLimitFailure.None)
+                // Only a record crossing a read boundary needs temporary storage.
+                // Keep scanning rejected input for its true boundary, including quoted newlines.
+                if (state.Failure == CsvLimitFailure.None)
                 {
-                    record.Release();
-                    throw CreateLimitException(limitFailure);
+                    _retained.Append(segment);
+                    _peakRetainedCharacters = Math.Max(_peakRetainedCharacters, state.Length);
                 }
-
-                var text = record.ToStringAndRelease();
-                return new CsvLogicalRecord(text, columnCount);
+                else
+                {
+                    _retained.Clear();
+                }
+                cancellationToken.ThrowIfCancellationRequested();
             }
+        }
+        finally
+        {
+            _retained.Clear();
+        }
+    }
 
-            var character = next.Value;
+    private CsvLogicalRecord Complete(RecordState state, ReadOnlySpan<char> tail)
+    {
+        if (state.Failure != CsvLimitFailure.None)
+            throw CreateLimitException(state.Failure);
 
-            if (pendingQuote)
+        _peakRetainedCharacters = Math.Max(_peakRetainedCharacters, state.Length);
+        if (_retained.Length == 0)
+            return new CsvLogicalRecord(tail.ToString(), state.ColumnCount);
+
+        _retained.Append(tail);
+        var text = string.Create(state.Length, _retained, static (target, buffer) => buffer.CopyPrefixTo(target));
+        return new CsvLogicalRecord(text, state.ColumnCount);
+    }
+
+    // Only the characters that may change the framing state need individual inspection.
+    // Charge quote characters to the field, and separators and terminators only to the record.
+    private struct RecordState(CsvLogicalRecordFramer owner)
+    {
+        private enum Position { FieldStart, Unquoted, Quoted, AfterQuote, AfterCarriageReturn }
+
+        private Position _position;
+        private int _fieldLength;
+
+        public int Length { get; private set; }
+        public int ColumnCount { get; private set; } = 1;
+        public CsvLimitFailure Failure { get; private set; }
+        public readonly bool InOpenQuote => _position == Position.Quoted;
+
+        public bool Scan(ReadOnlySpan<char> input, out int consumed)
+        {
+            consumed = 0;
+            while (consumed < input.Length)
             {
-                if (character == _quote)
+                var current = input[consumed];
+                if (_position == Position.AfterCarriageReturn)
                 {
-                    AppendFieldCharacter(record, character, ref fieldLength, ref limitFailure);
-                    pendingQuote = false;
+                    if (current == '\n')
+                    {
+                        ChargeSeparator();
+                        consumed++;
+                    }
+                    return true;
+                }
+
+                if (_position == Position.Quoted)
+                {
+                    var quote = input[consumed..].IndexOf(owner._quote);
+                    var length = quote < 0 ? input.Length - consumed : quote + 1;
+                    ChargeField(length);
+                    consumed += length;
+                    if (quote >= 0)
+                        _position = Position.AfterQuote;
                     continue;
                 }
 
-                // A non-doubled quote closes the quoted field. Process this character using
-                // ordinary field/record rules without consuming another character.
-                pendingQuote = false;
-                inQuotedField = false;
-            }
-
-            if (inQuotedField)
-            {
-                AppendFieldCharacter(record, character, ref fieldLength, ref limitFailure);
-                if (character == _quote)
-                    pendingQuote = true;
-                continue;
-            }
-
-            if (atFieldStart && character == _quote)
-            {
-                AppendFieldCharacter(record, character, ref fieldLength, ref limitFailure);
-                atFieldStart = false;
-                inQuotedField = true;
-                continue;
-            }
-
-            if (character == _delimiter)
-            {
-                if (columnCount >= _maxColumnCount)
-                    limitFailure = MarkLimitFailure(record, limitFailure, CsvLimitFailure.Columns);
-                else
-                    columnCount++;
-
-                AppendRecordCharacter(record, character, ref limitFailure);
-                fieldLength = 0;
-                atFieldStart = true;
-                continue;
-            }
-
-            if (character == '\r')
-            {
-                AppendRecordCharacter(record, character, ref limitFailure);
-                var following = await ReadCharacterAsync(cancellationToken).ConfigureAwait(false);
-                if (following == '\n')
+                if (_position is Position.FieldStart or Position.AfterQuote && current == owner._quote)
                 {
-                    AppendRecordCharacter(record, following.Value, ref limitFailure);
-                }
-                else if (following.HasValue)
-                {
-                    _hasLookahead = true;
-                    _lookahead = following.Value;
+                    // Both opening a quoted field and doubling a quote enter the quoted state.
+                    ChargeField(1);
+                    consumed++;
+                    _position = Position.Quoted;
+                    continue;
                 }
 
-                return CompleteRecord(record, columnCount, limitFailure);
-            }
+                if (current == owner._delimiter)
+                {
+                    if (ColumnCount < owner._maxColumnCount)
+                        ColumnCount++;
+                    else if (Failure == CsvLimitFailure.None)
+                        Failure = CsvLimitFailure.Columns;
+                    ChargeSeparator();
+                    consumed++;
+                    _fieldLength = 0;
+                    _position = Position.FieldStart;
+                    continue;
+                }
 
-            if (character == '\n')
+                if (current is '\r' or '\n')
+                {
+                    ChargeSeparator();
+                    consumed++;
+                    if (current == '\n')
+                        return true;
+                    _position = Position.AfterCarriageReturn;
+                    continue;
+                }
+
+                // Quotes in an unquoted field are data for framing. CsvHelper validates them.
+                var boundary = input[consumed..].IndexOfAny(owner._delimiter, '\r', '\n');
+                var ordinary = boundary < 0 ? input.Length - consumed : boundary;
+                ChargeField(ordinary);
+                consumed += ordinary;
+                _position = Position.Unquoted;
+            }
+            return false;
+        }
+
+        private void ChargeField(int count)
+        {
+            if (Failure != CsvLimitFailure.None)
+                return;
+            var fieldRemaining = owner._maxFieldSizeCharacters - _fieldLength;
+            var recordRemaining = owner._maxRecordSizeCharacters - Length;
+            if (count > fieldRemaining || count > recordRemaining)
             {
-                AppendRecordCharacter(record, character, ref limitFailure);
-                return CompleteRecord(record, columnCount, limitFailure);
+                // Preserve the first violation even when a whole run crosses both limits.
+                Failure = fieldRemaining <= recordRemaining ? CsvLimitFailure.Field : CsvLimitFailure.Record;
+                return;
             }
 
-            AppendFieldCharacter(record, character, ref fieldLength, ref limitFailure);
-            atFieldStart = false;
+            Length += count;
+            _fieldLength += count;
         }
-    }
 
-    private static CsvLogicalRecord CompleteRecord(
-        PooledRecordBuffer record,
-        int columnCount,
-        CsvLimitFailure limitFailure)
-    {
-        if (limitFailure != CsvLimitFailure.None)
+        private void ChargeSeparator()
         {
-            record.Release();
-            throw CreateLimitException(limitFailure);
+            if (Failure != CsvLimitFailure.None)
+                return;
+            if (Length == owner._maxRecordSizeCharacters)
+                Failure = CsvLimitFailure.Record;
+            else
+                Length++;
         }
-
-        return new CsvLogicalRecord(record.ToStringAndRelease(), columnCount);
-    }
-
-    private async ValueTask<char?> ReadCharacterAsync(CancellationToken cancellationToken)
-    {
-        if (_hasLookahead)
-        {
-            _hasLookahead = false;
-            return _lookahead;
-        }
-
-        if (_readBufferOffset >= _readBufferCount)
-        {
-            _readBufferOffset = 0;
-            _readBufferCount = await _reader
-                .ReadAsync(_readBuffer.AsMemory(), cancellationToken)
-                .ConfigureAwait(false);
-            if (_readBufferCount == 0)
-            {
-                _reachedEndOfInput = true;
-                return null;
-            }
-        }
-
-        return _readBuffer[_readBufferOffset++];
-    }
-
-    private static void AppendRecordCharacter(
-        PooledRecordBuffer record,
-        char character,
-        ref CsvLimitFailure limitFailure)
-    {
-        if (limitFailure == CsvLimitFailure.None && !record.TryAppend(character))
-            limitFailure = CsvLimitFailure.Record;
-    }
-
-    private void AppendFieldCharacter(
-        PooledRecordBuffer record,
-        char character,
-        ref int fieldLength,
-        ref CsvLimitFailure limitFailure)
-    {
-        if (limitFailure == CsvLimitFailure.None && fieldLength >= _maxFieldSizeCharacters)
-            limitFailure = MarkLimitFailure(record, limitFailure, CsvLimitFailure.Field);
-
-        if (limitFailure == CsvLimitFailure.None)
-        {
-            AppendRecordCharacter(record, character, ref limitFailure);
-            if (limitFailure == CsvLimitFailure.None)
-                fieldLength++;
-        }
-    }
-
-    private static CsvLimitFailure MarkLimitFailure(
-        PooledRecordBuffer record,
-        CsvLimitFailure current,
-        CsvLimitFailure failure)
-    {
-        if (current == CsvLimitFailure.None)
-            record.Release();
-        return current == CsvLimitFailure.None ? failure : current;
     }
 
     private static InvalidDataException CreateLimitException(CsvLimitFailure failure)
@@ -294,84 +297,6 @@ internal sealed class CsvLogicalRecordFramer
         Record,
         Field,
         Columns,
-    }
-
-    private sealed class PooledRecordBuffer
-    {
-        private readonly int _maximumLength;
-        private readonly CsvLogicalRecordFramer _owner;
-        private readonly List<char[]> _chunks = [];
-        private char[]? _currentChunk;
-        private int _currentChunkLength;
-        private bool _released;
-
-        public PooledRecordBuffer(int maximumLength, CsvLogicalRecordFramer owner)
-        {
-            _maximumLength = maximumLength;
-            _owner = owner;
-        }
-
-        public int Length { get; private set; }
-
-        public bool TryAppend(char character)
-        {
-            if (_released || Length >= _maximumLength)
-                return false;
-
-            if (_currentChunk is null || _currentChunkLength == _currentChunk.Length)
-            {
-                _currentChunk = ArrayPool<char>.Shared.Rent(Math.Min(RetentionChunkLength, _maximumLength - Length));
-                _chunks.Add(_currentChunk);
-                _currentChunkLength = 0;
-            }
-
-            _currentChunk[_currentChunkLength++] = character;
-            Length++;
-            if (Length > _owner._peakRetainedCharacters)
-                _owner._peakRetainedCharacters = Length;
-            return true;
-        }
-
-        public string ToStringAndRelease()
-        {
-            if (Length == 0)
-            {
-                Release();
-                return string.Empty;
-            }
-
-            var result = string.Create(Length, this, static (destination, state) => state.CopyTo(destination));
-            Release();
-            return result;
-        }
-
-        public void Release()
-        {
-            if (_released)
-                return;
-
-            foreach (var chunk in _chunks)
-                ArrayPool<char>.Shared.Return(chunk);
-            _chunks.Clear();
-            _currentChunk = null;
-            _currentChunkLength = 0;
-            _released = true;
-        }
-
-        private void CopyTo(Span<char> destination)
-        {
-            var copied = 0;
-            var remaining = Length;
-            foreach (var chunk in _chunks)
-            {
-                var count = Math.Min(remaining, chunk.Length);
-                chunk.AsSpan(0, count).CopyTo(destination[copied..]);
-                copied += count;
-                remaining -= count;
-                if (remaining == 0)
-                    break;
-            }
-        }
     }
 }
 

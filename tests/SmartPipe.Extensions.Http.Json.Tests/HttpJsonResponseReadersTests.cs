@@ -2,6 +2,7 @@ using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using SmartPipe.Extensions.Http.Json;
 
@@ -25,6 +26,126 @@ public sealed class HttpJsonResponseReadersTests
         cancellation.Cancel();
         var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => values.MoveNextAsync().AsTask());
         Assert.Equal(cancellation.Token, error.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NullSkip_MatchesJsonNullBeforeNonNullableConversion(bool ndjson)
+    {
+        var reader = ndjson
+            ? HttpJsonResponseReaders.Ndjson(TestJsonContext.Default.Int32,
+                new HttpNdjsonOptions { NullItemPolicy = HttpJsonNullItemPolicy.Skip })
+            : HttpJsonResponseReaders.JsonArray(TestJsonContext.Default.Int32,
+                new HttpJsonArrayOptions { NullItemPolicy = HttpJsonNullItemPolicy.Skip });
+        var json = ndjson ? "null\n1\n null \r\n0\nnull" : "[null,1,null,0,null]";
+        using var response = Response(new RecordingStream(Encoding.UTF8.GetBytes(json), maxChunkSize: 1));
+        Assert.Equal([1, 0], await ReadAllAsync(reader, response));
+
+        using var invalid = Response(ndjson ? "1\nnullx\n" : "[1,nullx]");
+        await Assert.ThrowsAsync<JsonException>(() => DrainAsync(reader, invalid));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NullThrow_DoesNotCallCustomConverterForTheNextBufferedValue(bool ndjson)
+    {
+        var converter = new NullSubstitutionConverter();
+        var options = new JsonSerializerOptions
+        {
+            TypeInfoResolver = TestJsonContext.Default,
+            Converters = { converter },
+        };
+        var metadata = (JsonTypeInfo<string>)options.GetTypeInfo(typeof(string));
+        var reader = ndjson
+            ? HttpJsonResponseReaders.Ndjson(metadata)
+            : HttpJsonResponseReaders.JsonArray(metadata);
+        using var response = Response(ndjson ? "null\n\"next\"" : "[null,\"next\"]");
+        await Assert.ThrowsAsync<JsonException>(() => DrainAsync(reader, response));
+        Assert.Equal(0, converter.NullReads);
+        Assert.Equal(0, converter.ValueReads);
+    }
+
+    [Theory]
+    [InlineData(true, HttpJsonNullItemPolicy.Skip)]
+    [InlineData(false, HttpJsonNullItemPolicy.Skip)]
+    [InlineData(true, HttpJsonNullItemPolicy.Throw)]
+    [InlineData(false, HttpJsonNullItemPolicy.Throw)]
+    public async Task RawNullPolicy_PrecedesCustomNullHandling(bool ndjson, HttpJsonNullItemPolicy policy)
+    {
+        var converter = new NullSubstitutionConverter();
+        var options = new JsonSerializerOptions
+        {
+            TypeInfoResolver = TestJsonContext.Default,
+            ReadCommentHandling = JsonCommentHandling.Skip,
+            Converters = { converter },
+        };
+        var metadata = (JsonTypeInfo<string>)options.GetTypeInfo(typeof(string));
+        var reader = ndjson
+            ? HttpJsonResponseReaders.Ndjson(metadata, new HttpNdjsonOptions { NullItemPolicy = policy })
+            : HttpJsonResponseReaders.JsonArray(metadata, new HttpJsonArrayOptions { NullItemPolicy = policy });
+        var json = ndjson ? "/* skip */ null\r\n\"null\"\n" : "[/* skip */ null,\"null\"]";
+        using var response = Response(new RecordingStream(Encoding.UTF8.GetBytes(json), maxChunkSize: 1));
+        if (policy == HttpJsonNullItemPolicy.Throw)
+            await Assert.ThrowsAsync<JsonException>(() => DrainAsync(reader, response));
+        else
+            Assert.Equal(["null"], await ReadAllAsync(reader, response));
+        Assert.Equal(0, converter.NullReads);
+    }
+
+    private sealed class NullSubstitutionConverter : JsonConverter<string>
+    {
+        public override bool HandleNull => true;
+        public int NullReads { get; private set; }
+        public int ValueReads { get; private set; }
+
+        public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType != JsonTokenType.Null)
+            {
+                ValueReads++;
+                return reader.GetString()!;
+            }
+            NullReads++;
+            return "substitute";
+        }
+
+        public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CancellationDuringConversion_DoesNotPublishTheConvertedItem(bool ndjson)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var options = new JsonSerializerOptions
+        {
+            TypeInfoResolver = TestJsonContext.Default,
+            Converters = { new CancelOnReadConverter(cancellation) },
+        };
+        var metadata = (JsonTypeInfo<int>)options.GetTypeInfo(typeof(int));
+        var reader = ndjson
+            ? HttpJsonResponseReaders.Ndjson(metadata)
+            : HttpJsonResponseReaders.JsonArray(metadata);
+        using var response = Response(ndjson ? "42" : "[42]");
+        await using var values = reader(response, cancellation.Token).GetAsyncEnumerator();
+        var failure = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => values.MoveNextAsync().AsTask());
+        Assert.Equal(cancellation.Token, failure.CancellationToken);
+    }
+
+    private sealed class CancelOnReadConverter(CancellationTokenSource cancellation) : JsonConverter<int>
+    {
+        public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            cancellation.Cancel();
+            return reader.GetInt32();
+        }
+
+        public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(value);
     }
 
     [Fact]

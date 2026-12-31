@@ -1,0 +1,242 @@
+{
+  "schemaVersion": 1,
+  "versionPrefix": "2.4.0",
+  "previousStableVersion": "2.3.1",
+  "targetFramework": "net10.0",
+  "fileApps": [
+    {
+      "task": "Filter, transform and stream values",
+      "source": "examples/EvenSquares.cs",
+      "packages": [
+        "SmartPipe.Extensions.Transforms"
+      ],
+      "command": "dotnet run --file examples/EvenSquares.cs -c Release",
+      "stdout": [
+        "4",
+        "16",
+        "36"
+      ]
+    },
+    {
+      "task": "Group values including the final partial batch",
+      "source": "examples/BatchTotals.cs",
+      "packages": [
+        "SmartPipe.Extensions.Transforms"
+      ],
+      "command": "dotnet run --file examples/BatchTotals.cs -c Release",
+      "stdout": [
+        "3, 3"
+      ]
+    },
+    {
+      "task": "Cancel a staged NDJSON import and reopen the picked stream",
+      "source": "examples/native/Import.cs",
+      "packages": [
+        "SmartPipe.Extensions.Json"
+      ],
+      "command": "dotnet run --file examples/native/Import.cs -c Release",
+      "stdout": [
+        "Cancelled after 1 row. Previous export preserved.",
+        "Published 2 rows."
+      ]
+    }
+  ],
+  "packageConsumers": [
+    {
+      "task": "Describe and run a pipeline with Native AOT",
+      "scenario": "core-nativeaot",
+      "project": "tests/Consumers/Scenarios/core-nativeaot/Consumer.csproj",
+      "source": "tests/Consumers/Scenarios/core-nativeaot/Program.cs",
+      "find": "definition.Describe(",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Core"
+      ]
+    },
+    {
+      "task": "Filter nulls, observe values and batch after a stage",
+      "scenario": "transforms-direct",
+      "project": "tests/Consumers/Scenarios/transforms-direct/Consumer.csproj",
+      "source": "tests/Consumers/Scenarios/transforms-direct/Program.cs",
+      "find": ".ReadValuesAsync()",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Extensions.Transforms"
+      ]
+    },
+    {
+      "task": "Read and write caller-owned channels",
+      "scenario": "channels-direct",
+      "project": "tests/Consumers/Scenarios/channels-direct/Consumer.csproj",
+      "source": "tests/Consumers/Scenarios/channels-direct/Program.cs",
+      "find": ".ToChannel(",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Extensions.Channels"
+      ]
+    },
+    {
+      "task": "Filter a channel and check logging privacy",
+      "scenario": "channel-logging-composition",
+      "project": "tests/Consumers/Scenarios/channel-logging-composition/Consumer.csproj",
+      "source": "tests/Consumers/Scenarios/channel-logging-composition/Program.cs",
+      "find": ".WhereNotNull(",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Extensions.Channels",
+        "SmartPipe.Extensions.Logging",
+        "SmartPipe.Extensions.Transforms"
+      ]
+    },
+    {
+      "task": "Import a picked NDJSON stream with generated metadata",
+      "scenario": "json-nativeaot",
+      "project": "tests/Consumers/Scenarios/json-direct/Consumer.csproj",
+      "source": "tests/Consumers/Scenarios/json-direct/StreamImport.cs",
+      "find": ".FromNdjsonStream(",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Json"
+      ]
+    },
+    {
+      "task": "Cancel, reopen and replace a file",
+      "scenario": "json-nativeaot",
+      "project": "tests/Consumers/Scenarios/json-direct/Consumer.csproj",
+      "source": "tests/Consumers/Scenarios/json-direct/Program.cs",
+      "find": "PipelineStream.ReplaceFileAsync(",
+      "mode": "publish-native-aot",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Json"
+      ]
+    },
+    {
+      "task": "Test a pipeline without a test framework dependency",
+      "scenario": "testing-direct",
+      "project": "tests/Consumers/Scenarios/testing-direct/Consumer.csproj",
+      "source": "tests/Consumers/Scenarios/testing-direct/Program.cs",
+      "find": "TestPipelineRunner.RunAsync(",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Testing"
+      ]
+    },
+    {
+      "task": "Validate CSV and stream valid rows to NDJSON",
+      "scenario": "postgresql-system-validation",
+      "project": "tests/Consumers/Scenarios/postgresql-system-validation/Consumer.csproj",
+      "source": "tests/Consumers/Scenarios/postgresql-system-validation/Workloads.cs",
+      "find": "StreamingWithRecoveryAsync",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Csv",
+        "SmartPipe.Extensions.Dapper",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.HealthChecks",
+        "SmartPipe.Extensions.Hosting",
+        "SmartPipe.Extensions.Http",
+        "SmartPipe.Extensions.Http.Json",
+        "SmartPipe.Extensions.Json",
+        "SmartPipe.Extensions.OpenTelemetry",
+        "SmartPipe.Extensions.Polly",
+        "SmartPipe.Extensions.PostgreSql",
+        "SmartPipe.Extensions.Transforms"
+      ]
+    },
+    {
+      "task": "Batch validated CSV rows for PostgreSQL COPY",
+      "scenario": "postgresql-system-validation",
+      "project": "tests/Consumers/Scenarios/postgresql-system-validation/Consumer.csproj",
+      "source": "tests/Consumers/Scenarios/postgresql-system-validation/Workloads.cs",
+      "find": "CsvToPostgreSqlAsync",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Csv",
+        "SmartPipe.Extensions.Dapper",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.HealthChecks",
+        "SmartPipe.Extensions.Hosting",
+        "SmartPipe.Extensions.Http",
+        "SmartPipe.Extensions.Http.Json",
+        "SmartPipe.Extensions.Json",
+        "SmartPipe.Extensions.OpenTelemetry",
+        "SmartPipe.Extensions.Polly",
+        "SmartPipe.Extensions.PostgreSql",
+        "SmartPipe.Extensions.Transforms"
+      ]
+    },
+    {
+      "task": "Retry mapping between HTTP JSON and a database sink",
+      "scenario": "postgresql-system-validation",
+      "project": "tests/Consumers/Scenarios/postgresql-system-validation/Consumer.csproj",
+      "source": "tests/Consumers/Scenarios/postgresql-system-validation/Workloads.cs",
+      "find": "HttpAsync",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Csv",
+        "SmartPipe.Extensions.Dapper",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.HealthChecks",
+        "SmartPipe.Extensions.Hosting",
+        "SmartPipe.Extensions.Http",
+        "SmartPipe.Extensions.Http.Json",
+        "SmartPipe.Extensions.Json",
+        "SmartPipe.Extensions.OpenTelemetry",
+        "SmartPipe.Extensions.Polly",
+        "SmartPipe.Extensions.PostgreSql",
+        "SmartPipe.Extensions.Transforms"
+      ]
+    },
+    {
+      "task": "Check hosted service readiness and shutdown",
+      "scenario": "postgresql-system-validation",
+      "project": "tests/Consumers/Scenarios/postgresql-system-validation/Consumer.csproj",
+      "source": "tests/Consumers/Scenarios/postgresql-system-validation/Workloads.cs",
+      "find": "HostedAsync",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Csv",
+        "SmartPipe.Extensions.Dapper",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.HealthChecks",
+        "SmartPipe.Extensions.Hosting",
+        "SmartPipe.Extensions.Http",
+        "SmartPipe.Extensions.Http.Json",
+        "SmartPipe.Extensions.Json",
+        "SmartPipe.Extensions.OpenTelemetry",
+        "SmartPipe.Extensions.Polly",
+        "SmartPipe.Extensions.PostgreSql",
+        "SmartPipe.Extensions.Transforms"
+      ]
+    },
+    {
+      "task": "Replay dead letters with trace correlation",
+      "scenario": "postgresql-system-validation",
+      "project": "tests/Consumers/Scenarios/postgresql-system-validation/Consumer.csproj",
+      "source": "tests/Consumers/Scenarios/postgresql-system-validation/Workloads.cs",
+      "find": "RecoveryAsync",
+      "mode": "build-and-run",
+      "packages": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Csv",
+        "SmartPipe.Extensions.Dapper",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.HealthChecks",
+        "SmartPipe.Extensions.Hosting",
+        "SmartPipe.Extensions.Http",
+        "SmartPipe.Extensions.Http.Json",
+        "SmartPipe.Extensions.Json",
+        "SmartPipe.Extensions.OpenTelemetry",
+        "SmartPipe.Extensions.Polly",
+        "SmartPipe.Extensions.PostgreSql",
+        "SmartPipe.Extensions.Transforms"
+      ]
+    }
+  ]
+}

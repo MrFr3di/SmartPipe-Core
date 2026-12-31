@@ -132,6 +132,24 @@ public sealed class RuntimeHardeningTests
     }
 
     [Fact]
+    public void LineageTrail_FirstEntrySurvivesBranchingAndCannotBeReplaced()
+    {
+        var first = Entry("first");
+        var root = LineageTrail.Append([], first);
+        var left = LineageTrail.Append(root, Entry("left"));
+        var right = LineageTrail.Append(root, Entry("right"));
+
+        Assert.Same(first, Assert.Single(root));
+        Assert.Same(first, left[0]);
+        Assert.Same(first, right[0]);
+        if (root is IList<LineageEntry> list)
+            Assert.Throws<NotSupportedException>(() => list[0] = Entry("replacement"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => root[-1]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => root[1]);
+        Assert.Same(first, root[0]);
+    }
+
+    [Fact]
     public void LineageTrail_AppendsFromSharedPrefix_KeepEachViewImmutable()
     {
         var first = Entry("a");
@@ -151,6 +169,21 @@ public sealed class RuntimeHardeningTests
 
         var fromArray = LineageTrail.Append([first, Entry("b")], Entry("c"));
         fromArray.Select(entry => entry.StageId).Should().Equal("a", "b", "c");
+    }
+
+    [Fact]
+    public void LineageTrail_RepeatedEntryReferencesCannotReclaimAnAlreadyPublishedSlot()
+    {
+        var entry = Entry("shared");
+        var prefix = LineageTrail.Append([], entry);
+        var left = LineageTrail.Append(prefix, entry);
+        var right = LineageTrail.Append(prefix, entry);
+        var leftChild = LineageTrail.Append(left, Entry("left"));
+        var rightChild = LineageTrail.Append(right, Entry("right"));
+        Assert.Equal(["shared", "shared", "left"], leftChild.Select(item => item.StageId));
+        Assert.Equal(["shared", "shared", "right"], rightChild.Select(item => item.StageId));
+        Assert.Same(entry, Assert.Single(prefix));
+        Assert.Throws<ArgumentNullException>(() => LineageTrail.Append(prefix, null!));
     }
 
     [Theory]

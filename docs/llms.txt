@@ -1,0 +1,35 @@
+# SmartPipe
+
+> Typed .NET streaming pipelines. This checkout targets 2.4.0 with a 2.3.1 compatibility baseline.
+> Check the application's installed version. A version prefix alone does not establish publication.
+
+## Application development
+
+- [Start here](getting-started.md)
+- [Select an API for generated code](reference/api-selection.md)
+- [Review generated code for common mistakes](reference/anti-patterns.md)
+- [Connect a native view to a cancellable import](recipes/native-ui.md)
+- [Choose an API and find a recipe](recipes/cookbook.md)
+- [Configure a workload and check deployment readiness](recipes/production.md)
+- [Choose the owning package and inspect signatures](reference/api-overview.md)
+- [Output, backpressure and preflight warnings](recipes/bounded-output.md)
+- [Import streams, cancellation and ownership](recipes/native-streams.md)
+- [Test a pipeline](recipes/testing-pipelines.md)
+- [Troubleshoot a pipeline](recipes/troubleshooting.md)
+- [Compare versions and migration paths](reference/compatibility/README.md)
+- [Native AOT and trimming by package](aot-compatibility.md)
+
+## Machine-readable reference
+
+- [Packages and API entry points](reference/packages.json)
+- [Package catalog schema](reference/packages.schema.json)
+- [File apps, expected output and required packages](reference/examples.json)
+- [Runtime configuration schema](reference/configuration.schema.json)
+- [Version transitions and option migrations](reference/migration-map.json)
+- [Consumer recipe lookup](reference/recipes.json)
+- [Warning codes and actions](reference/diagnostics.json)
+- [Configured consumer checks, not test results](reference/compatibility.json)
+
+Paths inside the JSON files are relative to the repository root.
+Use the XML documentation and assemblies for the installed version.
+Compile generated code and check the complete application on its target platform.

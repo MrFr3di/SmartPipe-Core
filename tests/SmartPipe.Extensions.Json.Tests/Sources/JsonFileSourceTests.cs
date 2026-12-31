@@ -478,7 +478,7 @@ public class JsonFileSourceTests
                 values.Add(item.Payload);
 
             Assert.Equal(["first", "third"], values);
-            Assert.NotEmpty(logger.Invocations);
+            Assert.Null(Assert.Single(logger.Invocations).Arguments[3]);
         }
         finally
         {

@@ -167,13 +167,15 @@ whether the server committed immediately before transport loss. The package neve
 is an application decision that requires an explicit idempotency strategy, and no
 exactly-once claim is made anywhere in this package.
 
-### Generic batching is not part of the package
+### Forming COPY batches
 
-Applications supply already-formed batches. A generic batching or windowing runtime has to
-answer tail flush, completion output, cancellation, bounded memory, multi-output semantics
-and failure handling first; that problem is not hidden inside a PostgreSQL integration. The
-package accepts no caller-supplied `IAsyncEnumerable` window and adds no timer or size
-window.
+Supply one read-only list per write. For an asynchronous row source, optionally
+reference `SmartPipe.Extensions.Transforms` and call
+`rows.BatchAsync(500, TimeSpan.FromSeconds(2))` in the source factory.
+Set `MaxRowsPerBatch` to at least 500 for this example. The interval limits
+collection time, not COPY duration. Each batch completes independently.
+Finish the source normally to include a partial final batch. Drain only
+finishes batches already admitted to Core.
 
 ## LISTEN / NOTIFY
 

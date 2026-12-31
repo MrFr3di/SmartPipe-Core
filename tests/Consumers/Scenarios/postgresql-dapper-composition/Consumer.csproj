@@ -16,5 +16,6 @@
     <PackageReference Include="SmartPipe.Core" />
     <PackageReference Include="SmartPipe.Extensions.Dapper" />
     <PackageReference Include="SmartPipe.Extensions.PostgreSql" />
+    <PackageReference Include="SmartPipe.Extensions.Transforms" />
   </ItemGroup>
 </Project>

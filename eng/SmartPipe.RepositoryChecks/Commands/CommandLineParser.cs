@@ -285,7 +285,7 @@ internal static class CommandLineParser
         }
         root = Path.GetFullPath(root ?? Directory.GetCurrentDirectory());
         if (!Directory.Exists(root)) throw new CommandLineException($"Repository root does not exist: {root}.");
-        if (set != "current") throw new CommandLineException("Option '--set' must be 'current'.");
+        if (set is not ("current" or "net11")) throw new CommandLineException("Option '--set' must be 'current' or 'net11'.");
         if (string.IsNullOrWhiteSpace(packages) || string.IsNullOrWhiteSpace(version)) throw new CommandLineException("run-consumers requires '--package-directory' and '--package-version'.");
         var resolvedManifest = ResolveWithinRoot(root, manifest, ManifestOption);
         if (category is not null

@@ -29,5 +29,6 @@
     <PackageReference Include="SmartPipe.Extensions.OpenTelemetry" />
     <PackageReference Include="SmartPipe.Extensions.Polly" />
     <PackageReference Include="SmartPipe.Extensions.PostgreSql" />
+    <PackageReference Include="SmartPipe.Extensions.Transforms" />
   </ItemGroup>
 </Project>

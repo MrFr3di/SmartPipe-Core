@@ -47,10 +47,10 @@ internal sealed record PackageNode
     [JsonPropertyOrder(0)] public required string Id { get; init; }
     [JsonPropertyOrder(1)] public required string ProjectPath { get; init; }
     [JsonPropertyOrder(2)] public required PackageLifecycle Lifecycle { get; init; }
-    [JsonPropertyOrder(3)] public string? ActivationEpic { get; init; }
+    [JsonPropertyOrder(3)] public required string? ActivationEpic { get; init; }
     [JsonPropertyOrder(4)] public required PackageScaffoldKind? ScaffoldKind { get; init; }
     [JsonPropertyOrder(5)] public required int PublishOrder { get; init; }
-    [JsonPropertyOrder(6)] public string? BaselineVersion { get; init; }
+    [JsonPropertyOrder(6)] public required string? BaselineVersion { get; init; }
     [JsonPropertyOrder(7)] public required PackageAotContract AotContract { get; init; }
     [JsonPropertyOrder(8)] public required DependencyPolicy CurrentDependencies { get; init; }
     [JsonPropertyOrder(9)] public required DependencyPolicy ReleaseDependencies { get; init; }

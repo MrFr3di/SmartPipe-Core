@@ -97,4 +97,29 @@ public class MetadataBagTests
         restored.Should().NotBeNull();
         restored!.Items.Should().Equal(bag.Items);
     }
+
+    [Fact]
+    public async Task ConcurrentReadersAndClones_PublishOneReadOnlyViewAndKeepSourceIsolated()
+    {
+        var original = MetadataBag.Empty.Set("id", "original");
+        var readers = await Task.WhenAll(Enumerable.Range(1, 32).Select(index => Task.Run(() =>
+        {
+            var view = original.Items;
+            var cloned = original.Set("id", index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var copy = original.ToDictionary();
+            copy.Clear();
+            return (view, cloned);
+        }, TestContext.Current.CancellationToken)));
+
+        Assert.All(readers, result =>
+        {
+            Assert.Same(original.AsReadOnlyDictionary(), result.view);
+            Assert.NotSame(result.view, result.cloned.Items);
+            Assert.Equal("original", result.view["id"]);
+        });
+        Assert.Equal(32, readers.Select(result => result.cloned.GetString("id")).Distinct().Count());
+        var dictionary = Assert.IsAssignableFrom<IDictionary<string, string>>(original.Items);
+        Assert.Throws<NotSupportedException>(() => dictionary["id"] = "changed");
+        Assert.Equal("original", original.GetString("id"));
+    }
 }

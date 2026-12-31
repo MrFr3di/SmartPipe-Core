@@ -1,6 +1,7 @@
 #nullable enable
 
 using System.Threading.Channels;
+using SmartPipe.Shared;
 
 namespace SmartPipe.Core;
 
@@ -20,30 +21,36 @@ internal sealed class PipelineOutputEmitter<TOutput>
         _hasSink = hasSink;
     }
 
-    public async ValueTask WriteAsync(
-        PipelineOutput<TOutput> output,
-        CancellationToken ct)
+    public ChannelWrite WriteSuccessAsync(ProcessingEnvelope<TOutput> envelope, CancellationToken ct)
     {
-        if (ShouldEmit(output.Result))
-            await _writer.WriteAsync(output, ct).ConfigureAwait(false);
+        if (!ShouldEmit(PipelineResultKind.Success))
+            return default;
+
+        var result = PipelineResult<TOutput>.Success(envelope.Payload, envelope.TraceId);
+        return ChannelWrite.Start(_writer, new PipelineOutput<TOutput>(envelope, result), ct);
     }
 
+    public ChannelWrite WriteAsync(PipelineOutput<TOutput> output, CancellationToken ct) =>
+        ShouldEmit(output.Result) ? ChannelWrite.Start(_writer, output, ct) : default;
+
     public bool ShouldEmit(PipelineResult<TOutput> result)
-        => ShouldEmit(result.IsSuccess, result.IsFailure);
+        => ShouldEmit(_options.OutputPolicy, _hasSink, result.IsSuccess, result.IsFailure);
 
     public bool ShouldEmit(PipelineResultKind kind)
-        => ShouldEmit(kind == PipelineResultKind.Success, kind == PipelineResultKind.Failure);
+        => ShouldEmit(_options.OutputPolicy, _hasSink, kind);
 
-    private bool ShouldEmit(bool isSuccess, bool isFailure) =>
-        _options.OutputPolicy switch
+    internal static bool ShouldEmit(PipelineOutputPolicy policy, bool hasSink, PipelineResultKind kind) =>
+        ShouldEmit(policy, hasSink, kind == PipelineResultKind.Success, kind == PipelineResultKind.Failure);
+
+    private static bool ShouldEmit(PipelineOutputPolicy policy, bool hasSink, bool isSuccess, bool isFailure) =>
+        policy switch
         {
             PipelineOutputPolicy.EmitAll => true,
             PipelineOutputPolicy.EmitFailuresOnly => isFailure,
-            PipelineOutputPolicy.SuppressSuccessWhenSinkAttached => !_hasSink || !isSuccess,
-            PipelineOutputPolicy.SuppressAllWhenSinkAttached => !_hasSink,
-            PipelineOutputPolicy.EmitFailuresOnlyWhenSinkAttached => !_hasSink || isFailure,
+            PipelineOutputPolicy.SuppressSuccessWhenSinkAttached => !hasSink || !isSuccess,
+            PipelineOutputPolicy.SuppressAllWhenSinkAttached => !hasSink,
+            PipelineOutputPolicy.EmitFailuresOnlyWhenSinkAttached => !hasSink || isFailure,
             PipelineOutputPolicy.SuppressAll => false,
-            _ => throw new InvalidOperationException(
-                $"Unsupported output policy '{_options.OutputPolicy}'."),
+            _ => throw new InvalidOperationException($"Unsupported output policy '{policy}'."),
         };
 }

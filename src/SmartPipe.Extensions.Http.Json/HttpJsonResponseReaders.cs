@@ -3,6 +3,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using SmartPipe.Extensions.Http;
 using SmartPipe.Extensions.Json;
@@ -25,6 +26,9 @@ public static class HttpJsonResponseReaders
     {
         var snapshot = HttpJsonOptionsSnapshotFactory.Create(options);
         var frozenTypeInfo = JsonMetadataSnapshot.ForValue(itemTypeInfo, snapshot.MaxDepth);
+        if (GetOptionalMetadata(frozenTypeInfo, snapshot.NullItemPolicy) is { } optional)
+            return (response, token) => ValuesOnly(ReadArrayAsync(GetContent(response), optional, snapshot, token));
+
         return (response, cancellationToken) => ReadArrayAsync(
             GetContent(response),
             frozenTypeInfo,
@@ -43,6 +47,9 @@ public static class HttpJsonResponseReaders
     {
         var snapshot = HttpJsonOptionsSnapshotFactory.Create(options);
         var frozenTypeInfo = JsonMetadataSnapshot.ForValue(itemTypeInfo, snapshot.MaxDepth);
+        if (GetOptionalMetadata(frozenTypeInfo, snapshot.NullItemPolicy) is { } optional)
+            return (response, token) => ValuesOnly(ReadNdjsonAsync(GetContent(response), optional, snapshot, token));
+
         return (response, cancellationToken) => ReadNdjsonAsync(
             GetContent(response),
             frozenTypeInfo,
@@ -63,6 +70,7 @@ public static class HttpJsonResponseReaders
         HttpJsonArrayOptionsSnapshot options,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var body = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var limitedBody = new UnframedInputLimitStream(body, options.MaxUnframedBytes, CreateLimitException, countInitialPosition: false);
         using var arrayBody = new HttpJsonArrayReadStream(limitedBody, itemTypeInfo.Options.ReadCommentHandling);
@@ -86,6 +94,7 @@ public static class HttpJsonResponseReaders
         HttpNdjsonOptionsSnapshot options,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var body = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var limitedBody = new UnframedInputLimitStream(body, options.MaxUnframedBytes, CreateLimitException, countInitialPosition: false);
 
@@ -102,11 +111,62 @@ public static class HttpJsonResponseReaders
                 continue;
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             var item = JsonSerializer.Deserialize(record.Bytes, itemTypeInfo);
+            cancellationToken.ThrowIfCancellationRequested();
             if (IsSkippedNull(item, options.NullItemPolicy, "The HTTP NDJSON response contains a null item."))
                 continue;
 
             yield return item;
+        }
+    }
+
+    // A non-nullable converter or a converter handling null itself can throw or
+    // substitute a value before the normal post-deserialization null check.
+    private static JsonTypeInfo<OptionalItem<T>>? GetOptionalMetadata<T>(
+        JsonTypeInfo<T> metadata, HttpJsonNullItemPolicy policy)
+    {
+        if (default(T) is null && metadata.Converter is not JsonConverter<T> { HandleNull: true })
+            return null;
+
+        return JsonMetadataServices.CreateValueInfo<OptionalItem<T>>(
+            metadata.Options, new OptionalItemConverter<T>(metadata, policy));
+    }
+
+    private readonly record struct OptionalItem<T>(bool HasValue, T? Value);
+
+    private sealed class OptionalItemConverter<T>(JsonTypeInfo<T> metadata, HttpJsonNullItemPolicy policy)
+        : JsonConverter<OptionalItem<T>>
+    {
+        public override bool HandleNull => true;
+
+        public override OptionalItem<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType != JsonTokenType.Null)
+            {
+                var value = JsonSerializer.Deserialize(ref reader, metadata);
+                if (value is not null)
+                    return new(true, value);
+            }
+            // The async array reader can materialize several items per read. Enforce
+            // Throw here, before invoking a converter for the next buffered item.
+            if (policy == HttpJsonNullItemPolicy.Throw)
+                throw new JsonException("The HTTP JSON response contains a null item.");
+            return default;
+        }
+
+        public override void Write(Utf8JsonWriter writer, OptionalItem<T> value, JsonSerializerOptions options) =>
+            throw new NotSupportedException();
+    }
+
+    private static async IAsyncEnumerable<T> ValuesOnly<T>(
+        IAsyncEnumerable<OptionalItem<T>> items,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await foreach (var item in items.WithCancellation(cancellationToken).ConfigureAwait(false))
+        {
+            if (item.HasValue)
+                yield return item.Value!;
         }
     }
 

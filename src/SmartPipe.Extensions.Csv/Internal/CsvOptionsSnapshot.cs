@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
+using SmartPipe.Core;
 using SmartPipe.Extensions.Csv;
+using SmartPipe.Shared;
 
 namespace SmartPipe.Extensions.Csv.Internal;
 
@@ -19,7 +21,10 @@ internal sealed record CsvSourceOptionsSnapshot(
     int MaxRecordSizeCharacters,
     int MaxFieldSizeCharacters,
     int MaxColumnCount,
-    int BufferSize)
+    int BufferSize,
+    long? MaxInvalidRecords,
+    double? MaxInvalidRatio,
+    Action<InvalidRecordInfo>? OnInvalidRecord)
 {
     public static CsvSourceOptionsSnapshot Create(CsvSourceOptions? options, bool loggerAvailable)
     {
@@ -36,6 +41,8 @@ internal sealed record CsvSourceOptionsSnapshot(
         ValidateEnum(options.InvalidRecordBehavior, nameof(options.InvalidRecordBehavior), nameof(options));
         ValidateEnum(options.MissingFieldBehavior, nameof(options.MissingFieldBehavior), nameof(options));
         ValidateEnum(options.HeaderValidationBehavior, nameof(options.HeaderValidationBehavior), nameof(options));
+        InvalidRecordTracker.Validate(options.InvalidRecordBehavior == CsvInvalidRecordBehavior.SkipAndLog,
+            options.MaxInvalidRecords, options.MaxInvalidRatio, options.OnInvalidRecord);
         if (options.InvalidRecordBehavior == CsvInvalidRecordBehavior.SkipAndLog && !loggerAvailable)
             throw new ArgumentException(
                 "SkipAndLog requires a borrowed ILoggerFactory.",
@@ -56,7 +63,10 @@ internal sealed record CsvSourceOptionsSnapshot(
             options.MaxRecordSizeCharacters,
             options.MaxFieldSizeCharacters,
             options.MaxColumnCount,
-            options.BufferSize);
+            options.BufferSize,
+            options.MaxInvalidRecords,
+            options.MaxInvalidRatio,
+            options.OnInvalidRecord);
     }
 
     private static void ValidateCommon(

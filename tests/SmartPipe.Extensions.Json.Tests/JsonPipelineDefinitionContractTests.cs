@@ -25,6 +25,7 @@ public sealed class JsonPipelineDefinitionContractTests
         AssertFactory(type, "FileSink", typeof(IPipelineSink<>), 4);
         AssertFactory(type, "Transform", typeof(IPipelineTransformer<,>), 2);
         AssertFactory(type, "DeadLetterSource", typeof(IPipelineSource<>), 4);
+        AssertFactory(type, "DeadLetterStreamSource", typeof(IPipelineSource<>), 4);
         AssertFactory(type, "DeadLetterSink", typeof(IPipelineSink<>), 4);
     }
 
@@ -42,6 +43,7 @@ public sealed class JsonPipelineDefinitionContractTests
 
         AssertMethod(builder, "FromJsonFile", parameterCount: 6);
         AssertMethod(builder, "FromJsonDeadLetterFile", parameterCount: 5);
+        AssertMethod(builder, "FromJsonDeadLetterStream", parameterCount: 5);
         Assert.Equal(
             2,
             extensions.GetMethods(BindingFlags.Public | BindingFlags.Static)

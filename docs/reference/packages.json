@@ -1,0 +1,483 @@
+{
+  "schemaVersion": 1,
+  "targetFramework": "net10.0",
+  "versionSource": "eng/SmartPipe.Versions.props",
+  "packages": [
+    {
+      "id": "SmartPipe.Core",
+      "purpose": "Define, run and observe a typed pipeline with bounded channels, retries and lineage.",
+      "lifecycle": "active",
+      "aotContract": "full",
+      "dependencies": [],
+      "entryPoints": [
+        "SmartPipe.Core.PipelineDefinitionBuilder",
+        "SmartPipe.Core.PipelineDefinition<TInput, TOutput>",
+        "SmartPipe.Core.PipelineComponent",
+        "SmartPipe.Core.PipelineRun<TOutput>",
+        "SmartPipe.Core.PipelineStream",
+        "SmartPipe.Core.PipelineDescription"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Core/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Core/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "README.md",
+      "scenario": "core-direct",
+      "exampleProject": "tests/Consumers/Scenarios/core-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/core-direct/Program.cs",
+      "exampleMode": "build-and-run"
+    },
+    {
+      "id": "SmartPipe.Extensions.Channels",
+      "purpose": "Read, write and merge caller-owned channels with backpressure.",
+      "lifecycle": "active",
+      "aotContract": "full",
+      "dependencies": [
+        "SmartPipe.Core"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.ChannelMerge",
+        "SmartPipe.Extensions.ChannelPipeline"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.Channels/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.Channels/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.Channels/README.md",
+      "scenario": "channels-direct",
+      "exampleProject": "tests/Consumers/Scenarios/channels-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/channels-direct/Program.cs",
+      "exampleMode": "publish-native-aot"
+    },
+    {
+      "id": "SmartPipe.Extensions.Transforms",
+      "purpose": "Filter, map, validate and batch a source by count, size or time. Write successes through a delegate.",
+      "lifecycle": "active",
+      "aotContract": "full",
+      "dependencies": [
+        "SmartPipe.Core"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.Transforms.TransformPipeline",
+        "SmartPipe.Extensions.Transforms.BatchExtensions",
+        "SmartPipe.Extensions.Transforms.RuleValidationTransform<T>"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.Transforms/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.Transforms/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.Transforms/README.md",
+      "scenario": "transforms-direct",
+      "exampleProject": "tests/Consumers/Scenarios/transforms-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/transforms-direct/Program.cs",
+      "exampleMode": "publish-native-aot"
+    },
+    {
+      "id": "SmartPipe.Extensions.Logging",
+      "purpose": "Log sink activity with explicit payload and redaction controls.",
+      "lifecycle": "active",
+      "aotContract": "full",
+      "dependencies": [
+        "SmartPipe.Core"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.Sinks.LoggerSink<T>",
+        "SmartPipe.Extensions.Sinks.LoggerSinkOptions<T>"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.Logging/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.Logging/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.Logging/README.md",
+      "scenario": "logging-direct",
+      "exampleProject": "tests/Consumers/Scenarios/logging-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/logging-direct/Program.cs",
+      "exampleMode": "publish-native-aot"
+    },
+    {
+      "id": "SmartPipe.Extensions.Json",
+      "purpose": "Read and write JSON or NDJSON and replay dead letters using generated serializer metadata.",
+      "lifecycle": "active",
+      "aotContract": "full-json-type-info",
+      "dependencies": [
+        "SmartPipe.Core"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.Json.JsonPipelineComponents",
+        "SmartPipe.Extensions.Json.JsonPipelineDefinitionBuilder",
+        "SmartPipe.Extensions.Json.JsonPipelineDefinitionBuilderExtensions"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.Json/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.Json/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.Json/README.md",
+      "scenario": "json-direct",
+      "exampleProject": "tests/Consumers/Scenarios/json-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/json-direct/Program.cs",
+      "exampleMode": "build-and-run"
+    },
+    {
+      "id": "SmartPipe.Extensions.Csv",
+      "purpose": "Read or write bounded CSV records from files and streams with explicit mapping.",
+      "lifecycle": "active",
+      "aotContract": "verified-no-blanket",
+      "dependencies": [
+        "SmartPipe.Core"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.Csv.CsvPipelineComponents",
+        "SmartPipe.Extensions.Csv.CsvPipelineDefinitionBuilder",
+        "SmartPipe.Extensions.Csv.CsvPipelineDefinitionBuilderExtensions"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.Csv/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.Csv/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.Csv/README.md",
+      "scenario": "csv-direct",
+      "exampleProject": "tests/Consumers/Scenarios/csv-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/csv-direct/Program.cs",
+      "exampleMode": "build-and-run"
+    },
+    {
+      "id": "SmartPipe.Extensions.Dapper",
+      "purpose": "Stream SQL queries and execute parameterized commands or transactional batches.",
+      "lifecycle": "active",
+      "aotContract": "explicit-sql",
+      "dependencies": [
+        "SmartPipe.Core"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.Dapper.DapperPipelineComponents",
+        "SmartPipe.Extensions.Dapper.DapperPipelineDefinitionBuilder",
+        "SmartPipe.Extensions.Dapper.DapperBatchSinkOptions"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.Dapper/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.Dapper/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.Dapper/README.md",
+      "scenario": "dapper-direct",
+      "exampleProject": "tests/Consumers/Scenarios/dapper-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/dapper-direct/Program.cs",
+      "exampleMode": "build-and-run"
+    },
+    {
+      "id": "SmartPipe.Extensions.EntityFrameworkCore",
+      "purpose": "Stream EF Core queries with a context owned by each run.",
+      "lifecycle": "active",
+      "aotContract": "no-blanket",
+      "dependencies": [
+        "SmartPipe.Core"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.EntityFrameworkCore.EfCorePipelineComponents",
+        "SmartPipe.Extensions.EntityFrameworkCore.EfCorePipelineDefinitionBuilder",
+        "SmartPipe.Extensions.EntityFrameworkCore.EfCoreQueryOptions"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.EntityFrameworkCore/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.EntityFrameworkCore/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.EntityFrameworkCore/README.md",
+      "scenario": "entity-framework-core-direct",
+      "exampleProject": "tests/Consumers/Scenarios/entity-framework-core-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/entity-framework-core-direct/Program.cs",
+      "exampleMode": "build-and-run"
+    },
+    {
+      "id": "SmartPipe.Extensions.Mapster",
+      "purpose": "Map typed payloads with application-configured Mapster adapters.",
+      "lifecycle": "active",
+      "aotContract": "unsupported-blanket",
+      "dependencies": [
+        "SmartPipe.Core"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.Mapster.MapsterPipelineComponents",
+        "SmartPipe.Extensions.Mapster.MapsterPipelineDefinitionBuilderExtensions"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.Mapster/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.Mapster/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.Mapster/README.md",
+      "scenario": "mapster-direct",
+      "exampleProject": "tests/Consumers/Scenarios/mapster-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/mapster-direct/Program.cs",
+      "exampleMode": "build-and-run"
+    },
+    {
+      "id": "SmartPipe.Extensions.Polly",
+      "purpose": "Wrap a transform in an application-owned Polly resilience pipeline.",
+      "lifecycle": "active",
+      "aotContract": "verified",
+      "dependencies": [
+        "SmartPipe.Core"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.Polly.PollyPipelineComponents",
+        "SmartPipe.Extensions.Polly.PollyTransformDecorator<TInput, TOutput>"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.Polly/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.Polly/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.Polly/README.md",
+      "scenario": "polly-direct",
+      "exampleProject": "tests/Consumers/Scenarios/polly-consumer/PollyConsumer.csproj",
+      "example": "tests/Consumers/Scenarios/polly-consumer/PollyProgram.cs",
+      "exampleMode": "build-and-run"
+    },
+    {
+      "id": "SmartPipe.Extensions.Http",
+      "purpose": "Send HTTP requests with explicit response ownership and status handling.",
+      "lifecycle": "active",
+      "aotContract": "transport-full",
+      "dependencies": [
+        "SmartPipe.Core"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.Http.HttpPipelineComponents",
+        "SmartPipe.Extensions.Http.HttpPipelineDefinitionBuilderExtensions",
+        "SmartPipe.Extensions.Http.HttpResponsePolicy"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.Http/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.Http/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.Http/README.md",
+      "scenario": "http-direct",
+      "exampleProject": "tests/Consumers/Scenarios/http-consumers/HttpConsumer.csproj",
+      "example": "tests/Consumers/Scenarios/http-consumers/HttpProgram.cs",
+      "exampleMode": "build-and-run"
+    },
+    {
+      "id": "SmartPipe.Testing",
+      "purpose": "Control inputs, block or fail writes and compare emitted results with runtime metrics in tests.",
+      "lifecycle": "active",
+      "aotContract": "not-runtime",
+      "dependencies": [
+        "SmartPipe.Core"
+      ],
+      "entryPoints": [
+        "SmartPipe.Testing.SourceReader",
+        "SmartPipe.Testing.TestActivation",
+        "SmartPipe.Testing.TestPipelineRunner",
+        "SmartPipe.Testing.ControlledSource<T>",
+        "SmartPipe.Testing.RecordingSink<T>",
+        "SmartPipe.Testing.RecordingObserver",
+        "SmartPipe.Testing.BlockingSink<T>",
+        "SmartPipe.Testing.FailingSource<T>",
+        "SmartPipe.Testing.FailingSink<T>"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Testing/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Testing/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Testing/README.md",
+      "scenario": "testing-direct",
+      "exampleProject": "tests/Consumers/Scenarios/testing-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/testing-direct/Program.cs",
+      "exampleMode": "build-and-run"
+    },
+    {
+      "id": "SmartPipe.Extensions.Http.Json",
+      "purpose": "Read JSON arrays or NDJSON responses and build JSON request content with generated metadata.",
+      "lifecycle": "active",
+      "aotContract": "full-json-type-info",
+      "dependencies": [
+        "SmartPipe.Extensions.Http",
+        "SmartPipe.Extensions.Json"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.Http.Json.HttpJsonResponseReaders",
+        "SmartPipe.Extensions.Http.Json.HttpJsonRequestContent",
+        "SmartPipe.Extensions.Http.Json.HttpJsonPipelineDefinitionBuilderExtensions"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.Http.Json/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.Http.Json/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.Http.Json/README.md",
+      "scenario": "http-json-direct",
+      "exampleProject": "tests/Consumers/Scenarios/http-consumers/HttpJsonConsumer.csproj",
+      "example": "tests/Consumers/Scenarios/http-consumers/HttpJsonProgram.cs",
+      "exampleMode": "build-and-run"
+    },
+    {
+      "id": "SmartPipe.Extensions.DependencyInjection",
+      "purpose": "Register pipeline definitions and resolve run-scoped components and factories.",
+      "lifecycle": "active",
+      "aotContract": "full",
+      "dependencies": [
+        "SmartPipe.Core"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.DependencyInjection.SmartPipeDependencyInjectionExtensions",
+        "SmartPipe.Extensions.DependencyInjection.ISmartPipeFactoryProvider"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.DependencyInjection/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.DependencyInjection/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.DependencyInjection/README.md",
+      "scenario": "dependency-injection-direct",
+      "exampleProject": "tests/Consumers/Scenarios/dependency-injection-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/dependency-injection-direct/Program.cs",
+      "exampleMode": "build-and-run"
+    },
+    {
+      "id": "SmartPipe.Extensions.OpenTelemetry",
+      "purpose": "Connect pipeline activity and metrics to OpenTelemetry providers.",
+      "lifecycle": "active",
+      "aotContract": "verified",
+      "dependencies": [
+        "SmartPipe.Core"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.OpenTelemetry.SmartPipeOpenTelemetryBuilderExtensions"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.OpenTelemetry/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.OpenTelemetry/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.OpenTelemetry/README.md",
+      "scenario": "opentelemetry-direct",
+      "exampleProject": "tests/Consumers/Scenarios/opentelemetry-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/opentelemetry-direct/Program.cs",
+      "exampleMode": "build-and-run"
+    },
+    {
+      "id": "SmartPipe.Extensions.Hosting",
+      "purpose": "Start and stop pipelines under the .NET Generic Host.",
+      "lifecycle": "active",
+      "aotContract": "full",
+      "dependencies": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.Hosting.SmartPipeHostingExtensions"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.Hosting/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.Hosting/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.Hosting/README.md",
+      "scenario": "hosting-direct",
+      "exampleProject": "tests/Consumers/Scenarios/hosting-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/hosting-direct/Program.cs",
+      "exampleMode": "build-and-run"
+    },
+    {
+      "id": "SmartPipe.Extensions.HealthChecks",
+      "purpose": "Register readiness and liveness checks for one or more pipelines.",
+      "lifecycle": "active",
+      "aotContract": "full",
+      "dependencies": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.DependencyInjection"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.HealthChecks.SmartPipeHealthCheckRegistrationExtensions",
+        "SmartPipe.Extensions.HealthChecks.SmartPipeAggregateHealthChecksBuilderExtensions"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.HealthChecks/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.HealthChecks/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.HealthChecks/README.md",
+      "scenario": "health-checks-direct",
+      "exampleProject": "tests/Consumers/Scenarios/health-checks-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/health-checks-direct/Program.cs",
+      "exampleMode": "build-and-run"
+    },
+    {
+      "id": "SmartPipe.Extensions.DataAnnotations",
+      "purpose": "Validate models using DataAnnotations with the required reflection metadata.",
+      "lifecycle": "active",
+      "aotContract": "annotated-reflection",
+      "dependencies": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Transforms"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.Transforms.ValidationTransform<T>",
+        "SmartPipe.Extensions.Transforms.FilterValidationExtensions"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.DataAnnotations/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.DataAnnotations/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.DataAnnotations/README.md",
+      "scenario": "data-annotations-direct",
+      "exampleProject": "tests/Consumers/Scenarios/data-annotations-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/data-annotations-direct/Program.cs",
+      "exampleMode": "publish-trimmed",
+      "expectedDiagnostic": "IL2026"
+    },
+    {
+      "id": "SmartPipe.Extensions",
+      "purpose": "Keep existing 2.x facade integrations working. Prefer the owning packages in new applications.",
+      "lifecycle": "compatibility-facade",
+      "aotContract": "no-blanket",
+      "dependencies": [
+        "SmartPipe.Core",
+        "SmartPipe.Extensions.Channels",
+        "SmartPipe.Extensions.Transforms",
+        "SmartPipe.Extensions.Logging",
+        "SmartPipe.Extensions.Json",
+        "SmartPipe.Extensions.Csv",
+        "SmartPipe.Extensions.Dapper",
+        "SmartPipe.Extensions.EntityFrameworkCore",
+        "SmartPipe.Extensions.Mapster",
+        "SmartPipe.Extensions.Polly",
+        "SmartPipe.Extensions.Http",
+        "SmartPipe.Extensions.Http.Json",
+        "SmartPipe.Extensions.DependencyInjection",
+        "SmartPipe.Extensions.OpenTelemetry",
+        "SmartPipe.Extensions.Hosting",
+        "SmartPipe.Extensions.HealthChecks",
+        "SmartPipe.Extensions.DataAnnotations"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.ISmartPipeDefinition<TInput, TOutput>",
+        "SmartPipe.Extensions.ISmartPipeFactory<TInput, TOutput>"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions/README.md",
+      "scenario": "extensions-meta",
+      "exampleProject": "tests/Consumers/Scenarios/extensions-meta/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/extensions-meta/Program.cs",
+      "exampleMode": "build-and-run"
+    },
+    {
+      "id": "SmartPipe.Extensions.PostgreSql",
+      "purpose": "Stream PostgreSQL binary COPY batches or subscribe to notifications with bounded buffering.",
+      "lifecycle": "active",
+      "aotContract": "verified",
+      "dependencies": [
+        "SmartPipe.Core"
+      ],
+      "entryPoints": [
+        "SmartPipe.Extensions.PostgreSql.PostgreSqlPipelineComponents",
+        "SmartPipe.Extensions.PostgreSql.PostgreSqlPipelineDefinitionBuilder",
+        "SmartPipe.Extensions.PostgreSql.PostgreSqlPipelineDefinitionBuilderExtensions"
+      ],
+      "apiFiles": [
+        "src/SmartPipe.Extensions.PostgreSql/PublicAPI.Shipped.txt",
+        "src/SmartPipe.Extensions.PostgreSql/PublicAPI.Unshipped.txt"
+      ],
+      "readme": "src/SmartPipe.Extensions.PostgreSql/README.md",
+      "scenario": "postgresql-direct",
+      "exampleProject": "tests/Consumers/Scenarios/postgresql-direct/Consumer.csproj",
+      "example": "tests/Consumers/Scenarios/postgresql-direct/Program.cs",
+      "exampleMode": "build-and-run"
+    }
+  ]
+}

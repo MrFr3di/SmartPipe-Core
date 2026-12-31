@@ -1,99 +1,151 @@
 items:
-- name: Home
-  href: index.md
-- name: Getting started
-  href: getting-started.md
-- name: Guides
+- name: Start here
   items:
-  - name: Bounded output
+  - name: Documentation home
+    href: index.md
+  - name: First pipeline and package selection
+    href: getting-started.md
+  - name: Cookbook and API selection
+    href: recipes/cookbook.md
+  - name: Run the compiled examples
+    href: recipes/compiled-examples.md
+- name: Build pipelines
+  items:
+  - name: Definitions and activation
+    href: architecture/pipeline-definition-model.md
+  - name: Transforms and batching
+    href: transforms.md
+  - name: Channels and merging
+    href: channels.md
+  - name: Bounded output and backpressure
     href: recipes/bounded-output.md
-  - name: Graceful shutdown
-    href: recipes/graceful-shutdown.md
-  - name: Retry, timeout, and dead-letter
+  - name: Retry, timeout and dead letters
     href: recipes/retry-timeout-deadletter.md
   - name: Testing pipelines
     href: recipes/testing-pipelines.md
 - name: Integrations
   items:
-  - name: Integration package catalog
-    href: reference/packages.md
-  - name: Dependency injection
-    href: dependency-injection.md
-  - name: Hosting
-    href: hosting.md
-  - name: Health checks
-    href: health-checks.md
-  - name: OpenTelemetry
-    href: opentelemetry.md
+  - name: Native UI and screen lifetime
+    href: recipes/native-ui.md
+  - name: Native app streams and cancellation
+    href: recipes/native-streams.md
   - name: PostgreSQL
     href: postgresql.md
-  - name: Channels
-    href: channels.md
-  - name: Transforms
-    href: transforms.md
   - name: Data annotations
     href: data-annotations.md
+  - name: Dependency injection
+    href: dependency-injection.md
+  - name: Generic Host
+    href: hosting.md
+- name: Run and diagnose
+  items:
+  - name: Tuning and production checklist
+    href: recipes/production.md
+  - name: Troubleshooting
+    href: recipes/troubleshooting.md
+  - name: Graceful shutdown
+    href: recipes/graceful-shutdown.md
+  - name: Health checks
+    href: health-checks.md
   - name: Logging
     href: logging.md
-- name: Concepts
+  - name: Observers
+    href: observers.md
+  - name: Metrics and tracing
+    href: observability.md
+  - name: OpenTelemetry
+    href: opentelemetry.md
+- name: Reference
   items:
-  - name: Architecture
-    href: architecture.md
+  - name: Choose an API for generated code
+    href: reference/api-selection.md
+  - name: Review generated code
+    href: reference/anti-patterns.md
+  - name: API lookup and coding agents
+    href: reference/api-overview.md
+  - name: Generated API
+    href: api/
+  - name: Package dependencies
+    href: reference/packages.md
+  - name: Package ownership
+    href: package-ownership.md
+  - name: Configuration
+    href: configuration.md
   - name: Runtime contracts
     href: runtime-contracts.md
   - name: Resilience
     href: resilience.md
-  - name: Observability
-    href: observability.md
-  - name: Observers
-    href: observers.md
-- name: Reference
-  items:
-  - name: Package reference
-    href: reference/packages.md
-  - name: API overview
-    href: reference/api-overview.md
-  - name: Generated API
-    href: api/
-  - name: Configuration
-    href: configuration.md
   - name: AOT and trimming
     href: aot-compatibility.md
-  - name: Package ownership
-    href: package-ownership.md
-  - name: Compatibility
+  - name: Architecture
+    href: architecture.md
+- name: Upgrades
+  items:
+  - name: Choose a version transition
     href: reference/compatibility/README.md
-- name: Migration
+  - name: 2.4.0
+    items:
+    - name: Release notes
+      href: releases/2.4.0.md
+    - name: Upgrade from 2.3.1
+      href: migration/2.4.0-integration-packages.md
+    - name: Compatibility with 2.3.1
+      href: reference/compatibility/2.3.1-to-2.4.0.md
+  - name: 2.3.1
+    items:
+    - name: Release notes
+      href: releases/2.3.1.md
+    - name: Upgrade from 2.3.0
+      href: migration/2.3.1-integration-packages.md
+    - name: Compatibility with 2.3.0
+      href: reference/compatibility/2.3.0-to-2.3.1.md
+  - name: 2.3.0
+    items:
+    - name: Release notes
+      href: releases/2.3.0.md
+    - name: Upgrade from 2.2.1
+      href: migration/2.3.0-integration-packages.md
+    - name: Compatibility with 2.2.1
+      href: reference/compatibility/2.2.1-to-2.3.0.md
+  - name: 2.2.1
+    items:
+    - name: Release notes
+      href: releases/2.2.1.md
+    - name: Upgrade from 2.2.0
+      href: migration/2.2.1-integration-packages.md
+    - name: Compatibility with 2.2.0
+      href: reference/compatibility/2.2.0-to-2.2.1.md
+  - name: 2.2.0
+    items:
+    - name: Release notes
+      href: releases/2.2.0.md
+    - name: Upgrade from 2.1.2
+      href: migration/2.2.0-integration-packages.md
+    - name: Compatibility with 2.1.2
+      href: reference/compatibility/2.1.2-to-2.2.0.md
+  - name: Earlier migrations by component
+    items:
+    - name: Legacy to typed
+      href: migration/legacy-to-typed.md
+    - name: JSON package split
+      href: migration/2.1.2-json-package-split.md
+    - name: Core definitions
+      href: migration/2.2.0-core-definition-model.md
+    - name: CSV package split
+      href: migration/2.2.0-csv-package-split.md
+    - name: Hosting
+      href: migration/2.2.0-hosting.md
+    - name: Health checks
+      href: migration/2.2.0-health-checks.md
+- name: Contribute
   items:
-  - name: 2.3.0 to 2.3.1
-    href: migration/2.3.1-integration-packages.md
-  - name: 2.2.1 to 2.3.0
-    href: migration/2.3.0-integration-packages.md
-  - name: 2.2.0 to 2.2.1
-    href: migration/2.2.1-integration-packages.md
-  - name: 2.1.2 to 2.2.0
-    href: migration/2.2.0-integration-packages.md
-  - name: Core definition model
-    href: migration/2.2.0-core-definition-model.md
-  - name: CSV package split
-    href: migration/2.2.0-csv-package-split.md
-  - name: Health checks
-    href: migration/2.2.0-health-checks.md
-  - name: Hosting
-    href: migration/2.2.0-hosting.md
-  - name: Legacy to typed
-    href: migration/legacy-to-typed.md
-- name: Releases
-  items:
-  - name: SmartPipe 2.3.1
-    href: releases/2.3.1.md
-  - name: SmartPipe 2.3.0
-    href: releases/2.3.0.md
-  - name: SmartPipe 2.2.1
-    href: releases/2.2.1.md
-  - name: SmartPipe 2.2.0
-    href: releases/2.2.0.md
-- name: Architecture decisions
-  href: adr/README.md
-- name: Maintainers
-  href: https://github.com/MrFr3di/SmartPipe-Core/tree/main/docs/maintainers
+  - name: Local validation
+    href: contributing.md
+  - name: Package authoring
+    href: contributing/package-authoring.md
+  - name: Package infrastructure
+    href: architecture/package-infrastructure.md
+  - name: Architecture decisions
+    href: adr/README.md
+  - name: Maintainer archive
+    href: https://github.com/MrFr3di/SmartPipe-Core/tree/main/docs/maintainers

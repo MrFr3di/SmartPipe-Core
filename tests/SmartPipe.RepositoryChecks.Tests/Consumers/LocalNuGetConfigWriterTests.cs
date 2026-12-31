@@ -1,4 +1,6 @@
+using System.Xml.Linq;
 using SmartPipe.RepositoryChecks.Consumers;
+using SmartPipe.RepositoryChecks.PackageGraph;
 using SmartPipe.RepositoryChecks.Tests.Repository;
 
 namespace SmartPipe.RepositoryChecks.Tests.Consumers;
@@ -29,12 +31,30 @@ public sealed class LocalNuGetConfigWriterTests
     }
 
     [Fact]
-    public void TrackedScenarioProjects_AreVersionlessCpmConsumers()
+    public async Task TrackedScenarioProjects_AreVersionlessCpmConsumers()
     {
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
-        var projects = Directory.EnumerateFiles(Path.Combine(root, "tests", "Consumers", "Scenarios"), "*.csproj", SearchOption.AllDirectories).ToArray();
-        Assert.Equal(56, projects.Length);
-        Assert.All(projects, project => Assert.DoesNotContain(" Version=", File.ReadAllText(project), StringComparison.Ordinal));
+        var token = TestContext.Current.CancellationToken;
+        var graph = await new PackageGraphLoader().LoadAsync(root, "eng/package-graph.json", token);
+        var manifest = await new ConsumerScenarioLoader().LoadAsync(root, "eng/consumer-scenarios.json", graph, token);
+        // Trim, Native AOT and managed scenarios can share a project.
+        var registered = manifest.Scenarios.Select(s => s.TemplatePath).Distinct(StringComparer.Ordinal);
+        var projects = Directory.EnumerateFiles(Path.Combine(root, "tests", "Consumers", "Scenarios"),
+            "*.csproj", SearchOption.AllDirectories).ToArray();
+        Assert.Equal(57, projects.Length);
+        Assert.Equal(registered.Order(StringComparer.Ordinal),
+            projects.Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')).Order(StringComparer.Ordinal));
+        foreach (var project in projects)
+        {
+            var references = XDocument.Load(project).Descendants("PackageReference");
+            foreach (var reference in references)
+            {
+                var metadata = reference.Attributes().Select(a => a.Name.LocalName)
+                    .Concat(reference.Elements().Select(e => e.Name.LocalName));
+                Assert.DoesNotContain("Version", metadata, StringComparer.OrdinalIgnoreCase);
+                Assert.DoesNotContain("VersionOverride", metadata, StringComparer.OrdinalIgnoreCase);
+            }
+        }
     }
 
     [Fact]

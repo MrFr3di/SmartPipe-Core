@@ -47,7 +47,9 @@
         "exclude": [
           "api/**",
           "_site/**",
-          "maintainers/**"
+          "README.md",
+          "maintainers/**",
+          "superpowers/**"
         ]
       },
       {
@@ -56,9 +58,14 @@
         ]
       }
     ],
+    "resource": [
+      { "files": ["images/pipeline.svg"] },
+      { "files": ["reference/packages.json", "reference/packages.schema.json", "reference/diagnostics.json", "reference/recipes.json", "reference/compatibility.json",
+                  "reference/configuration.schema.json", "reference/examples.json", "reference/migration-map.json"] }
+    ],
     "globalMetadata": {
       "_appName": "SmartPipe.Core",
-      "_appTitle": "SmartPipe documentation",
+      "_appTitle": "SmartPipe 2.4.0",
       "_enableSearch": true,
       "_enableNewTab": true,
       "_lang": "en"
