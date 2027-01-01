@@ -27,11 +27,12 @@
       },
       "Microsoft.Extensions.Logging.Abstractions": {
         "type": "Direct",
-        "requested": "[10.0.16, )",
-        "resolved": "10.0.16",
-        "contentHash": "DBqfxE5p/mFWbrJECJHtSUL5PYVjcdFabCdhiolUiMAUNGAI56m2yxKKcpXvWczgNk0YECquO9lC5kh1T9nzig==",
+        "requested": "[11.0.1, )",
+        "resolved": "11.0.1",
+        "contentHash": "j+PCC0f+zoadnp5WKUi3nEXgKRzT9YngpHyxxcYeWyf9HnJIbnOYRKXfLnrUwtDhwuBvIiBcNMTNxs7tdeWo/A==",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.16"
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1",
+          "System.Diagnostics.DiagnosticSource": "11.0.1"
         }
       },
       "Microsoft.NET.Test.Sdk": {
@@ -293,6 +294,11 @@
           "SQLitePCLRaw.core": "3.0.5"
         }
       },
+      "System.Diagnostics.DiagnosticSource": {
+        "type": "Transitive",
+        "resolved": "11.0.1",
+        "contentHash": "ZoXxzRlqESIeIQTa849ROokip2026g20rvyfA5ogrOmhrxXqn7Sqs8Y2iI2vlVVBxACbKlGmIdxGGeRYlauikA=="
+      },
       "System.Security.AccessControl": {
         "type": "Transitive",
         "resolved": "6.0.1",
@@ -359,7 +365,7 @@
       "smartpipe.core": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )"
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )"
         }
       },
       "smartpipe.extensions": {
@@ -371,7 +377,7 @@
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks": "[10.0.16, )",
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.16, )",
-          "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "Microsoft.Extensions.Options": "[10.0.16, )",
           "SmartPipe.Core": "[2.4.0, )",
           "SmartPipe.Extensions.Channels": "[2.4.0, )",
@@ -402,7 +408,7 @@
         "type": "Project",
         "dependencies": {
           "CsvHelper": "[33.1.0, )",
-          "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "SmartPipe.Core": "[2.4.0, )"
         }
       },
@@ -410,7 +416,7 @@
         "type": "Project",
         "dependencies": {
           "Dapper": "[2.1.100, )",
-          "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "SmartPipe.Core": "[2.4.0, )"
         }
       },
@@ -432,7 +438,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
-          "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "SmartPipe.Core": "[2.4.0, )"
         }
       },
@@ -451,7 +457,7 @@
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.16, )",
-          "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "SmartPipe.Core": "[2.4.0, )",
           "SmartPipe.Extensions.DependencyInjection": "[2.4.0, )"
         }
@@ -460,7 +466,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Http": "[10.0.16, )",
-          "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "SmartPipe.Core": "[2.4.0, )"
         }
       },
@@ -474,14 +480,14 @@
       "smartpipe.extensions.json": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "SmartPipe.Core": "[2.4.0, )"
         }
       },
       "smartpipe.extensions.logging": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "SmartPipe.Core": "[2.4.0, )"
         }
       },
@@ -557,8 +563,8 @@
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "CentralTransitive",
         "requested": "[10.0.16, )",
-        "resolved": "10.0.16",
-        "contentHash": "kKh8j78Ec09QGH5Vp82pHxlPIa6U1svZPpGDdKSLK9/3sj02Ot93CDLGZQe8rX8T0ga8dGmD4cOJM302qwMzxw=="
+        "resolved": "11.0.1",
+        "contentHash": "mvuQFlzKlwR+g6igrL1So6G1IpOCDwbAHe46fMoynN1nE9G9QS8v6AZYiefkUYS0wq91kr69AgMufn0MuvvDig=="
       },
       "Microsoft.Extensions.Diagnostics.HealthChecks": {
         "type": "CentralTransitive",
